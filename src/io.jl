@@ -340,7 +340,7 @@ function write_snapshot_csv(fname, U, grid, τ, model)
     Threads.@threads for i in (ng+1):(size(U,2)-ng)
         j = i - ng
 
-        # NEW: no @view, use your no-view helper
+        # New: no @view, use your no-view helper
         prim = cons_to_prim_col(U, i, grid.rC[i], τ, model)
 
         uτ = sqrt(1 + prim.ur^2)

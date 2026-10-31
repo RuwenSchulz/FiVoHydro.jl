@@ -1,12 +1,12 @@
 # =============================================================================
-# src/hq_consistent_firstmoment.jl — THE THERMODYNAMICALLY CONSISTENT FIRST
-# MOMENT for the charm sector (2026-08-25). Companion of the Fluidum twin
+# src/hq_consistent_firstmoment.jl — the thermodynamically consistent first
+# moment for the charm sector (2026-08-25). Companion of the Fluidum twin
 # Julia/Fluidum.jl/src/Matrix/HQ_const_BG_consistent.jl; both transcribe the
 # xAct derivation Julia/tools/derive_hq_consistent.wls (7/7 gates, abstract-
 # index + BasisExpand route — the basis route silently drops the Christoffel
 # part of the divergence, gate W0).
 #
-# WHAT IT ADDS. The shipped first-moment row (build_IS2_system! rows 1-2, the
+# What it adds. The shipped first-moment row (build_IS2_system! rows 1-2, the
 # Fluidum HQ_const_BG algebra) is the homogeneous-rest-frame reduction of
 #
 #     (D_s/T) Δ^r_λ ∇_μ T_Q^{μλ} + ν^r = 0 ,
@@ -14,7 +14,7 @@
 #
 # with h the enthalpy per particle (= τ_n T/D_s by Eq. (30) of 2205.07692 —
 # the shipped τ_n already contains it). Removing the homogeneity step adds
-# FIVE source terms (verbatim from the .wls, gate W2):
+# five source terms (verbatim from the .wls, gate W2):
 #
 #   (D_s/T)(n + T ∂n/∂T) ∇⊥T        pressure gradient — the T channel of the
 #                                    full dP0 = nT dα + (n h/T) dT
@@ -23,24 +23,24 @@
 #   τ_n ν (θ_grad + D ln h)          expansion + coefficient transport
 #   τ_n ν (u^τ/τ + u^r/r)            geometric dilution (Bjorken: ∂_τ(τν)=0)
 #
-# All five are SOURCES (background gradients × fields): At/Ax and the CFL
+# All five are sources (background gradients × fields): At/Ax and the CFL
 # machinery are untouched; the consistent and shipped systems share their
 # characteristic structure exactly (dn_dα = n for the Boltzmann charm sector,
 # so the α-drive coefficient is unchanged — Fluidum gate G4, n01 == n).
 #
-# Every term is exactly ZERO in the homogeneous static flat-space frame the
-# shipped derivation was performed in; on an IDEAL baryon-free background the
+# Every term is exactly zero in the homogeneous static flat-space frame the
+# shipped derivation was performed in; on an ideal baryon-free background the
 # first two combine to (τ_n n/T)(∇⊥T + T a) = 0 by Euler, which is the hidden
 # justification of the shipped fugacity drive — and why it fails on a viscous
 # background.
 #
-# GATES: Tex/MaxEntHydro/diag_fivo_consistent_gates.jl — the 24 xAct reference
+# Gates: Tex/MaxEntHydro/diag_fivo_consistent_gates.jl — the 24 xAct reference
 # points of Tex/MaxEntHydro/results/hq_consistent_refpoints.csv (shared with
 # the Fluidum gates), the h == m K3/K2 tie, the exact identity
 # n + T dn/dT == n h/T, and the cross-code comparison against Fluidum's
 # hqc_matrices on the real production background.
 #
-# FLAG: IS2_CONSISTENT_FM (main2IS2.jl), default OFF = byte-identical
+# Flag: IS2_CONSISTENT_FM (main2IS2.jl), default off = byte-identical
 # production. Runner: Tex/MaxEntHydro/run_fivo_consistent.jl.
 # =============================================================================
 
@@ -55,11 +55,11 @@
 Enthalpy per particle h = τn_used·T/D_s in GeV — the h the row's own τ_n
 encodes (τ_n = D_s h/T defines h; for the bare `_tauN` chain this equals
 m·K₃(z)/K₂(z) exactly, since (z³/48)(2K₁−3K₃+K₅) = z·K₃ by the Bessel
-recurrences). hp = dh/dT through the SAME `_tauN` chain by central
+recurrences). hp = dh/dT through the same `_tauN` chain by central
 difference (DsT cancels exactly between τ_n ∝ DsT and D_s ∝ DsT, so the
 value of DsT_val is irrelevant to h), rescaled by the ratio of the used to
 the chain τ_n so T-independent knobs (IS2_TAUN_SCALE, degeneracy
-conventions) keep D ln h exact. ⚠ The rescale is NOT exact where
+conventions) keep D ln h exact. Caution: the rescale is not exact where
 τn_used/chain is itself T-dependent — the causality clamp (which never
 binds for charm, z·K₃/K₂ > 1) or a tau_diff spline override with its own
 T-dependence; there the c′(T)·h₀ piece of dh/dT is dropped (audit A6).
@@ -88,11 +88,11 @@ end
     hq_consistent_extras(τ, r, ur, T, dtT, drT, drur, dtur, n, dn_dT, ν, τn, Ds, h, hp;
                          terms = Terms())
 
-The five derived source terms, VERBATIM from derive_hq_consistent.wls (and
+The five derived source terms, verbatim from derive_hq_consistent.wls (and
 identical to the Fluidum twin hqc_matrices): pressure-gradient T channel +
 inertial (field-independent), ν·∇u + expansion + D ln h (∝ ν), and the
 geometric dilution τ_n ν (u^τ/τ + u^r/r). Source-on-the-LHS sign convention,
-i.e. ADD the return value to src[2] of build_IS2_system! (and SUBTRACT it from the
+i.e. add the return value to src[2] of build_IS2_system! (and subtract it from the
 right-hand target in a relaxation update, as `relax_dissipative!` does).
 Pass r already floored (r_safe): the u^r/r dilution is finite at the origin
 because ν and u^r are both odd.
@@ -109,7 +109,7 @@ shipped expression bit for bit.
     uτ = sqrt(1.0 + ur^2)
     t = terms
     if t.fm_gradT && t.fm_inertial && t.fm_nu_gradu && t.fm_expansion && t.fm_dlnh
-        # ALL ON — the expression exactly as shipped (O+O production), so the
+        # All on — the expression exactly as shipped (O+O production), so the
         # default is bit-identical to every number made before the switches existed.
         #   pressure-gradient T channel + inertial   (field-independent sources)
         ex = (Ds / T) * (drur * h * n * ur + dtur * h * n * uτ +
@@ -122,14 +122,14 @@ shipped expression bit for bit.
         ex += τn * ν * (uτ / τ + ur / r)
         return ex
     end
-    # SWITCHED — the same five sources, one per `Terms` field (src/terms.jl), with
+    # Switched — the same five sources, one per `Terms` field (src/terms.jl), with
     # the names the 2-D `consistent_fm_source_2d` uses. With τ_n = (D_s/T) h:
     #   fm_inertial   τ_n n a^r,         a^r = u^τ∂_τu^r + u^r∂_ru^r
     #   fm_gradT      (D_s/T)(n + T∂_Tn) ∇^⟨r⟩T,   ∇^⟨r⟩T = (u^τ)²∂_rT + u^r u^τ ∂_τT
     #   fm_nu_gradu   τ_n (ν·∇u)^r = τ_n ν (∂_ru^r + v ∂_τu^r)
     #   fm_expansion  τ_n θ ν,  θ = (∂_ru^r + v∂_τu^r) + u^τ/τ + u^r/r
     #   fm_dlnh       (D_s/T) h′ DT ν
-    # The shipped `2.0 * drur * h` (and `2 dtur h u^r/u^τ`) is fm_nu_gradu + the FLAT
+    # The shipped `2.0 * drur * h` (and `2 dtur h u^r/u^τ`) is fm_nu_gradu + the flat
     # part of fm_expansion: in radial Milne the two are numerically equal — the
     # collapse src2d/hq_consistent_firstmoment2d.jl warns about — and are separated
     # here. Gate test_terms1d.jl T2: the pieces sum to the all-on value.
@@ -148,7 +148,7 @@ end
     hq_h_hprime(T, eos) -> (h, h′)
 
 Enthalpy per particle `h = m K₃(z)/K₂(z)` and `dh/dT`, closed form (z = m/T) — the
-same functions as the 2-D `hq_h_hprime_2d`. Used by the 1-D BULK solver's
+same functions as the 2-D `hq_h_hprime_2d`. Used by the 1-D bulk solver's
 consistent first moment (main.jl), whose `τ_n = D_s z K₃/K₂ /T` is the bare chain,
 so `τ_n T/D_s == h` exactly; the IS2 solver instead ties h to its own (possibly
 clamped or rescaled) τ_n through `hq_consistent_h_hp`.
@@ -190,7 +190,7 @@ end
 """
     hq_cm_force(τ, r, ur, dtur, drur, piQr, piQperp, PiQ, dtζ, drζ)
 
-The COMPLETE c_M coupling row at unit c_M, abstract-index route
+The complete c_M coupling row at unit c_M, abstract-index route
 (Julia/tools/derive_hq_cm_coupling.wls 3/3; Fluidum twin `hqc_cm_row2`, gated
 G5 to 1e-10 on results/hq_cm_coupling_refpoints.csv):
 
@@ -201,7 +201,7 @@ The hoop-stress and τ-redshift terms (the last two) are the geometric pieces
 the notebook/legacy basis-route coupling drops — `build_IS2_system!`'s own cM
 entries carry only the first three, so the consistent 5-field zeroes those and
 applies this force as an explicit source instead (source-on-the-LHS: multiply
-by c_M and any regulator, ADD to src[2]). ∂τζ is supplied one RK stage lagged
+by c_M and any regulator, add to src[2]). ∂τζ is supplied one RK stage lagged
 by the caller (FiVo's operator split computes dπ/dτ after dν/dτ; the lag is an
 O(dt) error on this one subdominant O(ur) term — documented at the wiring in
 `_compute_dUdt!`). Pass r already floored.

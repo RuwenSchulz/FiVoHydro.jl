@@ -10,7 +10,7 @@
 # π was zeroed every other step on charge-free states at rest, and ∂_τu^r came out
 # at ~4 % of its value in every relaxation. Each gate below would have caught one.
 #
-# Every gate is a closed-form or semi-analytic REFEREE (test/analytic_referees.jl),
+# Every gate is a closed-form or semi-analytic referee (test/analytic_referees.jl),
 # not a copy of the code it checks. Each runs in its own process (several include
 # main.jl, main2IS2.jl and main2D.jl together); the runner exits 1 on any failure,
 # and a listed gate whose file is missing is a failure, not a skip.

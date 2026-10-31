@@ -210,13 +210,13 @@ end
     # Match Fluidum's `τ_diffusion_hadron(T, α, x::Heavy_Quark, y::HQdiffusion)`
     # with `tauD = 1` for the single-species Boltzmann approximation used here.
     #
-    # τ_n = D_s I_31/(T P_0) is a RATIO of equilibrium moments, so the degeneracy must
-    # CANCEL: τ_n = D_s z K₃(z)/K₂(z), independent of g_hq.  Fluidum's hadron-sum form
+    # τ_n = D_s I_31/(T P_0) is a ratio of equilibrium moments, so the degeneracy must
+    # cancel: τ_n = D_s z K₃(z)/K₂(z), independent of g_hq.  Fluidum's hadron-sum form
     # gets this for free because its numerator and its `normalization` both carry the
     # per-species factors (and its pseudoscalar D mesons have Degeneracy=1).  The
     # single-species port below divides by `_fluidum_single_hadron_normalization`, which
-    # DOES carry `eos.g_hq` (= 6) — so `tauq` must carry it too, otherwise τ_n comes out
-    # a factor g_hq too SMALL.  (2026-07-16: it did; τ_n was 6× short of the matched
+    # does carry `eos.g_hq` (= 6) — so `tauq` must carry it too, otherwise τ_n comes out
+    # a factor g_hq too small.  (2026-07-16: it did; τ_n was 6× short of the matched
     # `LangevInMedium.tau_n_main3` at every T.  See DERIVATION_CHECK.md finding F2.)
     Tm = max(T, T_MIN)
     m = hq_mass(eos)
@@ -287,10 +287,10 @@ end
 @inline function diff_sigmaa_bg(T::Float64, α::Float64, nbg::Float64, DsT::Float64, eos)
     # σ_a = -σ_T = -κ_n z K₃(z)/K₂(z) = -n τ_n — the acceleration (inertial-lag) coefficient.
     #
-    # 🔴 CORRECTED 2026-08-29. This returned `-κ/T` until today, transcribed from
+    # Corrected 2026-08-29. This returned `-κ/T` until that date, transcribed from
     # FP_Hydro_matching eq:BDNK_coeffs, whose eq:CE_LHS drops a factor E from the
     # acceleration term of the Chapman–Enskog vector source. Recomputing the streaming
-    # term gives   k^<μ>( ∇_μα + (E/T)[∇_μ lnT ∓ u̇_μ] ),  so u̇ carries the SAME moment
+    # term gives   k^<μ>( ∇_μα + (E/T)[∇_μ lnT ∓ u̇_μ] ),  so u̇ carries the same moment
     # weight E/T as ∇lnT and the two coefficients are tied: |σ_a| = |σ_T| = n τ_n.
     # Three independent confirmations:
     #   (i)   -κ/T is not dimensionally commensurate with σ_α = κ_n;
@@ -300,8 +300,8 @@ end
     #   (iii) AttractorHydro App. app:overdamped derives the inertial channel
     #         independently, from the Smoluchowski limit, and gets exactly -n τ_n a^r.
     # Symbolic proof + three negative gates: Julia/tools/derive_bdnk_frame_coeffs.wl (19/19).
-    # Numerical gate: test/test_bdnk_frame_coeffs.jl. It FAILS on the old form, and it needs
-    # a background with u^r ≠ 0 AND ∂_rT ≠ 0 — which is exactly why nothing caught this:
+    # Numerical gate: test/test_bdnk_frame_coeffs.jl. It fails on the old form, and it needs
+    # a background with u^r ≠ 0 and ∂_rT ≠ 0 — which is exactly why nothing caught this:
     # both shipped BDNK backgrounds have neither (FiVoBenchmark/CAUSAL_HYDRO_AUDIT.md, B-4),
     # and in the probe limit σ_T and σ_a do not enter ModePaper1's eigenproblem either.
     return -diff_sigmaT_bg(T, α, nbg, DsT, eos)

@@ -1,5 +1,5 @@
 # ==============================================================================
-# test/test_elliptic2d.jl — GATE G6: a genuinely NON-AXISYMMETRIC initial condition.
+# test/test_elliptic2d.jl — gate G6: a genuinely non-axisymmetric initial condition.
 #
 # Every other gate in the ladder runs an azimuthally symmetric problem, because
 # that is the only case with an independent trusted answer (the 1-D solver). But
@@ -7,15 +7,15 @@
 # exercised even though nothing can be compared against.
 #
 # ---------------------------------------------------------------------------
-# WHAT CAN AND CANNOT BE CHECKED HERE
+# What can and cannot BE checked here
 #
-# There is NO reference solution for a deformed IC anywhere in this repo — that
+# There is no reference solution for a deformed IC anywhere in this repo — that
 # is precisely why the 2-D solver is being built. So this gate cannot check
-# correctness against an oracle. It checks the four things that ARE decidable:
+# correctness against an oracle. It checks the four things that are decidable:
 #
 #   1. the deformation is what produces the anisotropy — the ε₂ = 0 control must
 #      give identically zero, so the scheme is not manufacturing it;
-#   2. the anisotropy CONVERGES with resolution, so it is a property of the
+#   2. the anisotropy converges with resolution, so it is a property of the
 #      equations and not of the grid;
 #   3. reflection in x and in y are exact symmetries of this IC, so any breaking
 #      is the scheme's;
@@ -86,11 +86,11 @@ function run_elliptic(N; eps2 = 0.25, τf = TAUF)
         minPtot = min(minPtot, res.work.P[i] + H.phys_from_stored(U[L.iPi,i]))
     end
 
-    # Reflection symmetry, measured TWICE: globally, and restricted to the region
+    # Reflection symmetry, measured twice: globally, and restricted to the region
     # that produces observables (T > T_fo). The distinction is not cosmetic —
-    # measured at N=300, eps2=0.25 the global figure is 1.8e-3 while ABOVE
-    # FREEZE-OUT it is 5.3e-15. Every cell contributing to the global number sits
-    # at r in [18.6, 24.7] with T in [0.067, 0.116], i.e. in the box CORNERS
+    # measured at N=300, eps2=0.25 the global figure is 1.8e-3 while above
+    # freeze-out it is 5.3e-15. Every cell contributing to the global number sits
+    # at r in [18.6, 24.7] with T in [0.067, 0.116], i.e. in the box corners
     # (outside r = rmax, a region the 1-D grid does not have) and below freeze-out.
     # Gating on the global number would be gating on cells nobody uses; reporting
     # only the restricted one would hide a real feature of the scheme. So: assert

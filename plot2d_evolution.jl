@@ -5,15 +5,15 @@
 #
 # Runs the 2+1D solver from the genuinely non-homogeneous initial condition built
 # by `Julia/Projects/ALICE_IC_Creation/BuildIC2D.jl` — in which the temperature and
-# the charm density carry DIFFERENT geometries (entropy/participants vs binary
+# the charm density carry different geometries (entropy/participants vs binary
 # collisions), so both profiles are non-trivial and neither is slaved to the other.
 #
-# CONFIGURATION, stated explicitly because it is the point of the exercise:
+# Configuration, stated explicitly because it is the point of the exercise:
 #   * bulk hydro with shear + bulk viscosity (eta/s = zeta/s = 0.10);
-#   * charm carried as a FIRST-ORDER MIS diffusion current (nu^x, nu^y). The IS2
+#   * charm carried as a first-order MIS diffusion current (nu^x, nu^y). The IS2
 #     second-moment charm system does not exist in the 2-D solver at all, so
 #     "second moments" are off by construction, not by a flag;
-#   * NO back-reaction of the current on the fluid — automatic here rather than
+#   * no back-reaction of the current on the fluid — automatic here rather than
 #     imposed: `LatticeHRGEOS` has dP/dmu = 0 identically (TWOD_PROGRAM.md §6b), so
 #     the charm sector cannot push on the bulk. Measured, not assumed.
 #
@@ -51,10 +51,10 @@ function run_and_capture(; N = 200, box = 16.0)
         enable_shear = true, eta_over_s = 0.10, tauShear_coeff = 0.2, deltaShear_factor = 4/3,
         enable_bulk  = true, zeta_over_s = 0.10, tauPi_coeff = 15.0,
         enable_diff  = true, kappa_coeff = 0.1163, tauN_coeff = 1.0,
-        # SHEAR REGULATOR. Off by default in the solver (1-D parity); required for
+        # Shear regulator. Off by default in the solver (1-D parity); required for
         # any single-event IC, where hot-spot gradients drive |pi|/P past 1e7 and
         # the solve loses a third of its charge while still reporting ok = true.
-        # Inert on smooth ICs — measured, agrees to every printed digit. Gate G9.
+        # Inert on smooth ICs: it agrees to every printed digit. Gate G9.
         pi_clip_factor = 1.0)
     L = m.layout
     U = H.allocate_state(g, m)
@@ -75,17 +75,17 @@ function run_and_capture(; N = 200, box = 16.0)
             i = H.lin(g, ix, iy)
             T[a,b] = exp(work.yT[i]); n[a,b] = work.n[i]
         end
-        # the diffusion current, reported so the run ATTESTS that the charge
+        # the diffusion current, reported so the run attests that the charge
         # sector is live rather than merely flagged on: nu = 0 everywhere would
-        # mean enable_diff was cosmetic. It lives in the STATE, not the work
+        # mean enable_diff was cosmetic. It lives in the state, not the work
         # arrays, and is stored rescaled (`phys_from_stored`).
         #
-        # |nu|/n is reported BOTH globally and above freeze-out, because the two
+        # |nu|/n is reported both globally and above freeze-out, because the two
         # differ by an order of magnitude and only the second is an applicability
-        # statement. Measured on all three centrality classes: the global figure
+        # statement. On all three centrality classes the global figure
         # crosses 1 (peak 1.25 at tau=1, 20-30%) but every one of those maxima
         # sits at n ~ 2e-6 fm^-3 and T ~ 0.09-0.12 GeV — five decades below the
-        # peak density and BELOW T_fo, i.e. in the dilute tail that produces no
+        # peak density and below T_fo, i.e. in the dilute tail that produces no
         # observables. Above T_fo the ratio peaks at 0.21-0.27 and falls
         # monotonically to 0.01-0.04 by tau=8.
         numax = 0.0; nurel = 0.0; nurel_fo = 0.0
@@ -135,7 +135,7 @@ function panel(xs, ys, frames, key, title, cb_label;
         else
             clims = (0.0, hi)
         end
-        # colourbar on EVERY panel: with it on only some, those panels are shrunk
+        # colourbar on every panel: with it on only some, those panels are shrunk
         # to make room and the grid no longer reads as a sequence.
         p = heatmap(xs, ys, permutedims(A);
                     c = cmap, clims = clims, aspect_ratio = 1,
@@ -162,7 +162,7 @@ end
 
 Colour encodes proper time, line style encodes direction (solid x, dashed y), so
 the legend stays readable with six times. For the charm density the y-range is
-CLIPPED to the fireball: the vacuum floor sits 12 decades below the peak and an
+clipped to the fireball: the vacuum floor sits 12 decades below the peak and an
 unclipped log axis shows nothing but that floor.
 """
 function slices(xs, ys, frames, key, ylab; logy = false, floor_frac = 1e-4)

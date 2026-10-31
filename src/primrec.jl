@@ -298,17 +298,17 @@ function _cons_to_prim_ideal_phi0_y0_nocharge!(w::PrimRecWork,
 
     y_sol = best_y
     f_sol = best_f
-    # 🔴 2026-09-11. The bisection gets its OWN iteration budget, not the caller's
+    # Fixed 2026-09-11. The bisection gets its own iteration budget, not the caller's
     # Newton `maxit`. The bracket starts (log T_SOLVE_MAX − log T_MIN)/64 ≈ 0.76 wide
     # and halving it to float resolution takes ~55 steps; `relax_dissipative!` passes
     # maxit = 40, which stops at a width of ~7e-13 in log T — a residual of ~8e-11 on
-    # E ~ 40, above tolF ~ 4e-13 — so a CORRECT root was reported as a failure, and
+    # E ~ 40, above tolF ~ 4e-13 — so a correct root was reported as a failure, and
     # the relaxation's fail-safe then zeroed Π and π in that cell. Only charge-free
     # EOSs at exactly zero velocity reach this branch (the production EOS carries
     # charm and takes the Newton path), i.e. every uniform baryonless Bjorken run:
     # there π was zeroed on every other step, the viscous heating came out 4× too
-    # small (1.1 % vs 4.1 %), and FiVoBenchmark's bench_bjorken still PASSED at 5 %.
-    # A sign change across ADJACENT floats is a root located to machine precision,
+    # small (1.1 % vs 4.1 %), and FiVoBenchmark's bench_bjorken still passed at 5 %.
+    # A sign change across adjacent floats is a root located to machine precision,
     # so a collapsed bracket is converged by definition (`collapsed` below).
     collapsed = false
     if bracket_found
@@ -358,16 +358,16 @@ end
 
 Primitive recovery for an EOS without charge dependence: a 2-variable Newton in (yT, y) with φ = 0.
 
-🔴 2026-10-18. Two defects, found by the FiVo–Fluidum benchmark (Projects/FiVoFluidumBench, `sound_1d`
-with `RunningConformalHQEOS(g_hq = 0)`): a cell failed once and then FAILED FOREVER, its T reset to T_MIN —
+2026-10-18: two defects, found by the FiVo–Fluidum benchmark (Projects/FiVoFluidumBench, `sound_1d`
+with `RunningConformalHQEOS(g_hq = 0)`): a cell failed once and then failed forever, its T reset to T_MIN —
 74 / 852 failures at Nr = 100 / 400 on a 10⁻³ sound mode, each a spike δT/T = −1.
-  1. The trigger: a CONVERGED root rejected by the final residual test at round-off level (measured:
+  1. The trigger: a converged root rejected by the final residual test at round-off level (measured:
      residual 4.648e-13 against a threshold 4.617e-13 = 1e-14 (1 + |Sr| + |E|), T and u^r exact to all
      digits; about 1 in 20 000 poor warm starts). One more Newton step takes it to 2.8e-14.
   2. The persistence: the failed cell's cached guess becomes yT = log(T_MIN), and unlike the charged
      3-variable path (`cons_to_prim_ideal_phi_diff_visc!`, "If we previously failed and fell back to
      vacuum…") this path had no guard, so every later recovery started from vacuum and failed: 144 / 144.
-The fix only changes outcomes that FAILED: a vacuum cache is discarded for a non-vacuum state, and a failed
+The fix only changes outcomes that failed: a vacuum cache is discarded for a non-vacuum state, and a failed
 attempt is retried — first polished from where it stopped, then from the cold guess. Every recovery that
 succeeds on its first attempt is bit-for-bit what it was — the retry the 2-D recovery already had
 (`cons_to_prim_2d!`, src2d/primrec2d.jl). Conformal charge-free EOSs (ideal) take the exact
@@ -575,7 +575,7 @@ function cons_to_prim_ideal_phi_diff_visc!(w::PrimRecWork,
     w.last_iters = 0
     w.last_resnorm = NaN
 
-    # IMPORTANT: allow charge-less (D==0) matter.
+    # Important: allow charge-less (D==0) matter.
     # Many validations (e.g. ideal Gubser flow) are for a baryonless conformal fluid.
 
     # We only treat the cell as vacuum if energy is vacuum-ish or D is invalid/negative.
@@ -624,7 +624,7 @@ function cons_to_prim_ideal_phi_diff_visc!(w::PrimRecWork,
         T0 = clamp(posden(E)^(0.25), T_MIN, T_SOLVE_MAX)
         yTg = log(T0)
 
-        # Use a v-guess (NOT ur-guess): v must be in (-1,1)
+        # Use a v-guess (not ur-guess): v must be in (-1,1)
         # A decent scaling is Sr/(E+P) ~ v for moderate flows.
         P0, _, _ = eos_Pne(T0, hq_mass(eos), eos)  # μ≈m as a neutral guess
         denom = posden(E + P0 + abs(Pi_phys) + abs(piR_phys) + abs(piEta_phys))

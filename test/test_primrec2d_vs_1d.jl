@@ -1,29 +1,29 @@
 # ==============================================================================
 # test/test_primrec2d_vs_1d.jl
 #
-# Cross-validation of the 2+1D primitive recovery against the 1-D PRODUCTION
+# Cross-validation of the 2+1D primitive recovery against the 1-D production
 # recovery, on the (T, φ) locus that the production initial condition actually
 # occupies (data/initial_profiles_physical.csv: T ∈ [0.128, 0.563],
 # φ = (μ-m)/T ∈ [-9.84, -4.23]).
 #
-# The 2-D state is built to be the SAME physical state as the 1-D one: u^y = 0,
+# The 2-D state is built to be the same physical state as the 1-D one: u^y = 0,
 # π^{xy} = 0, and the shear mapping established in test_shear2d_algebra.jl,
 #
 #     pixx = (u^τ)² piR       piyy = π^φ_φ = -(piR + piEta)
 #
-# (`piR` in src/shear_tensor.jl is the LOCAL-REST-FRAME amplitude, not π^r_r:
+# (`piR` in src/shear_tensor.jl is the local-rest-frame amplitude, not π^r_r:
 #  Π^{rr} = (u^τ)² piR. See TWOD_PROGRAM.md §6a.)
 #
 # ------------------------------------------------------------------------------
-# THIS FILE ALSO RECORDS THE D3 MEASUREMENT.
+# This file also records the D3 measurement.
 #
-# Question: the 1-D recovery accepts on one GLOBAL residual norm,
+# Question: the 1-D recovery accepts on one global residual norm,
 # `resnorm < tol_res*(1 + |D| + |Sr| + |E|)` (src/primrec.jl). With the charm EOS
 # the charge row is O(n) ~ 1e-4 while the energy row is O(e) ~ 1e3, so the charge
 # equation is bounded far more loosely than the energy one. Does that cost the
 # charm sector accuracy in production?
 #
-# Answer: the mechanism is REAL but the magnitude is irrelevant. Measured worst
+# Answer: the mechanism is real but the magnitude is irrelevant. Measured worst
 # relative charge error along the production locus:
 #
 #       T     1-D dn/n     2-D dn/n (row-equilibrated)
@@ -35,14 +35,14 @@
 # The 1-D error grows toward the dilute edge (n = 2.3e-4 at T = 0.13) exactly as
 # the loose bound predicts — 220x worse than a properly scaled solve — while the
 # 2-D version is flat. But 3.3e-12 is ~10 orders of magnitude below any quoted
-# number, so NO published result is affected and NO production file was changed.
+# number, so no published result is affected and no production file was changed.
 #
 # What saves the 1-D solver is accidental: its loop test is `nrm < tol` with
-# tol = 1e-15 ABSOLUTE, which is unreachable once E ~ 1e3, so the iteration runs
+# tol = 1e-15 absolute, which is unreachable once E ~ 1e3, so the iteration runs
 # on until the line search stagnates — i.e. to full floating-point convergence.
-# The loose gate only says what it would ACCEPT, not what it produces.
+# The loose gate only says what it would accept, not what it produces.
 #
-# The bound below (1e-9) is a REGRESSION guard, not the achieved accuracy.
+# The bound below (1e-9) is a regression guard, not the achieved accuracy.
 # ==============================================================================
 
 using Printf

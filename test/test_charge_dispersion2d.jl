@@ -1,18 +1,18 @@
 # ==============================================================================
-# test/test_charge_dispersion2d.jl — GATE Gk: THE CHARGE DISPERSION RELATION,
-# and the wavenumber at which the hydrodynamic branch CEASES TO EXIST.
+# test/test_charge_dispersion2d.jl — gate Gk: the charge dispersion relation,
+# and the wavenumber at which the hydrodynamic branch ceases to exist.
 #
-# Gs measures the SOUND dispersion; this is its charge-sector twin, and it is the
+# Gs measures the sound dispersion; this is its charge-sector twin, and it is the
 # first measurement in this repo of the thing the programme is named after: the
 # gap between the hydrodynamic and the transient mode.
 #
 # ---------------------------------------------------------------------------
-# WHAT IS BEING MEASURED
+# What is being measured
 #
 # Uniform background at rest, periodic box, no shear, no bulk. The charm is a
-# tracer: `eos_Pne` returns e and P INDEPENDENT of alpha (verified below to
+# tracer: `eos_Pne` returns e and P independent of alpha (verified below to
 # round-off) and `dP/dmu = 0`, so a fugacity perturbation does not push the
-# fluid back. The linearised system is therefore CLOSED in two variables --
+# fluid back. The linearised system is therefore closed in two variables --
 # phi = delta n / n and nu^x -- with no eigenvector subtlety in the T/u sector
 # at all. That is what makes this test sharp where Gs had to fight.
 #
@@ -20,7 +20,7 @@
 #   tau_n d_tau nu + nu = -D_s n d_x phi            (the IS relaxation as coded)
 #
 # with D_s = kappa/n = (D_sT/T)/fmGeV, i.e. exactly `diff_coeffs_2d`'s kappa
-# divided by n. Note d ln n / d alpha = 1 EXACTLY for the Boltzmann tracer, so
+# divided by n. Note d ln n / d alpha = 1 exactly for the Boltzmann tracer, so
 # seeding alpha = alpha0 + A cos(kx) seeds phi = A cos(kx) with no conversion.
 #
 # One Fourier mode gives
@@ -30,53 +30,53 @@
 #
 # and the whole point is the sign of that discriminant:
 #
-#   * 4 tau_n D_s k^2 < 1  -- OVERDAMPED. Two purely decaying modes: a
+#   * 4 tau_n D_s k^2 < 1  -- overdamped. Two purely decaying modes: a
 #     hydrodynamic one at rate -> D_s k^2 (Fick) and a transient one at rate
 #     -> 1/tau_n. This is the regime in which a gradient expansion means
 #     something.
 #
-#   * 4 tau_n D_s k^2 > 1  -- PROPAGATING. The two roots COLLIDE and move off
+#   * 4 tau_n D_s k^2 > 1  -- propagating. The two roots collide and move off
 #     the imaginary axis as a complex pair, w = +/- Omega - i/(2 tau_n). There
 #     is no diffusive branch any more: charge perturbations propagate and are
-#     damped at 1/(2 tau_n) REGARDLESS of k. The spectral gap has closed.
+#     damped at 1/(2 tau_n) regardless of k. The spectral gap has closed.
 #
 # The collision sits at
 #
 #       k_* = 1 / (2 sqrt(D_s tau_n))
 #
-# and locating it is gate Gk-c. This is a statement about the SOLVER's own
+# and locating it is gate Gk-c. This is a statement about the solver's own
 # coefficients: every reference number below is built from `diff_coeffs_2d`, as
 # G0b builds its reference from `bulk_coeffs_2d`, so what is under test is the
-# DYNAMICS -- the implicit relaxation, the flux coupling, the splitting -- and
+# dynamics -- the implicit relaxation, the flux coupling, the splitting -- and
 # not the coefficient formulas, which G3a already pins to round-off.
 #
 # ---------------------------------------------------------------------------
-# THINGS THAT MUST BE RIGHT, and why
+# Things that must BE right, and why
 #
-#  * SEED THE EXACT EIGENMODE, including nu. Gs's header records what a wrong
-#    eigenvector costs: the residue excites the OTHER root, |c| beats, and a
+#  * Seed the exact eigenmode, including nu. Gs's header records what a wrong
+#    eigenvector costs: the residue excites the other root, |c| beats, and a
 #    straight-line fit returns a window average that looks exactly like a
 #    coefficient error. Here the eigenvector is closed form,
 #        nu_c = -i D_s n k A / (1 - i w tau_n),
 #    so there is no excuse for seeding nu = 0. The half-window split is reported
 #    for every run and is the diagnostic that this worked.
 #
-#  * TRAVELLING, not standing, on the propagating branch -- the same trap Gs
+#  * Travelling, not standing, on the propagating branch -- the same trap Gs
 #    hit. Seeding a real cos(kx) with nu = 0 excites w = +Omega and w = -Omega
-#    equally; the Fourier coefficient then oscillates THROUGH ZERO and its phase
-#    never advances. Seeding the complex eigenvector for ONE root makes arg(c)
+#    equally; the Fourier coefficient then oscillates through zero and its phase
+#    never advances. Seeding the complex eigenvector for one root makes arg(c)
 #    advance linearly, and Omega comes off the phase slope exactly as c_s does
 #    in Gs.
 #
-#  * THE BACKGROUND MUST NOT DRIFT. n dilutes as 1/tau and T cools, which moves
+#  * The background must not drift. n dilutes as 1/tau and T cools, which moves
 #    both D_s (~1/T) and tau_n. Gs solved this by pushing tau0 out; the same
 #    device works here and costs nothing, because CFLtau = 0.05 x 3200 is not
 #    the binding timestep constraint. At tau0 = 3200 over a 20 fm/c run the
 #    background moves ~0.6% in n and ~0.2% in T. Both are reported.
 #
-#  * THE VACUUM RAMP MUST BE INERT. `vacuum_weight_2d` multiplies the NS drive
+#  * The vacuum ramp must BE inert. `vacuum_weight_2d` multiplies the NS drive
 #    by a density gate with production thresholds n_lo = 1e-6, n_hi = 2e-3, and
-#    a throttled drive is a SMALLER realized D_s -- the measured 0.21x shortfall
+#    a throttled drive is a smaller realized D_s -- the measured 0.21x shortfall
 #    recorded in TWOD_PROGRAM.md 6l. alpha0 = -2 gives n = 4.9e-2, 25x n_hi, and
 #    the gate asserts it rather than trusting it.
 #
@@ -86,10 +86,10 @@
 #    here would need the Bjorken theta = 1/tau folded in.
 #
 # ---------------------------------------------------------------------------
-# THE CONTROL (Gk-d) IS THE POINT
+# The control (Gk-d) is the point
 #
 # An oscillation appearing in a diffusion solver is exactly what a dispersive
-# numerical artifact looks like. The control is tau_n -> 0 at the SAME k, where
+# numerical artifact looks like. The control is tau_n -> 0 at the same k, where
 # the theory says the oscillation must vanish and the mode must return to Fick:
 # if the ringing were the scheme's it would not care about tau_n. Nothing else
 # in the ladder distinguishes those two explanations.
@@ -143,16 +143,16 @@ end
 kstar(D::Float64, τn::Float64) = 1/(2*sqrt(D*τn))
 
 # ------------------------------------------------------------------------------
-# Choosing tau_n: by the REGIME we want, never by a bare number.
+# Choosing tau_n: by the regime we want, never by a bare number.
 #
 # Every regime in this file is defined by k/k_*, and `k_* = 1/(2 sqrt(D_s tau_n))`
 # -- so pinning `tauN_coeff` to a literal pins the regimes to whatever tau_n
-# HAPPENS to evaluate to. That is not hypothetical: the D8 fix (2026-09-02) moved
+# happens to evaluate to. That is not hypothetical: the D8 fix (2026-09-02) moved
 # tau_n by a factor 6, which would have slid Gk-a's two harmonics off the
 # overdamped branch entirely. It would have failed loudly rather than silently,
 # but it would have failed for the wrong reason.
 #
-# So the coefficient is DERIVED from the target: tau_n = 1/(4 D_s k_target^2).
+# So the coefficient is derived from the target: tau_n = 1/(4 D_s k_target^2).
 # ------------------------------------------------------------------------------
 
 const KFUND = 2π/LBOX          # the box's fundamental wavenumber
@@ -169,7 +169,7 @@ function tauD_for_kstar(k_target::Float64; DsT::Float64 = 0.75)
     return 1/(4*D*k_target^2)/τn1
 end
 
-# Gk-a wants BOTH its harmonics overdamped -> put the collision above them.
+# Gk-a wants both its harmonics overdamped -> put the collision above them.
 # The rest want m=1 overdamped and m>=2 propagating, so the collision sits just
 # above the fundamental.
 const TAUD_OVER = tauD_for_kstar(2.5*KFUND)
@@ -185,7 +185,7 @@ const TAUD_PROP = tauD_for_kstar(1.4*KFUND)
 Seed the exact eigenmode of the slow root at `k = 2π·harmonic/LBOX` on a uniform
 background at rest and follow the complex Fourier amplitude of `tau*J^tau`.
 
-At rest `u = 0`, so `nu^tau = 0` by orthogonality and the conserved row IS
+At rest `u = 0`, so `nu^tau = 0` by orthogonality and the conserved row is
 `tau*n` -- the mode variable is read straight off the state with no primitive
 recovery in the way.
 
@@ -204,7 +204,7 @@ function run_mode(; harmonic::Int = 1, DsT::Float64 = 0.75, tauD::Float64 = 1.0,
                            vacuum_n_hi = vacuum ? 2e-3 : 0.0)
     U = H.allocate_state(g, m); wk = H.make_work(g, m)
 
-    # --- background and the solver's OWN coefficients -------------------------
+    # --- background and the solver's own coefficients -------------------------
     _, n0, _  = H.eos_Pne(T0, A0*T0, m.eos)
     κ, τn, _  = H.diff_coeffs_2d(T0, A0*T0, n0, m)
     D  = κ/n0                       # = (D_sT/T)/fmGeV, n cancels
@@ -251,7 +251,7 @@ function run_mode(; harmonic::Int = 1, DsT::Float64 = 0.75, tauD::Float64 = 1.0,
     _, b1 = amp()
 
     # The mode is y-independent by construction and periodic BCs preserve that, so
-    # `amp()` samples a single row. That is an ASSUMPTION the entire measurement
+    # `amp()` samples a single row. That is an assumption the entire measurement
     # rests on, so it is checked rather than trusted: max spread of the conserved
     # charge row across y, relative to its own mean.
     ysprd = 0.0
@@ -291,15 +291,15 @@ _relerr(a, b) = abs(a - b)/max(abs(b), 1e-30)
     fick_excess(x)
 
 `gamma_slow / (D_s k^2)` for the overdamped branch, with `x = (k/k_*)^2`. The IS
-slow root decays FASTER than Fick, and this is the whole k-dependence of that
-excess -- so matching it is a test of the RELAXATION structure and not merely of
+slow root decays faster than Fick, and this is the whole k-dependence of that
+excess -- so matching it is a test of the relaxation structure and not merely of
 a diffusion constant. `-> 1` as `x -> 0`.
 """
 fick_excess(x::Float64) = x >= 1 ? NaN : 2*(1 - sqrt(1 - x))/x
 
-# The scheme's numerical-diffusion floor on the charge row, MEASURED in Gk-e:
+# The scheme's numerical-diffusion floor on the charge row, measured in Gk-e:
 # D_num = C_NUM * dx with C_NUM ~ 0.13, first order in dx. It is additive and
-# positive, so on the propagating branch it can only push the damping ABOVE
+# positive, so on the propagating branch it can only push the damping above
 # 1/(2 tau_n). This constant is the bound used there, with margin.
 const C_NUM = 0.20
 
@@ -331,32 +331,32 @@ const C_NUM = 0.20
     _, _, δN = H.diff_coeffs_2d(T0, A0*T0, n0, m)
     @test δN == 0.0
 
-    # (v) 🔴 tau_n against an INDEPENDENT closed form, not against a copy.
+    # (v) tau_n against an independent closed form, not against a copy.
     #
     # G3a checks `transport2d.jl`'s tau_n against `src/dissipation.jl`, which is
-    # the file it was copied FROM -- so it pins the duplication and can never see
+    # the file it was copied from -- so it pins the duplication and can never see
     # an error the two share. This is that check done the other way: tau_n is a
-    # RATIO of equilibrium moments, tau_n = D_s z K3/K2, in which the degeneracy
+    # ratio of equilibrium moments, tau_n = D_s z K3/K2, in which the degeneracy
     # g_hq must cancel. Written out here from Bessel functions with nothing from
     # the solver but D_sT, m and T.
     #
-    # It comes out a factor g_hq = 6 SHORT, at every temperature. That is not a
+    # It comes out a factor g_hq = 6 short, at every temperature. That is not a
     # new number: docs/NOTES.md ("tau_n is bare") records `39da649` (2026-07-16,
     # `main2.jl::diff_tauN_bg`) and `c4fe4a0` (`main2IS2.jl`) removing "a spurious
     # 1/g_hq that made tau_n 6x too small and the diffusion signal speed
     # superluminal above T = 0.48 GeV". `main2.jl:233` carries the fix as the
     # single token `eos.g_hq *` on its `tauq` line; `src/dissipation.jl:105` is
-    # otherwise the same function WITHOUT it, and `transport2d.jl` copied it
-    # verbatim. The GENERIC method of that same function computes the ratio bare,
+    # otherwise the same function without it, and `transport2d.jl` copied it
+    # verbatim. The generic method of that same function computes the ratio bare,
     # so the two methods of `_diff_tauN_impl` disagree by 6x depending on the EOS
     # type passed in.
     #
-    # FIXED 2026-09-02 (operator instruction), in `src/dissipation.jl` and its
+    # Fixed 2026-09-02, in `src/dissipation.jl` and its
     # 2-D copy together, matching the convention main2.jl/main2IS2.jl and Fluidum
-    # already carry. This assertion was `@test_broken` for exactly one session; it
+    # already carry. This assertion was briefly `@test_broken` (2026-09-02); it
     # is a live `@test` now and is what stops the 6x coming back. Every reference
     # in this file is built from `diff_coeffs_2d`, so Gk measures the solver
-    # against its OWN tau_n and none of its other verdicts moved.
+    # against its own tau_n and none of its other verdicts moved.
     bare(T, mm, DsT) = ((DsT/T)*(mm/T)*(SpecialFunctions.besselkx(3, mm/T) /
                                         SpecialFunctions.besselkx(2, mm/T)))/H.fmGeV
     worst = 0.0
@@ -392,12 +392,12 @@ end
         @test r.Tdrift < 5e-3
         @test r.ysprd < 1e-12          # the single-row sampling is legitimate
     end
-    # 2% and not tighter ON PURPOSE: gamma_slow has a SQUARE-ROOT BRANCH POINT at
+    # 2% and not tighter on purpose: gamma_slow has a square-root branch point at
     # k_*, so d gamma/gamma per d D/D is x/(2 sqrt(1-x)[1-sqrt(1-x)]) -- 1.0 at
     # k/k_* = 0.48 but 2.4 at 0.97. The measurement is 0.02% at m=1 and 0.8% at
     # m=2 for that reason, not because the second is worse.
     for x in rats; @test 0.98 < x < 1.02; end
-    # The IS slow root decays FASTER than Fick (2[1-sqrt(1-x)]/x >= 1), by a
+    # The IS slow root decays faster than Fick (2[1-sqrt(1-x)]/x >= 1), by a
     # factor fixed entirely by k/k_*. Reproducing that k-dependence is what
     # distinguishes an IS relaxation from a rescaled diffusion constant.
     for x in fick; @test 0.98 < x < 1.02; end
@@ -406,10 +406,10 @@ end
 # ------------------------------------------------------------------------------
 @testset "Gk-b — the propagating branch: Omega, and damping independent of k" begin
     # Above k_* the roots have left the imaginary axis. Two signatures, and the
-    # second is the sharp one: the decay rate must be 1/(2 tau_n) at EVERY k,
+    # second is the sharp one: the decay rate must be 1/(2 tau_n) at every k,
     # where a diffusive mode's rate grows like k^2.
     #
-    # The damping is asserted as a BAND, not a value, and the band is physics:
+    # The damping is asserted as a band, not a value, and the band is physics:
     # the scheme's numerical diffusion on the charge row is additive and positive
     # (Gk-e measures D_num = 0.13 dx, first order), so gamma must sit between the
     # exact floor 1/(2 tau_n) and floor + C_NUM dx k^2. Asserting a bare ratio
@@ -425,12 +425,12 @@ end
                 harm, r.k, r.k/r.kstar, Ω, Ωr, 100*(Ω/Ωr-1), γ, γ0, γ-γ0,
                 (γ-γ0)/(r.dx*r.k^2))
         @test r.k > r.kstar
-        @test abs(imag(r.w_ref) + 1/(2r.τn)) < 1e-10   # the reference IS -i/2tau_n
+        @test abs(imag(r.w_ref) + 1/(2r.τn)) < 1e-10   # the reference is -i/2tau_n
         @test 0.97 < Ω/Ωr < 1.03
         @test γ0 <= γ <= γ0 + C_NUM*r.dx*r.k^2
         push!(rs, (Ω, γ, r))
     end
-    # THE SIGNATURE: Omega grows with k while gamma does not.
+    # The signature: Omega grows with k while gamma does not.
     Ω1, γ1, r1 = rs[1]; Ω2, γ2, r2 = rs[2]
     @printf("    k %.3f -> %.3f : Omega x%.3f   gamma x%.3f   (a diffusive mode would give x%.3f)\n",
             r1.k, r2.k, Ω2/Ω1, γ2/γ1, (r2.k/r1.k)^2)
@@ -467,9 +467,9 @@ end
 end
 
 # ------------------------------------------------------------------------------
-@testset "Gk-d — CONTROL: the oscillation is the transient mode, not the scheme" begin
+@testset "Gk-d — control: the oscillation is the transient mode, not the scheme" begin
     # Same k, same D_s, same grid, same scheme -- only tau_n changes. A dispersive
-    # numerical artifact cannot know about tau_n; the transient mode is DEFINED by
+    # numerical artifact cannot know about tau_n; the transient mode is defined by
     # it. Nothing else in the ladder separates those two explanations.
     #
     # The window has to follow the mode: at tau_n -> 0 the rate is D_s k^2 = 4.5
@@ -488,7 +488,7 @@ end
         push!(rows, r)
     end
     # tau_n large: propagating. tau_n -> 0: the branch point moves out past k and
-    # the mode is Fick again, with NO oscillation at all.
+    # the mode is Fick again, with no oscillation at all.
     @test abs(real(rows[1].w_meas)) > 0.2*abs(imag(rows[1].w_meas))
     @test abs(real(rows[2].w_meas)) > 0.2*abs(imag(rows[2].w_meas))
     @test rows[3].k < rows[3].kstar
@@ -501,43 +501,43 @@ end
     @printf("    tau_n -> 0 recovers Fick to %.2f%% (upper margin is the scheme, not the physics)\n",
             100*(rat-1))
     @test 0.98 < rat < 1.06
-    # NON-MONOTONE, which an artifact would not be: Omega = sqrt(4 tau_n D k^2 - 1)
-    # /(2 tau_n) RISES as tau_n falls, and then collapses to zero when the branch
+    # Non-monotone, which an artifact would not be: Omega = sqrt(4 tau_n D k^2 - 1)
+    # /(2 tau_n) rises as tau_n falls, and then collapses to zero when the branch
     # point crosses k.
     @test real(rows[2].w_meas) > real(rows[1].w_meas)
 end
 
 # ------------------------------------------------------------------------------
 @testset "Gk-e — where the error lives: first order in dx, and only above k_*" begin
-    # On the propagating branch the exact damping is k-INDEPENDENT, 1/(2 tau_n).
+    # On the propagating branch the exact damping is k-independent, 1/(2 tau_n).
     # Every bit of excess is therefore the scheme's, with an exact answer to
     # subtract -- which makes this the cleanest measurement in the ladder of the
     # charge row's numerical diffusion: one number, D_num = excess/k^2.
     #
-    # 🔴 It converges at FIRST order. TWOD_PROGRAM.md 6x has since RETRACTED the
+    # It converges at first order. TWOD_PROGRAM.md 6x has since retracted the
     # two earlier first-order measurements (G3g's 0.85 was a bad reference --
     # ConformalHQEOS back-reacts via P_hq = nT; the lumpy-event 1.13 just matches
     # T's own 1.09, a TVD limiter at sharp extrema). Both retractions stand and
-    # neither covers this one -- they are about DIFFERENT FLUXES. G3g runs at
+    # neither covers this one -- they are about different fluxes. G3g runs at
     # kappa = 0, so it never exercises the nu flux at all; the advective flux
-    # n u^x is built from RECONSTRUCTED primitives and is second order, while nu
+    # n u^x is built from reconstructed primitives and is second order, while nu
     # is taken cell-centred and is not. See 6aa.
     #
     # This configuration is immune to both retracted explanations by
-    # construction: LatticeHRGEOS gives de/dalpha = dP/dalpha = 0 EXACTLY (Gk-0
+    # construction: LatticeHRGEOS gives de/dalpha = dP/dalpha = 0 exactly (Gk-0
     # asserts it), so nothing back-reacts, and the mode is one smooth sinusoid at
     # amplitude 1e-3 on a uniform background, not a lumpy event. The
-    # discriminator against a limiter explanation is part (ii): the SAME smooth
-    # mode on the SAME grid shows the floor above k_* and not below it, and a
+    # discriminator against a limiter explanation is part (ii): the same smooth
+    # mode on the same grid shows the floor above k_* and not below it, and a
     # limiter clipping smooth extrema would clip both branches identically.
     #
-    # So the mechanism: what differs between the branches is whether nu CARRIES
+    # So the mechanism: what differs between the branches is whether nu carries
     # the mode or is slaved to -D n grad(alpha), and `rhs2d.jl:269` states that
-    # the dissipative dofs -- nu among them -- are taken CELL-CENTRED at the
+    # the dissipative dofs -- nu among them -- are taken cell-centred at the
     # faces rather than reconstructed, so the flux they carry is first-order
     # accurate where the ideal ones are second.
     #
-    # A SUSPECT, not a verdict -- but 6x sharpens it rather than weakening it:
+    # A suspect, not a verdict -- but 6x sharpens it rather than weakening it:
     # with the advective charge flux now shown second order, nu is the one charge
     # flux left that is not, and it is the one the code says is unreconstructed.
     # The decisive test is to reconstruct nu and see part (i) go second order
@@ -556,7 +556,7 @@ end
     @printf("      observed order in dx: %s\n", join(map(o -> @sprintf("%.2f", o), ord), ", "))
     @test all(dn .> 0)                      # additive and positive, as dissipation must be
     @test dn[2] < dn[1] && dn[3] < dn[2]
-    for o in ord; @test 0.80 < o < 1.35; end   # FIRST order. See the note above.
+    for o in ord; @test 0.80 < o < 1.35; end   # First order. See the note above.
 
     println("  (ii) overdamped branch (m=1), same scan — NO floor:")
     devs = Float64[]
@@ -567,12 +567,12 @@ end
         @printf("      N=%4d dx=%.5f k/k_*=%.3f | gamma %.7f ref %.7f | dev %+.4f%%\n",
                 N, r.dx, r.k/r.kstar, γ, γr, 100*devs[end])
     end
-    # 30x smaller than (i) at the same dx, and it CHANGES SIGN -- so it is not a
+    # 30x smaller than (i) at the same dx, and it changes sign -- so it is not a
     # diffusion floor at all, it is two small errors of opposite sign.
     @test maximum(abs.(devs)) < 3e-3
     @test minimum(devs) < 0 < maximum(devs)
 
-    println("  (iii) the same error is NOT the timestep:")
+    println("  (iii) the same error is not the timestep:")
     gs = Float64[]
     for CFL in (0.30, 0.15)
         r = run_mode(; harmonic = 4, DsT = 0.75, tauD = TAUD_PROP, τrun = 12.0,

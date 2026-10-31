@@ -2,11 +2,11 @@
 # export_background2d.jl — write a FiVo 2+1D run as a background the transport can read.
 #
 # This is the bridge that was missing. `LangevInMedium` can now propagate on a genuine transverse
-# plane (a 3-element (xgrid, ygrid, tgrid), T[x,y,t] and a velocity VECTOR pair), but nothing built
+# plane (a 3-element (xgrid, ygrid, tgrid), T[x,y,t] and a velocity vector pair), but nothing built
 # such a table from a FiVo 2-D solve, so nothing hydro-vs-transport was possible in 2+1D.
 #
-# ⚠ THE ONE CONVERSION THAT MATTERS: FiVo stores the FOUR-VELOCITY u^x, u^y (u^tau = sqrt(1+u^2)),
-# while the transport reads a VELOCITY -- it clamps |v| < 1 and forms gamma = 1/sqrt(1-v^2).
+# The one conversion that matters: FiVo stores the four-velocity u^x, u^y (u^tau = sqrt(1+u^2)),
+# while the transport reads a velocity -- it clamps |v| < 1 and forms gamma = 1/sqrt(1-v^2).
 # Handing it u^i would be silently wrong wherever the flow is relativistic: at u = 1.4 (routine at
 # the rim by tau ~ 6) the transport would clamp to |v| = 1 and boost with a garbage gamma instead
 # of the correct v = 0.81. So this writes
@@ -39,7 +39,7 @@ const DEFAULT_IC = normpath(joinpath(_ROOT, "..", "Projects", "ALICE_IC_Creation
 
 Run the 2-D solver and write `(xgrid, ygrid, tgrid, T_grid, vx_grid, vy_grid, n_grid)`.
 
-The snapshots are taken on a UNIFORM tau grid because the consumer interpolates trilinearly and a
+The snapshots are taken on a uniform tau grid because the consumer interpolates trilinearly and a
 non-uniform time axis would be silently under-resolved between widely spaced early snapshots --
 where the flow is changing fastest.
 """
@@ -81,7 +81,7 @@ function export_background2d(ic::AbstractString;
         for (i, ix) in enumerate((ng+1):(ng+g.Nx)), (j, iy) in enumerate((ng+1):(ng+g.Ny))
             l = H.lin(g, ix, iy)
             ux = wk.ux[l]; uy = wk.uy[l]; uτ = sqrt(1 + ux*ux + uy*uy)
-            # ⚠ four-velocity -> velocity. See the header: the transport reads v, not u.
+            # four-velocity -> velocity. See the header: the transport reads v, not u.
             T[i,j,k]  = exp(wk.yT[l])
             vx[i,j,k] = ux/uτ
             vy[i,j,k] = uy/uτ

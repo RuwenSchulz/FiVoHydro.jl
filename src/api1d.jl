@@ -11,11 +11,11 @@
 #     res = run_sim_1d!(U, g, m; τ0 = 0.4, τfinal = 5.0)
 #     f = fields_1d(g, U, m; τ = res.τ, work = res.work)   # every field, physical units
 #
-# WHY A SECOND ENTRY POINT. `run_sim_ideal_diff_visc` (main.jl) is the PRODUCTION
-# driver: ~80 keywords, file output only, and legacy defaults (shear and bulk ON,
+# Why A second entry point. `run_sim_ideal_diff_visc` (main.jl) is the production
+# driver: ~80 keywords, file output only, and legacy defaults (shear and bulk on,
 # δ_ππ = 0, tauShear_coeff = 1, D_sT = 0.24) that ten callers and the DPM recipes rely
 # on. It is kept exactly as it was. This file is the library interface: in memory,
-# composable, and with the SAME defaults as `build_model_2d` — the bare ideal scheme,
+# composable, and with the same defaults as `build_model_2d` — the bare ideal scheme,
 # every sector opt-in, δ_ππ = 4/3 τ_π, C_s = 0.2, C_ζ = 15 — so a 1-D and a 2-D model
 # built with the same keywords integrate the same equations (TWOD_PROGRAM.md D16 was
 # the trap of the two solvers defaulting δ_ππ differently).
@@ -47,7 +47,7 @@ sector_on_1d(m::IdealDiffViscModel) = s -> s === :enable_diff   ? m.enable_diff 
     build_model_1d(; eos = LatticeHRGEOS(), enable_shear = false, enable_bulk = false,
                      enable_diff = false, consistent_fm = false, terms = :default, kwargs...)
 
-Assemble a 1+1D model (radial Milne, boost invariant). Defaults are the BARE ideal
+Assemble a 1+1D model (radial Milne, boost invariant). Defaults are the bare ideal
 scheme, exactly as `build_model_2d`; every sector and every regulator is opt-in.
 
 Sectors and coefficients
@@ -56,11 +56,11 @@ Sectors and coefficients
 |---|---|---|
 | `eos` | `LatticeHRGEOS()` | `ConformalHQEOS(m_hq = 0, g_hq = 0)` for a charge-free conformal fluid |
 | `enable_shear`, `eta_over_s`, `tauShear_coeff` | false, 0.1, 0.2 | η = (η/s)s, τ_π = η/(C_s T s) |
-| `deltaShear_factor` | 4/3 | δ_ππ/τ_π (⚠ `run_sim_ideal_diff_visc` defaults to 0) |
+| `deltaShear_factor` | 4/3 | δ_ππ/τ_π (note: `run_sim_ideal_diff_visc` defaults to 0) |
 | `taupi_pi_factor`, `lambda_pi_Pi_factor` | 0, 0 | τ_ππ/τ_π, λ_πΠ/τ_π (DNMR couplings) |
 | `enable_bulk`, `zeta_over_s`, `tauPi_coeff` | false, 0.1, 15 | peaked ζ/s, τ_Π from C_ζ |
 | `deltaPi_factor`, `lambda_Pi_pi_factor` | 0, 0 | δ_ΠΠ/τ_Π, λ_Ππ/τ_Π |
-| `enable_diff`, `kappa_coeff` | false, 0.0 | charge diffusion with D_sT = `kappa_coeff` [GeV fm]. ⚠ set it |
+| `enable_diff`, `kappa_coeff` | false, 0.0 | charge diffusion with D_sT = `kappa_coeff` [GeV fm]; must be set |
 | `consistent_fm` | false | the full-∇P charm first moment (the O+O IS2 closure, in the bulk solver) |
 | `terms` | `:default` | per-term switches — a preset, `without(...)`, or a NamedTuple (src/terms.jl) |
 | `tauN_coeff`, `deltaN_factor`, `lambda_NN_factor` | 1, 0, 0 | τ_n multiplier (refused with `consistent_fm`), δ_nn/τ_n, λ_nn/τ_n |
@@ -69,7 +69,7 @@ Sectors and coefficients
 Numerics and regulators: every other field of `IdealDiffViscModel` (`nur_clip_factor`,
 `pi_clip_factor`, `Pi_clip_factor`, the `*_filter_eps` / `*_smooth_len` filters,
 `do_soft_project_nur`, `do_axis_project_nur`, `relax_advect_*`, `advect_*`, the
-`*_dt_coeff` step caps), all OFF / bare by default. README.md lists them.
+`*_dt_coeff` step caps), all off / bare by default. README.md lists them.
 """
 function build_model_1d(; eos = LatticeHRGEOS(),
         charge_mode::Symbol = :mis,
@@ -91,7 +91,7 @@ function build_model_1d(; eos = LatticeHRGEOS(),
         advect_nur::Bool = false, relax_advect_nur::Bool = true,
         advect_Pi::Bool = false, relax_advect_Pi::Bool = true,
         advect_pi::Bool = false, relax_advect_pi::Bool = true,
-        # regulators — all OFF
+        # regulators — all off
         nur_clip_factor::Float64 = -1.0, Pi_clip_factor::Float64 = -1.0, pi_clip_factor::Float64 = -1.0,
         alpha_filter_eps::Float64 = 0.0, nur_filter_eps::Float64 = 0.0, visc_filter_eps::Float64 = 0.0,
         alpha_smooth_len::Float64 = 0.0, nur_smooth_len::Float64 = 0.0, visc_smooth_len::Float64 = 0.0,
@@ -99,7 +99,7 @@ function build_model_1d(; eos = LatticeHRGEOS(),
         do_soft_project_nur::Bool = false, do_axis_project_nur::Bool = false, axis_project_nfit::Int = 2)
 
     consistent_m2 && error("build_model_1d: `consistent_m2` — the charm second moment is not " *
-        "carried by the 1+1D BULK solver. It lives in the charm solver on a frozen background: " *
+        "carried by the 1+1D bulk solver. It lives in the charm solver on a frozen background: " *
         "main2IS2.jl, `run_static_IS2_test(; consistent_m2 = true)`.")
     if consistent_fm
         enable_diff || error("build_model_1d: `consistent_fm = true` needs `enable_diff = true` " *
@@ -156,7 +156,7 @@ allocate_state(g::Grid1D, model::IdealDiffViscModel) =
     set_cell!(U, i, T, alpha, ur, τ, model, g; Pi = 0, piR = 0, piEta = 0, nur = 0)
 
 Write cell `i` from primitives: temperature `T` [GeV], fugacity `alpha = μ/T`, radial
-four-velocity `ur`, and the dissipatives in PHYSICAL units — bulk `Pi`, the shear
+four-velocity `ur`, and the dissipatives in physical units — bulk `Pi`, the shear
 channels `piR` (along the boosted radial direction l = (u^r, u^τ)) and `piEta`
 (= τ²π^{ηη}); π^φ_φ = −(piR + piEta) by tracelessness. `nur` = ν^r. Follow with
 `finalize_ic!`.

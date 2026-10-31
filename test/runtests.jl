@@ -254,9 +254,9 @@ end
     end
 
     @testset "relaxation_laws.jl reference vs the solver's backward-Euler update" begin
-        # src/relaxation_laws.jl is a REFERENCE (exact-exponential) integrator of the scalar MIS law
+        # src/relaxation_laws.jl is a reference (exact-exponential) integrator of the scalar MIS law
         #   τn uτ dν/dτ + (1 + δθ) ν = ν_NS ;
-        # relax_dissipative! (src/dissipation.jl) discretises the SAME law with backward Euler,
+        # relax_dissipative! (src/dissipation.jl) discretises the same law with backward Euler,
         #   ν_new = (A ν_old + ν_NS) / (A + 1 + δθ),  A = τn uτ / Δ   (no advection/λNN/Dy terms here).
         # Neither calls the other; this test pins that they are two discretisations of one ODE.
         law = hydro.DefaultRelaxationLaw()
@@ -314,7 +314,7 @@ end
 # EOS thermodynamic-consistency unit tests (in-process; the `hydro` module is already loaded above).
 include(joinpath(@__DIR__, "test_eos_consistency.jl"))
 
-# Charm-solver regression tests run as ISOLATED subprocesses: each (re)builds its own solver
+# Charm-solver regression tests run as isolated subprocesses: each (re)builds its own solver
 # module (hydro_current_IS2 / density-frame flux via main2IS2.jl / main.jl), which would clash
 # with the in-process `hydro` module if `include`d here. Subprocesses keep them independent.
 let JLBIN = joinpath(Sys.BINDIR, Base.julia_exename()),
@@ -322,7 +322,7 @@ let JLBIN = joinpath(Sys.BINDIR, Base.julia_exename()),
     long  = lowercase(get(ENV, "FIVOHYDRO_LONG_TESTS", "0")) in ("1", "true", "yes", "y")
 
     regression = ["test_is2_drive.jl", "test_density_frame_flux.jl", "test_bdnk_causal.jl",
-                  "test_bdnk_frame_coeffs.jl",   # BDNK general-frame σ_T/σ_a; needs u^r ≠ 0 AND ∂_rT ≠ 0
+                  "test_bdnk_frame_coeffs.jl",   # BDNK general-frame σ_T/σ_a; needs u^r ≠ 0 and ∂_rT ≠ 0
                   "test_is2_causality.jl", "test_m1_gates.jl",   # M1 validation ladder (9 gates; G5 skips if the LP1 bundle is absent)
                   # the 1+1D analytic ladder's fast tier (test/run1d_gates.jl), 2026-09-11:
                   "test_terms1d.jl",            # T  — the shared term switches in the 1-D solvers (~5 s)

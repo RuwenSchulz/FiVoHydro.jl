@@ -1,14 +1,14 @@
 # ==============================================================================
 # src2d/transport2d.jl — charge-diffusion transport coefficients.
 #
-# `τ_n` and the Fluidum single-hadron normalisation are PURE functions of
+# `τ_n` and the Fluidum single-hadron normalisation are pure functions of
 # (T, α, eos, D_sT, τ_D) — nothing about them is dimension-dependent. They live
 # inside `src/dissipation.jl`, which cannot be included here because it also
 # defines the 1-D `relax_dissipative!` and drags in `Grid1D`, `Work1D` and
 # `IdealDiffViscModel`.
 #
-# They are therefore COPIED VERBATIM, with `_2d` suffixes so both can coexist in
-# one session, and `test_charge2d.jl` includes the 1-D chain and checks the copies
+# They are therefore copied verbatim, with `_2d` suffixes so both can coexist in
+# one Julia process, and `test_charge2d.jl` includes the 1-D chain and checks the copies
 # agree with the originals to round-off across the production (T, α) range. That
 # gate is what keeps the duplication honest: if `src/dissipation.jl` changes, the
 # copy stops matching and the gate fails.
@@ -38,20 +38,20 @@ end
     b5 = b3 + 8.0 / z * b4
     ex = exp(clamp(α - z, -700.0, 700.0))
 
-    # 2026-09-02: `eos.g_hq *` ADDED. tau_n = D_s I_31/(T P_0) is a RATIO of
-    # equilibrium moments, so the degeneracy MUST cancel: tau_n = D_s z K3/K2,
+    # 2026-09-02: `eos.g_hq *` added. tau_n = D_s I_31/(T P_0) is a ratio of
+    # equilibrium moments, so the degeneracy must cancel: tau_n = D_s z K3/K2,
     # independent of g_hq. `norm` below carries `eos.g_hq`, so `tauq` has to as
-    # well. Without it tau_n came out a factor g_hq = 6 too SMALL (measured
+    # well. Without it tau_n came out a factor g_hq = 6 too small (measured
     # exactly 6.0000 at every T) and the diffusion signal speed sqrt(D_s/tau_n)
-    # went SUPERLUMINAL above T = 0.4924 GeV -- inside the production IC, which
+    # went superluminal above T = 0.4924 GeV -- inside the production IC, which
     # peaks at T_max = 0.5814.
     #
-    # This is the SAME defect `main2.jl::diff_tauN_bg` (39da649) and `main2IS2.jl`
+    # This is the same defect `main2.jl::diff_tauN_bg` (39da649) and `main2IS2.jl`
     # (c4fe4a0) were fixed for on 2026-07-16/21; `src/dissipation.jl` and this
     # file, its verbatim 2-D copy, were both missed in that pass and are fixed
     # together here (G3a asserts the two stay bit-identical). Note the
-    # GENERIC method below never had it -- it builds the bare ratio directly -- so
-    # until now the two methods of this function disagreed by 6x depending on the
+    # generic method below never had it -- it builds the bare ratio directly -- so
+    # before this fix the two methods of this function disagreed by 6x depending on the
     # EOS type passed in. Found by gate Gk (`test_charge_dispersion2d.jl`), which
     # checks tau_n against the closed form instead of against a copy of itself;
     # see TWOD_PROGRAM.md D8 / 6aa.
@@ -72,16 +72,16 @@ end
     z = m / Tm
     z <= 0 && return 0.0
 
-    # 2026-09-08: the old asymptotic here was DIMENSIONALLY WRONG. It returned
-    # `(DsT/48) m^2/Tm^2`, which is DIMENSIONLESS, where tau_n is a GeV^-1. The
+    # 2026-09-08: the old asymptotic here was dimensionally wrong. It returned
+    # `(DsT/48) m^2/Tm^2`, which is dimensionless, where tau_n is a GeV^-1. The
     # correct large-z limit follows from the identity below:
     #
     #     2K1 - 3K3 + K5 = 48 K3 / z^2      (exact, from K_{n+1} = K_{n-1} + 2n/z K_n)
     #
-    # so the branch below is IDENTICALLY `tau_n = DsT z K3/K2 / Tm` at every z --
+    # so the branch below is identically `tau_n = DsT z K3/K2 / Tm` at every z --
     # the same closed form gate Gk checks against -- and its large-z limit is
     # `DsT m/Tm^2`, not `(DsT/48) m^2/Tm^2`. The two differ by a constant factor
-    # m/48 = 0.031 for m = 1.5 GeV, and MEASURED across the branch point tau_n
+    # m/48 = 0.031 for m = 1.5 GeV, and measured across the branch point tau_n
     # fell 40.03 fm -> 1.20 fm, a 33x discontinuity at z = 50 (T = 30 MeV).
     #
     # Nothing shipped was affected: z > 50 means T < m/50 = 0.030 GeV, below the
@@ -90,7 +90,7 @@ end
     # still earns its place -- it is the cancellation-free form.
     #
     # `2K1 - 3K3 + K5` loses ~log10(z^2) digits to cancellation, so evaluating
-    # K3/K2 directly is also STRICTLY more accurate; the crossover is kept at
+    # K3/K2 directly is also strictly more accurate; the crossover is kept at
     # z = 50 only so the well-tested path below is untouched in the physical range.
     if z > 50.0
         K2a = SpecialFunctions.besselkx(2, z)
@@ -157,7 +157,7 @@ end
 """
     tauM_charm_2d(T, τn) / ηM_charm_2d(T, τn)
 
-The charm SECOND-moment relaxation time and shear coefficient, tied to the row's
+The charm second-moment relaxation time and shear coefficient, tied to the row's
 own `τ_n` exactly as the 1-D chain ties them:
 
     τ_M = τ_n K₄K₂/(2K₃²),      η_M = T τ_n/2.
@@ -168,7 +168,7 @@ Bessel identities of each other (gate C0 of converge_1p1d_consistent.jl). Tying
 them to τ_n rather than rebuilding from D_s is what keeps the ratio τ_M/τ_n
 correct if τ_n's normalisation is ever audited again.
 
-`m` is the charm mass in `z = m/T`. It was HARDCODED to 1.5 GeV here until
+`m` is the charm mass in `z = m/T`. It was hardcoded to 1.5 GeV here until
 2026-09-10 while every other Bessel ratio of the second moment took the model's
 mass — so `transport_mass ≠ 1.5` moved A/B, dln C/dln T and λ_a but not τ_M. The
 solver now passes its transport mass; the default keeps the two-argument form

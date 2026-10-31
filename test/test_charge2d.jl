@@ -2,9 +2,9 @@
 # test/test_charge2d.jl — gate G3, the charge/diffusion sector (P3, closes D2).
 #
 #   (a) the copied transport coefficients still match src/dissipation.jl
-#   (b) ν_NS reduces EXACTLY to the 1-D production expression when u^y = 0
+#   (b) ν_NS reduces exactly to the 1-D production expression when u^y = 0
 #   (c) charge is conserved to round-off with diffusion switched on
-#   (d) diffusion flows DOWN the fugacity gradient and flattens a bump
+#   (d) diffusion flows down the fugacity gradient and flattens a bump
 #   (e) an azimuthally symmetric IC stays x<->y symmetric to round-off
 #
 # (a) and (b) test the derivation and guard the duplication; (c)-(e) test the code.
@@ -84,7 +84,7 @@ end
         nsx, nsy = H.ns_diffusion_target_2d(ux, 0.0, uτ, dxa, 0.0, dta, κ)
         oned = -κ*((uτ^2)*dxa + ux*uτ*dta)      # written out independently
 
-        # Scale by the MAGNITUDE OF THE TERMS, not by the result. The two terms
+        # Scale by the magnitude of the terms, not by the result. The two terms
         # can cancel to near zero, and a relative measure against the cancelled
         # sum reports the cancellation rather than the disagreement.
         scale = κ*((uτ^2)*abs(dxa) + abs(ux*uτ*dta))
@@ -136,8 +136,8 @@ end
 
 @testset "G3c — charge conservation with diffusion on" begin
     # tau*J^tau summed over the interior is the total charge, and the Dtau source
-    # is identically zero, so the flux divergence telescopes: any drift MUST be
-    # flux through the boundary. The decisive test is therefore a CLOSED domain.
+    # is identically zero, so the flux divergence telescopes: any drift must be
+    # flux through the boundary. The decisive test is therefore a closed domain.
     #
     # With outflow boundaries the state is not compactly supported — the charm
     # background n(T, alpha0) fills the whole box, so charge genuinely leaves and a
@@ -155,7 +155,7 @@ end
     @test dper < 1e-12
 end
 
-@testset "G3d — diffusion runs DOWN the fugacity gradient and flattens the bump" begin
+@testset "G3d — diffusion runs down the fugacity gradient and flattens the bump" begin
     on  = run_bump(; enable_diff = true)
     off = run_bump(; enable_diff = false)
     g = on.g; L = on.L; ng = g.nghost
@@ -186,7 +186,7 @@ end
 @testset "G3e — azimuthally symmetric IC stays x<->y symmetric" begin
     # The IC depends only on r, so the state must be invariant under x <-> y at
     # every time. This is the small-scale rehearsal for gate G4: any asymmetry
-    # here is the SCHEME's, since the physics has none.
+    # here is the scheme's, since the physics has none.
     r = run_bump()
     g = r.g; L = r.L; U = r.U; ng = g.nghost
     worst = 0.0

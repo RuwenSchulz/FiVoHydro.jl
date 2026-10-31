@@ -1,16 +1,16 @@
 # ==============================================================================
-# test/test_gubser_viscous1d.jl — gate A4: VISCOUS Gubser flow, 1+1D bulk solver.
+# test/test_gubser_viscous1d.jl — gate A4: viscous Gubser flow, 1+1D bulk solver.
 #
 # The 1-D twin of G1v (test_gubser_viscous2d.jl), against the same semi-analytic
 # referee (analytic_referees.jl `gubser_viscous`). Gubser flow carries strong radial
-# ACCELERATION, so this is the gate that sees ∂_τu^r: θ = ∇·u contains ∂_τu^τ =
+# acceleration, so this is the gate that sees ∂_τu^r: θ = ∇·u contains ∂_τu^τ =
 # v ∂_τu^r, and the NS targets of π are built from θ.
 #
-# 🔴 WHY IT EXISTS (2026-09-11). The 1-D relaxation built ∂_τu^r from a y_prev that
-# was copied at the START of `relax_dissipative!`, where work.y holds the last RK
-# STAGE, not the previous step — ∂_τu^r came out at ~4 % of its value. No 1-D gate
+# Why it exists (2026-09-11). The 1-D relaxation built ∂_τu^r from a y_prev that
+# was copied at the start of `relax_dissipative!`, where work.y holds the last RK
+# stage, not the previous step — ∂_τu^r came out at ~4 % of its value. No 1-D gate
 # could see it: FiVoBenchmark's viscous Gubser was self-convergence only, and every
-# Bjorken check has u^r = 0. Part (c) below runs the OLD arithmetic
+# Bjorken check has u^r = 0. Part (c) below runs the old arithmetic
 # (HYDRO_LEGACY_DTAU_UR) beside the fixed one and records both.
 #
 #   julia --project=Julia/FiVoHydro.jl Julia/FiVoHydro.jl/test/test_gubser_viscous1d.jl
@@ -105,7 +105,7 @@ function main()
             # (c) the pre-2026-09-11 arithmetic on the finest grid, for the record
             if ηs == 0.02
                 old = run_visc(800, ηs, 2.0, Th, pb; legacy = true)
-                @printf("  (c) OLD ∂_τu^r (HYDRO_LEGACY_DTAU_UR), Nr=800: L2(T)=%.3e  L2(π̄)=%.3e   (fixed: %.3e, %.3e)\n",
+                @printf("  (c) old ∂_τu^r (HYDRO_LEGACY_DTAU_UR), Nr=800: L2(T)=%.3e  L2(π̄)=%.3e   (fixed: %.3e, %.3e)\n",
                         old.L2T, old.L2p, rs[end].L2T, rs[end].L2p)
                 @test old.L2p > 2*rs[end].L2p       # the fix is what the gate measures
             end

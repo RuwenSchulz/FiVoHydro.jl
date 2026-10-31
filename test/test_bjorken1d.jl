@@ -1,21 +1,21 @@
 # ==============================================================================
 # test/test_bjorken1d.jl — gates A1/A2: Bjorken flow, 1+1D bulk solver.
 #
-# A1  IDEAL Bjorken
+# A1  Ideal Bjorken
 #     a  conformal, charge-free: T τ^{1/3} = const exactly; the time order of both
-#        integrators (SSPRK2 → 2, SSPRK3 → 3). 🔴 SSPRK3 evaluated its last stage at
-#        τ+Δ instead of τ+Δ/2 until 2026-09-11, which made it FIRST order on every
+#        integrators (SSPRK2 → 2, SSPRK3 → 3). Known defect, fixed 2026-09-11: SSPRK3 evaluated its last stage at
+#        τ+Δ instead of τ+Δ/2 until 2026-09-11, which made it first order on every
 #        explicitly τ-dependent source; this is the regression test.
 #     b  with a conserved charge (LatticeHRGEOS): n τ conserved to round-off, and
 #        (T, α)(τ) against the independent (e, n) ODE (`bjorken_background`).
-# A2  VISCOUS Bjorken, the full 0+1D DNMR set (`bjorken_dnmr`), term by term:
+# A2  Viscous Bjorken, the full 0+1D DNMR set (`bjorken_dnmr`), term by term:
 #     shear alone, + δ_ππ, + τ_ππ, bulk alone, + δ_ΠΠ, and the shear–bulk couplings
-#     λ_πΠ, λ_Ππ. Each configuration at three step sizes: the error must fall FIRST
+#     λ_πΠ, λ_Ππ. Each configuration at three step sizes: the error must fall first
 #     order (the relaxation is operator-split), and its Richardson extrapolation
 #     2q(Δ/2) − q(Δ) must sit on the referee (< 1e-3).
-#     🔴 λ_πΠ and λ_Ππ had DNMR's mostly-minus sign and τ_ππ lacked the −π:σ/3 trace
+#     Known defect, fixed 2026-09-11: λ_πΠ and λ_Ππ had DNMR's mostly-minus sign and τ_ππ lacked the −π:σ/3 trace
 #     until 2026-09-11 (default 0, no caller set them); the "sign" rows below fail
-#     on the old code — part (c) records by how much a WRONG-sign referee misses.
+#     on the old code — part (c) records by how much a wrong-sign referee misses.
 #
 #   julia --project=Julia/FiVoHydro.jl Julia/FiVoHydro.jl/test/test_bjorken1d.jl
 # ==============================================================================
@@ -138,14 +138,14 @@ function gate_A2()
         @test p > 0.7                   # first order (the split); exactly 1 in the limit
     end
     # (c) the sign rows discriminate: the same solve against a referee with the
-    #     coupling's sign FLIPPED (i.e. what the pre-2026-09-11 code integrated)
+    #     coupling's sign flipped (i.e. what the pre-2026-09-11 code integrated)
     for (label, km, kgood, kbad, key) in
             (("λ_πΠ", (; sh..., bu..., deltaShear_factor = 4/3, lambda_pi_Pi_factor = 6/5),
                       (δππ = 4/3, λπΠ = 6/5), (δππ = 4/3, λπΠ = -6/5), :φ),
              ("λ_Ππ", (; sh..., bu..., deltaShear_factor = 4/3, lambda_Pi_pi_factor = 1.2),
                       (δππ = 4/3, λΠπ = 1.2), (δππ = 4/3, λΠπ = -1.2), :Π))
         _, _, eg = viscous_case("  $label, derived sign"; eos = lat, α0 = -20.0, kw_model = km, kw_ref = kgood)
-        _, _, eb = viscous_case("  $label, FLIPPED sign (old code)"; eos = lat, α0 = -20.0, kw_model = km, kw_ref = kbad)
+        _, _, eb = viscous_case("  $label, flipped sign (old code)"; eos = lat, α0 = -20.0, kw_model = km, kw_ref = kbad)
         @test abs(getfield(eb, key)) > 10*abs(getfield(eg, key))
     end
     return nothing

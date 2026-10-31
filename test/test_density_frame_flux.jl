@@ -1,6 +1,6 @@
 #!/usr/bin/env julia
 # ==============================================================================
-# test_density_frame_flux.jl — REGRESSION TEST for the density-frame charge flux.
+# test_density_frame_flux.jl — regression test for the density-frame charge flux.
 #
 # Guards the production density-frame parabolic diffusion flux added in rhs! via
 # `add_density_frame_charge_flux!` (src/dissipation.jl), used by mainDensityFrame.jl
@@ -10,7 +10,7 @@
 #
 # and it is added (τ-weighted) to the charge face flux Fh[iDtau, i].
 #
-# This test exercises the REAL production function on a constructed Work1D/grid/
+# This test exercises the real production function on a constructed Work1D/grid/
 # model (no full hydro run), and checks:
 #   (a) the realized face flux equals -τ κ_f (u^τ_f)² ∂_r α with the code's own
 #       diff_kappa and face averaging  (sign, (u^τ)² factor, τ-weight, wiring);
@@ -20,7 +20,7 @@
 #   (d) the parabolic dt cap key `kmax = κ (u^τ)²` matches the form used by the
 #       timestep selector (src/main.jl:128, src/ic_diagnostics.jl:317).
 #
-# This is an ADDITIVE test: it does not modify any FiVo source and does not touch
+# This is an additive test: it does not modify any FiVo source and does not touch
 # the :mis / :bdnk charge paths.
 #
 #   julia --project=Julia Julia/FiVoHydro.jl/test/test_density_frame_flux.jl
@@ -28,7 +28,7 @@
 
 using Test, Printf
 using SpecialFunctions
-using CSV, Tables   # CSV/Tables are declared deps; DelimitedFiles is NOT in Project.toml
+using CSV, Tables   # CSV/Tables are declared deps; DelimitedFiles is not in Project.toml
 
 include(joinpath(@__DIR__, "..", "main.jl"))
 using .hydro
@@ -130,14 +130,14 @@ end
 
 # ==============================================================================
 # Regression gates added 2026-08-22 after two production DF bugs were found by an
-# end-to-end run (the unit test above passes with BOTH bugs present, because it
+# end-to-end run (the unit test above passes with both bugs present, because it
 # only exercises one call of the flux function on a hand-built state).
 # ==============================================================================
 
 @testset "eos_Pne is total down to T_MIN (no AmosException)" begin
-    # BUG 1: `eos_Pne` called SpecialFunctions.besselkx directly, which throws for
+    # Bug 1: `eos_Pne` called SpecialFunctions.besselkx directly, which throws for
     # x = m/T ≳ 1e10.  T_MIN = 1e-20 gives x = 1.5e20, so the primitive-recovery
-    # FAILURE FALLBACK in rhs.jl (`eos_Pne(T_MIN, 0.0, eos)`, rhs.jl:94) — the path
+    # failure fallback in rhs.jl (`eos_Pne(T_MIN, 0.0, eos)`, rhs.jl:94) — the path
     # that is supposed to keep a run alive — crashed the whole simulation instead.
     # Reproduced on charge_mode=:density_frame at τ≈1.8; :mis never hit the fallback.
     eos = hydro.ConformalHQEOS(g_eff=40.0, m_hq=1.5, g_hq=6.0)
@@ -154,11 +154,11 @@ end
 end
 
 @testset "DF parabolic dt cap uses D_eff = κ(uτ)²/(∂n/∂α)" begin
-    # BUG 2: the timestep cap used the BARE κ(u^τ)², but the density frame integrates
+    # Bug 2: the timestep cap used the bare κ(u^τ)², but the density frame integrates
     # J^r = -κ(u^τ)²∂_rα explicitly while evolving n, so the Von-Neumann diffusivity
     # is D_eff = κ(u^τ)²/(∂n/∂α).  For a Boltzmann gas ∂n/∂α = n, so the old cap was
     # too permissive by 1/n — ~80× at τ₀ and >1000× once the fireball cools.  The DF
-    # charge sector went unstable at τ≈1.78 and MANUFACTURED charge (45× in Δτ≈0.2).
+    # charge sector went unstable at τ≈1.78 and manufactured charge (45× in Δτ≈0.2).
     model = make_df_model()
     T, α = 0.25, 2.0
     dndα = hydro.diff_dn_dalpha(T, α, model)

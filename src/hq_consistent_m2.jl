@@ -1,6 +1,6 @@
 
 # =============================================================================
-# src/hq_consistent_m2.jl — THE THERMODYNAMICALLY CONSISTENT SECOND MOMENT for
+# src/hq_consistent_m2.jl — the thermodynamically consistent second moment for
 # the charm sector (2026-09-08). FiVo-side twin of Fluidum's
 # Julia/Fluidum.jl/src/Matrix/HQ_const_BG_consistent_m2.jl (`hqc_m2_rows`);
 # derivation Tex/LangevinPaper1/M2_CONSISTENT_DERIVATION.md, symbolic twin
@@ -10,14 +10,14 @@
 # corrects rows 1-2 (α, ν^r); this one corrects rows 3-5 (π_r, π_perp, Π_Q).
 #
 # -----------------------------------------------------------------------------
-# WHY THIS FILE EXISTS: THE SHIPPED ROWS ARE NOT THE ∇ν-ONLY LIMIT
+# Why this file exists: the shipped rows are not the ∇ν-only limit
 # -----------------------------------------------------------------------------
-# FiVo's `_second_moment_eigen_rhs!` was derived by inverting Fluidum's SHIPPED
+# FiVo's `_second_moment_eigen_rhs!` was derived by inverting Fluidum's shipped
 # 5×5 second-moment matrix, and it reproduces it to machine precision. But the
 # shipped rows are not the clean covariant ∇ν-only reduction, and the difference
-# is not small. MEASURED by Tex/MaxEntHydro/diag_fivo_m2_gates.jl (gate M3):
+# is not small. Measured by Tex/MaxEntHydro/diag_fivo_m2_gates.jl (gate M3):
 #
-#     the ∂_rν drive coefficient of FiVo's shipped rows is EXACTLY MINUS the
+#     the ∂_rν drive coefficient of FiVo's shipped rows is exactly minus the
 #     covariant one — |ratio - 1| = 2.0000 at every one of the 24 points.
 #
 # That is the mostly-minus notebook heritage HQ_const_BG_consistent_m2.jl's
@@ -28,21 +28,21 @@
 # are built here from the covariant reduction directly.
 #
 # -----------------------------------------------------------------------------
-# THE BASIS — AND WHY NO TRANSFORMATION IS NEEDED
+# The basis — and why no transformation is needed
 # -----------------------------------------------------------------------------
 # Fluidum's (p_l, p_φ, Π_Q) is the parallel-transported orthonormal triad
 #     l = (u^r, u^τ, 0, 0),  φ̂ = (0, 0, 1/r, 0),  η̂ = (0, 0, 0, 1/τ),
 # for which D l = a_l u (so Δ·Dl = 0) and D φ̂ = D η̂ = 0, hence Δ-projected Dπ is
-# DIAGONAL with entries D p_i. FiVo's (π_r, π_perp, Π_Q) comes from
+# diagonal with entries D p_i. FiVo's (π_r, π_perp, Π_Q) comes from
 # Julia/tools/derive_2nd_moment_eigenbasis.wl, which builds
 #     π^{μν} = π_r (u^r,u^τ)⊗(u^r,u^τ) + (π_perp/r²) φφ + (π_η/τ²) ηη
-# — the same tensor. So p_l ≡ π_r and p_φ ≡ π_perp IDENTICALLY, with π_η =
+# — the same tensor. So p_l ≡ π_r and p_φ ≡ π_perp identically, with π_η =
 # -(π_r + π_perp) by tracelessness in both. Gate M0 checks this on the one entry
 # that cannot lie about it (the relaxation slot must be τ_M u^τ in both codes)
 # and measures 0.00e+00.
 #
 # -----------------------------------------------------------------------------
-# THE EQUATIONS (all-on-LHS = 0, D = u^τ∂_τ + u^r∂_r, D_l = u^r∂_τ + u^τ∂_r)
+# The equations (all-on-LHS = 0, D = u^τ∂_τ + u^r∂_r, D_l = u^r∂_τ + u^τ∂_r)
 # -----------------------------------------------------------------------------
 # Traceless channels i ∈ {l, φ}  (the η channel follows by tracelessness):
 #     τ_M D p_i + p_i + 2 η_Q σν_i                                     (legacy)
@@ -57,7 +57,7 @@
 #       + (D_s A/3T) a·ν + (5 D_s/6T) ν_l D_l(Th)
 #     = 0
 #
-# COEFFICIENTS (z = m/T):
+# Coefficients (z = m/T):
 #     τ_M = τ_n K₄K₂/(2K₃²)      η_Q = T τ_n/2 (= η_M)     ζ_Q = (5/3) η_Q
 #     η̄ = τ_n P₀/2, P₀ = nT      λ_a = (D_s/2T)(m² + 6Th)
 #     A = m² + 5Th               A/B = 5 + z K₂/K₃
@@ -65,9 +65,9 @@
 #     D_l(Th) = (h + T h′) D_l T
 #
 # -----------------------------------------------------------------------------
-# WHAT THIS RETURNS, AND THE SIGN CONVENTION
+# What this returns, and the sign convention
 # -----------------------------------------------------------------------------
-# `hq_consistent_m2_rhs` returns ∂_τ(π_r, π_perp, Π_Q) DIRECTLY — the same thing
+# `hq_consistent_m2_rhs` returns ∂_τ(π_r, π_perp, Π_Q) directly — the same thing
 # `_second_moment_eigen_rhs!` produces — not LHS matrix rows. Fluidum's rows are
 # `At ∂_τφ + Ax ∂_rφ + src = 0` with At diagonal in the moments (τ_M u^τ), so
 #
@@ -77,9 +77,9 @@
 # and that is exactly the assembly below. Gate M4 checks it against the Fluidum
 # rows on identical states and identical handed-in gradients.
 #
-# FLAG: `IS2_CONSISTENT_M2` (main2IS2.jl), env FIVO_IS2_CONSISTENT_M2, default
-# OFF = the shipped rows, byte-identical to every number produced before this
-# file. It is INDEPENDENT of IS2_CONSISTENT_FM: the first and second moments can
+# Flag: `IS2_CONSISTENT_M2` (main2IS2.jl), env FIVO_IS2_CONSISTENT_M2, default
+# off = the shipped rows, byte-identical to every number produced before this
+# file. It is independent of IS2_CONSISTENT_FM: the first and second moments can
 # be switched separately, which is what makes the four-way attribution possible.
 # =============================================================================
 
@@ -92,7 +92,7 @@
     hq_m2_coeffs(T, n, τn, Ds, h, hp, m) -> NamedTuple
 
 The consistent second moment's coefficients at one state. `τ_M` and `η_M` are
-NOT recomputed here — the caller passes the ones `transport_all` already built,
+not recomputed here — the caller passes the ones `transport_all` already built,
 so this file cannot drift from the row's own relaxation time.
 
 `dlnC_dlnT` is the logarithmic derivative of C = I₅₂/I₄₂ that the (iii) class
@@ -124,14 +124,14 @@ end
                          dtα, drα, dtν, drν, drp,
                          n, τn, Ds, h, hp, τM, ηM, m) -> (dp_l, dp_φ, dPiQ)
 
-∂_τ of the three second moments under the CONSISTENT closure, in FiVo's
+∂_τ of the three second moments under the consistent closure, in FiVo's
 (π_r, π_perp, Π_Q) basis — which is Fluidum's (p_l, p_φ, Π_Q) identically.
 
 Gradients are arguments, not differenced here, so the caller controls the
 discretisation and the cross-code gate can hand both codes identical data.
 `drp` is the triple (∂_r p_l, ∂_r p_φ, ∂_r Π_Q).
 
-⚠ `τM` and `ηM` must be the SAME ones the first-moment rows use (`transport_all`
+Caution: `τM` and `ηM` must be the same ones the first-moment rows use (`transport_all`
 supplies both); passing a rescaled τ_M here and not there would put the two
 halves of one system on different clocks.
 """
@@ -168,13 +168,13 @@ halves of one system on different clocks.
     Dlν  = ur * dtν + uτ * drν
     gll  = Dlν / uτ - ur * ν * Dlur / uτ^3
     gφφ  = ν / r
-    # (∇ν)_ηη = u^r ν/(u^τ τ) is NOT formed: only the l and φ channels are
+    # (∇ν)_ηη = u^r ν/(u^τ τ) is not formed: only the l and φ channels are
     # evolved (the η one follows by tracelessness) and the trace it would
     # contribute is already in θν below, via the identity Σ_i (∇ν)_ii = θν - a·ν.
     aν   = a_l * ν_l
     # θ_ν = ∂_τν^τ + ∂_rν^r + ν^τ/τ + ν^r/r with ν^τ = u^r ν/u^τ.
-    # ⚠ ∂_τν^τ = (u^r/u^τ)∂_τν + ν ∂_τ(u^r/u^τ), and ∂_τ(u^r/u^τ) = ∂_τu^r/u^τ³
-    # (since u^τ² = 1 + u^r²). The ∂_τν coefficient is therefore u^r/u^τ, NOT u^r
+    # Note: ∂_τν^τ = (u^r/u^τ)∂_τν + ν ∂_τ(u^r/u^τ), and ∂_τ(u^r/u^τ) = ∂_τu^r/u^τ³
+    # (since u^τ² = 1 + u^r²). The ∂_τν coefficient is therefore u^r/u^τ, not u^r
     # — an earlier version here dropped the 1/u^τ and was wrong by that factor,
     # 1.4 at u^r = 0.97. Gate M4 caught it: 1.5/1.2/14.6 % on the three rows.
     θν   = (ur / uτ) * dtν + ν * dtur / uτ^3 + drν + ur * ν / (uτ * τ) + ν / r
@@ -198,7 +198,7 @@ halves of one system on different clocks.
     t = terms
     if t.m2_nu_gradient && t.m2_bg_gradu && t.m2_bg_DlnT && t.m2_bg_Dalpha && t.m2_expansion &&
        t.m2_pi_sigma && t.m2_PiQ_sigma && t.m2_accel_nu && t.m2_nu_gradTh
-        # ALL ON — the rows exactly as they stood before the switches (bit-identical).
+        # All on — the rows exactly as they stood before the switches (bit-identical).
         # ── the LHS sources (Fluidum's src[1..3]) ─────────────────────────────
         src_l = p_l + 2 * ηQ * σν_l +
                 geo * p_l + 2 * τM * (p_l * s_l - πσ / 3) + 2 * τM * PiQ * s_l +
@@ -214,11 +214,11 @@ halves of one system on different clocks.
         # ── the Dα entry of the trace row (Fluidum's at3[3,1] / ax3[3,1]) ─────
         src_B += cf.ηbar * (uτ * dtα + ur * drα)
     else
-        # SWITCHED — one `Terms` field per term (src/terms.jl), the names of the 2-D
+        # Switched — one `Terms` field per term (src/terms.jl), the names of the 2-D
         # `consistent_m2_source_2d`. `m2_vorticity` and `m2_projector` have no
         # counterpart here: both vanish identically in the transported triad
         # (l, φ̂, η̂) these channels are written in (see this file's header and
-        # src/terms.jl, "RADIAL SYMMETRY"). Gate test_terms1d.jl T2: the pieces sum
+        # src/terms.jl, "Radial symmetry"). Gate test_terms1d.jl T2: the pieces sum
         # to the all-on value.
         g  = t.m2_expansion ? geo : 0.0
         r1 = (t.m2_accel_nu  ? 2 * cf.λa * a_l * ν_l : 0.0) +

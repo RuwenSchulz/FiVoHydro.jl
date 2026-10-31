@@ -3,7 +3,7 @@
 09 — Gubser flow: the one 2-D problem whose answer is known in closed form.
 
 Every other example measures the solver against itself — a convergence study, a control, a sector
-switched off. This one measures it against an EXACT SOLUTION. Gubser flow is ideal conformal
+switched off. This one measures it against an exact solution. Gubser flow is ideal conformal
 hydrodynamics with a symmetry (SO(3)_q × SO(1,1) × Z₂) that fixes T(τ,r) and u^r(τ,r) completely,
 so at every cell and every time there is a right answer to subtract.
 
@@ -13,12 +13,12 @@ What you get: an animation of the solver beside the exact solution and their dif
 convergence of the error with resolution — the quantity that says "second order" rather than
 "looks right".
 
-⚠ THE REFERENCE IS ONLY EXACT FOR THE EQUATIONS GUBSER SOLVES: ideal, conformal, no charge
-diffusion. So the shear, bulk and charm sectors are OFF here, and the heavy-quark part of the EOS
+The reference is only exact for the equations Gubser solves: ideal, conformal, no charge
+diffusion. So the shear, bulk and charm sectors are off here, and the heavy-quark part of the EOS
 is suppressed with α = −20 (the EOS is then conformal to 4e-13, which gate G1 measures). Turning a
 dissipative sector on and comparing to this reference would be comparing two different problems.
 
-⚠ AND THE COMPARISON IS RESTRICTED TO r ≤ 3 fm. Gubser flow extends to infinity and the box does
+And the comparison is restricted to r ≤ 3 fm. Gubser flow extends to infinity and the box does
 not; near the edge the outflow boundary and the vacuum floor are doing the talking, not the scheme.
 Gate G1 uses the same radius for the same reason.
 
@@ -27,7 +27,7 @@ file draws. Run the gate to check the solver; run this to see what it is checkin
 =#
 ENV["GKSwstype"] = "100"
 using Printf, Statistics, Plots   # RGB and cgrad come from Plots' re-export of Colors
-# Figure style, shared by every example in BOTH packages (2026-09-14). dpi 200 and the larger
+# Figure style, shared by every example in both packages (2026-09-14). dpi 200 and the larger
 # fonts are for the GitHub READMEs: they render an image at container width (~900 px), so a
 # 1700-px-wide figure is downscaled and 8 pt tick labels turn to mush. Keep the two packages
 # identical — a reader comparing FiVo and Fluidum plots should not be reading two house styles.
@@ -35,12 +35,12 @@ gr(); default(; fontfamily = "sans-serif", framestyle = :box, grid = false, dpi 
                titlefontsize = 11, guidefontsize = 10, tickfontsize = 9, legendfontsize = 8,
                foreground_color_legend = nothing, background_color_legend = RGBA(1,1,1,0.75),
                left_margin = 9Plots.mm, bottom_margin = 6Plots.mm, right_margin = 3Plots.mm,
-               colorbar_titlefontsize = 8,   # ⚠ at 10 pt the colorbar TITLE overlaps its own
+               colorbar_titlefontsize = 8,   # at 10 pt the colorbar title overlaps its own
                                              # tick labels on every map panel (measured on ex10)
                top_margin = 2Plots.mm)
-# ⚠ the margins are NOT cosmetic. Raising the font sizes above without them silently DROPS the axis
+# The margins are not cosmetic. Raising the font sizes above without them silently drops the axis
 # labels and clips the y-label off the left edge — GR gives the axis whatever space is left after the
-# panel, and at dpi 200 with 10 pt guides there is none. Measured on ex01: "τ [fm/c]" vanished from
+# panel, and at dpi 200 with 10 pt guides there is none. On ex01, "τ [fm/c]" vanished from
 # all three panels and reappeared only once the margins were set.
 
 const _ROOT = normpath(joinpath(@__DIR__, ".."))
@@ -94,11 +94,11 @@ function errors(f, τ)
 end
 
 # ── the convergence ladder: the claim "second order", measured ──────────────────────────────────
-println("\n  GUBSER FLOW — the solver against an exact solution")
+println("\n  Gubser flow — the solver against an exact solution")
 @printf("  ideal conformal, q = %.1f /fm, τ %.1f → %.1f, comparison inside r ≤ %.0f fm\n\n",
         QG, TAU0, TAUF, RCMP)
-# ⚠ IN A FUNCTION, not a top-level `for`: `prev = (eT, eU)` inside a top-level loop creates a new
-# local every iteration and the next one cannot read it (CLAUDE.md trap 1; example 04 says the same).
+# In a function, not a top-level `for`: `prev = (eT, eU)` inside a top-level loop creates a new
+# local every iteration and the next one cannot read it (Julia soft scope; example 04 says the same).
 function convergence_ladder()
     @printf("  %6s %9s %12s %9s %12s %9s %9s\n", "N", "dx [fm]", "L2(T)", "order", "L2(|u|)", "order", "wall [s]")
     prev = (NaN, NaN)
@@ -124,15 +124,15 @@ xs = run.frames[1].f.x
 exact_T(τ) = [Tana(τ, hypot(x, y)) for x in xs, y in xs]
 const radius = [hypot(x, y) for x in xs, y in xs]
 
-# ⚠ THE COMPARISON RADIUS IS A RING, NOT A CUT. The error panel used to be masked with
+# The comparison radius is a ring, not a cut. The error panel used to be masked with
 # `r ≤ 3 fm ? e : NaN`, which draws a hard circular rim in every frame — that reads as an artefact
 # of the plot, not as the statement it is ("the numbers above are quoted here"). Instead the error
 # is faded out over the last 0.6 fm and the radius is drawn as a dashed ring.
 #
-# The fade is done by damping the VALUE toward zero, not by alpha: GR gives a heatmap only ONE
+# The fade is done by damping the value toward zero, not by alpha: GR gives a heatmap only one
 # scalar alpha for the whole series (a per-cell matrix is silently collapsed — measured), and a
 # per-cell fade would mean building an RGB image, which does not share the 3-panel layout cleanly.
-# Damping the value costs nothing here because `:balance` is diverging and its neutral colour IS the
+# Damping the value costs nothing here because `:balance` is diverging and its neutral colour is the
 # background — zero error and "no data" render identically, which is exactly the intended reading.
 # Unlike example 08's fringe, the error out here really is meaningless: it is the outflow boundary
 # and the vacuum floor talking, it saturates ±3 % long before the box edge, and showing it at full
@@ -140,7 +140,7 @@ const radius = [hypot(x, y) for x in xs, y in xs]
 faded_err(Z, r) = map((z, rr) -> z*clamp((RCMP + 0.3 - rr)/0.6, 0.0, 1.0), Z, r)
 
 hiT = maximum(maximum(f.f.T) for f in run.frames)
-# ⚠ the error scale is MEASURED, not assumed. It used to be a hardcoded ±3 %, which at N = 200 is a
+# The error scale is measured, not assumed. It used to be a hardcoded ±3 %, which at N = 200 is a
 # factor ~10 larger than anything inside the ring — so the panel rendered as a blank white disc and
 # said nothing. Take the largest |error| any frame reaches inside the comparison radius, rounded up.
 errscale = let m = 0.0
@@ -205,20 +205,20 @@ println("        ", joinpath(FIG, "ex09_gubser.png"))
 
 @printf("""
 
-  READING IT
+  Reading it
     The middle panel of the animation never changes shape relative to the left one, and the right
     panel never leaves ±%.2g %% inside the ring — that is the whole point: an exact solution turns
     "the code ran" into "the code is right, to this order, on this problem". The panel's colour
     scale is that measured excursion, not a round number chosen in advance.
 
-    ⚠ The error is NOT uniform in radius. It grows outward, and outside r ≈ 3 fm it stops being a
+    The error is not uniform in radius. It grows outward, and outside r ≈ 3 fm it stops being a
     statement about the scheme at all: Gubser flow fills the plane, the box does not, and the
     outflow boundary and the vacuum floor take over. That is why both this file and gate G1 quote a
     radius with every number, and why the panel fades the error out across that radius instead of
     cutting it off there.""", errscale)
 println("""
 
-    What this does NOT test: everything dissipative. Gubser is ideal and conformal, so shear, bulk
+    What this does not test: everything dissipative. Gubser is ideal and conformal, so shear, bulk
     and the charm sectors are off here. Their references are elsewhere — G2 and Gs for shear and
     sound, G0b for nonlinear bulk, Gc/Gm/Gt and the closed-form referees in
     Projects/FiVoFluidumComparison for the charm closures.""")

@@ -2,26 +2,26 @@
 #=
 05 — the dissipative sectors one at a time: what each does, what each costs, and the regulators.
 
-`build_model_2d` starts from the BARE ideal scheme and every sector is opt-in. This file turns them
+`build_model_2d` starts from the bare ideal scheme and every sector is opt-in. This file turns them
 on one at a time on the same fireball and reports, for each: the change in the field, the size the
 dissipative fields actually reach, the cost, and how hard the safety machinery had to work.
 
-⚠ REPORT |π|/P, NOT π. The dimensionless ratio is what says whether second-order hydrodynamics is
+Report |π|/P, not π. The dimensionless ratio is what says whether second-order hydrodynamics is
 being used inside or outside its domain, and it is what the regulators key off. On a production IC
 it reaches ~0.5 in the dilute edge and ~1 transiently at high resolution (gate G5 of the ladder).
 
-⚠ THE REGULATORS ARE OFF BY DEFAULT AND SHOULD STAY THAT WAY UNLESS MEASURED. `pi_clip_factor` and
+The regulators are off by default and should stay that way unless measured. `pi_clip_factor` and
 `Pi_clip_factor` default to −1 (disabled). Switching one on changes the answer, so the honest use is
-to run BOTH and show the difference is negligible — which is what the last block does. A clip that
+to run both and show the difference is negligible — which is what the last block does. A clip that
 changes the observable is not a safety net, it is a model.
 
-⚠ `Pi_clip_factor = 1.0` DOES NOT GUARANTEE P + Π > 0. It bounds |Π| against P at the moment it is
+`Pi_clip_factor = 1.0` does not guarantee P + Π > 0. It bounds |Π| against P at the moment it is
 applied; the advection step can then take P down while Π rides along (TWOD_PROGRAM.md §6r). The
 run diagnostic `res.minPtot` is the thing to look at, and it is printed below.
 =#
 ENV["GKSwstype"] = "100"
 using Printf, Plots
-# Figure style, shared by every example in BOTH packages (2026-09-14). dpi 200 and the larger
+# Figure style, shared by every example in both packages (2026-09-14). dpi 200 and the larger
 # fonts are for the GitHub READMEs: they render an image at container width (~900 px), so a
 # 1700-px-wide figure is downscaled and 8 pt tick labels turn to mush. Keep the two packages
 # identical — a reader comparing FiVo and Fluidum plots should not be reading two house styles.
@@ -29,12 +29,12 @@ gr(); default(; fontfamily = "sans-serif", framestyle = :box, grid = false, dpi 
                titlefontsize = 11, guidefontsize = 10, tickfontsize = 9, legendfontsize = 8,
                foreground_color_legend = nothing, background_color_legend = RGBA(1,1,1,0.75),
                left_margin = 9Plots.mm, bottom_margin = 6Plots.mm, right_margin = 3Plots.mm,
-               colorbar_titlefontsize = 8,   # ⚠ at 10 pt the colorbar TITLE overlaps its own
+               colorbar_titlefontsize = 8,   # at 10 pt the colorbar title overlaps its own
                                              # tick labels on every map panel (measured on ex10)
                top_margin = 2Plots.mm)
-# ⚠ the margins are NOT cosmetic. Raising the font sizes above without them silently DROPS the axis
+# The margins are not cosmetic. Raising the font sizes above without them silently drops the axis
 # labels and clips the y-label off the left edge — GR gives the axis whatever space is left after the
-# panel, and at dpi 200 with 10 pt guides there is none. Measured on ex01: "τ [fm/c]" vanished from
+# panel, and at dpi 200 with 10 pt guides there is none. On ex01, "τ [fm/c]" vanished from
 # all three panels and reappeared only once the margins were set.
 
 const _ROOT = normpath(joinpath(@__DIR__, ".."))
@@ -93,7 +93,7 @@ end
 println("\n  the sector ladder, ε₂ = 0.25, N = $N, τ = $TAU0 → $TAUF fm/c")
 @printf("  %-26s %10s %10s %9s %9s %8s %9s %8s\n",
         "sectors", "T(0) GeV", "anisotropy", "max|π|/P", "max|Π|/P", "primfail", "min(P+Π)", "wall")
-# ⚠ draw the figure FROM THESE RUNS. The first draft of this file re-ran four of the six cases just
+# Draw the figure from these runs. The first draft of this file re-ran four of the six cases just
 # to plot them, which doubled the cost for numbers that were already in hand.
 plt = plot(size = (760, 470), xlabel = "τ  [fm/c]", ylabel = "momentum anisotropy",
            title = "which sector moves the flow", legend = :bottomright)
@@ -122,12 +122,12 @@ end
 
 println("\n  -> ", joinpath(FIG, "ex05_sectors.png"))
 println("""
-  READING IT
+  Reading it
     Measured on this fireball, at N = $N:
-      * shear is the sector that moves the anisotropy, and it moves it DOWN (0.26601 -> 0.25025):
+      * shear is the sector that moves the anisotropy, and it moves it down (0.26601 -> 0.25025):
         it resists the differential expansion that builds the anisotropy, which is why v2
         constrains eta/s;
-      * bulk ALONE moves it UP (0.26601 -> 0.27749), and bulk ON TOP OF shear moves it down
+      * bulk alone moves it up (0.26601 -> 0.27749), and bulk on top of shear moves it down
         (0.25025 -> 0.23948). The sectors are not additive, and quoting either one alone as
         "the bulk effect" would be wrong in sign;
       * none of them moves T(0), which spans 0.19200-0.19232 across all six settings. Bulk does
@@ -138,8 +138,8 @@ println("""
     The clip block is the pattern to copy for any regulator: run with and without, quote the
     difference. Here it is 5.8e-6 on 0.239, i.e. inert -- which is the condition for calling them
     safety nets rather than model choices.
-    CROSS-CODE NOTE. Fluidum's 2+1D solver, run bulk-only on an equivalent elliptic fireball, does
-    NOT reproduce this: its anisotropy collapses by a factor 50 on a coarse grid and recovers under
+    Cross-code note. Fluidum's 2+1D solver, run bulk-only on an equivalent elliptic fireball, does
+    not reproduce this: its anisotropy collapses by a factor 50 on a coarse grid and recovers under
     refinement (Julia/Fluidum.jl/examples/2p1d_viscous/03_elliptic_fireball.jl). FiVo's bulk-only
     column above is what a converged answer looks like, and it is the comparison that identified
     the other code's number as a grid artefact rather than as physics.""")

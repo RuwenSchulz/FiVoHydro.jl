@@ -4,7 +4,7 @@
 # Sibling of main.jl. Carries bulk + charge:
 #   (T, u^x, u^y, Π, π^{xx}, π^{xy}, π^{yy}, π^{ηη}, n, ν^x, ν^y)
 #
-# main.jl and src/ are NOT touched by this module — the 1-D production path stays
+# main.jl and src/ are not touched by this module — the 1-D production path stays
 # bit-identical so every published number remains reproducible. Shared, genuinely
 # dimension-agnostic files are included from src/; everything that knows about
 # dimensionality lives in src2d/.
@@ -73,7 +73,7 @@ export make_grid2d, make_grid_2d, make_layout2d, build_model_2d, allocate_state,
                      terms=Terms2D(), kwargs...)
 
 Assemble the model with a layout matching the enabled sectors. Defaults reproduce
-the BARE scheme (ideal fluid, no stabilizers), mirroring main.jl's kwarg defaults.
+the bare scheme (ideal fluid, no stabilizers), mirroring main.jl's kwarg defaults.
 
 Every other field of `IdealDiffVisc2DModel` can be passed as a keyword (README2D.md
 lists them). `terms` switches individual terms and takes any spec `resolve_terms`
@@ -188,7 +188,7 @@ Seed the 2-D grid from radial profile functions `T(r)`, `α(r)`. This is how the
 production IC enters: `data/initial_profiles_physical.csv` is `r, T0, alpha0`,
 because the IC builder φ-averages every binary collision
 (`Julia/Projects/ALICE_IC_Creation/MCGCollisionDensity.jl:34`). The resulting 2-D
-state is azimuthally symmetric, so this is the REPRODUCTION gate (G4), not a
+state is azimuthally symmetric, so this is the reproduction gate (G4), not a
 physics run — see TWOD_PROGRAM.md §0.
 """
 function initialize_from_radial!(U::AbstractMatrix, g::Grid2D, model::IdealDiffVisc2DModel,
@@ -216,7 +216,7 @@ vectors instead, so this file carries real ε₂.
 Bilinear interpolation onto the solver grid; outside the file's extent the state
 is vacuum, tapered over `taper_width` so the edge is not a step.
 
-`smooth_fm > 0` blurs the FILE's `T` and `α` grids with a Gaussian of that width in
+`smooth_fm > 0` blurs the file's `T` and `α` grids with a Gaussian of that width in
 fm before interpolating (separable, normalised, edge-clamped; default 0 = off, and
 then this function is byte-for-byte what it was). A real MC-Glauber event carries
 sub-nucleon structure — `BuildIC2D.jl` deposits `W = 0.5 fm` sources — that a grid
@@ -225,7 +225,7 @@ shear past |π| ~ P and puts the run on the regulators (TWOD_PROGRAM.md §6j; ga
 sets `pi_clip_factor` for exactly this reason). A mild blur, σ ≈ 0.3-0.6 fm, is the
 cheaper half of that fix.
 
-⚠ It smooths T and α AS GIVEN, which is not the same as smoothing the entropy or
+It smooths T and α as given, which is not the same as smoothing the entropy or
 energy density the event was built from: T ↦ ⟨T⟩ lowers the peak less than
 e ↦ ⟨e⟩ would (e ~ T⁴ here). At these widths it is a regularisation of structure
 the grid cannot carry, not a physics model of the initial state — and example 07
@@ -252,7 +252,7 @@ function initialize_from_grid_csv!(U::AbstractMatrix, g::Grid2D,
         Tg[ix,iy] = Float64(raw[row,3]); Ag[ix,iy] = Float64(raw[row,4])
     end
 
-    # optional Gaussian blur of the FILE grid (see the docstring); separable, so two
+    # optional Gaussian blur of the file grid (see the docstring); separable, so two
     # 1-D passes, and the kernel is normalised over the samples that exist, which
     # clamps at the edges rather than pulling vacuum in.
     if smooth_fm > 0.0
@@ -297,7 +297,7 @@ function initialize_from_grid_csv!(U::AbstractMatrix, g::Grid2D,
                (1-tx)*ty*A[i,j+1]   + tx*ty*A[i+1,j+1]
     end
 
-    # Count only cells that had MATTER and still failed. Cells beyond the file's
+    # Count only cells that had matter and still failed. Cells beyond the file's
     # extent are vacuum by construction — with a ±14 fm IC in a ±20 fm box that is
     # ~65% of the grid, and reporting them as failures is the same vacuum/failure
     # conflation that made an early production run look broken (TWOD_PROGRAM.md §6d).
@@ -381,20 +381,20 @@ function run_sim_2d!(U::AbstractMatrix, g::Grid2D, model::IdealDiffVisc2DModel;
     wk   = work === nothing ? make_work(g, model) : work
     step = integrator === :ssprk3 ? step_ssprk3_2d! : step_ssprk2_2d!
 
-    # ---- ∂_τ HISTORY ACROSS A RESTART ----------------------------------------
-    # This used to reset unconditionally, and that made `run_sim_2d!` NOT
-    # RESTART-NEUTRAL: `kinematics_2d` reads `ux_prev`/`uy_prev`/`alpha_prev` for
-    # the ∂_τ pieces of the covariant NS drives, so the FIRST relaxation substep
+    # ---- ∂_τ history across a restart ----------------------------------------
+    # This used to reset unconditionally, and that made `run_sim_2d!` not
+    # restart-neutral: `kinematics_2d` reads `ux_prev`/`uy_prev`/`alpha_prev` for
+    # the ∂_τ pieces of the covariant NS drives, so the first relaxation substep
     # of every call dropped them. Chunked drivers therefore ran with a different
     # shear target than a single continuous call.
     #
-    # MEASURED on a tau = 0.4 -> 3.0 elliptic run, over cells above T_fo, this is
+    # Measured on a tau = 0.4 -> 3.0 elliptic run, over cells above T_fo, this is
     # what one restart step throws away:
     #     sigma^{ij}   median 0.5 %   p90 1.9 %   max 3.1 %
     #     Dalpha       median 2 %     p90 10 %
     # (theta is nearly unaffected, 0.2 %, because its ∂_τ piece is u^i∂_τu^i/u^τ.)
     # Harmless when a chunk is many steps; `freezeout2d.jl` chunks at dtau = 0.02
-    # against a CFL step of the SAME SIZE, i.e. about one step per call, so the
+    # against a CFL step of the same size, i.e. about one step per call, so the
     # whole freeze-out evolution ran with those terms off.
     #
     # The history now belongs to the work array (Work2D seeds it with NaN), so the
@@ -402,7 +402,7 @@ function run_sim_2d!(U::AbstractMatrix, g::Grid2D, model::IdealDiffVisc2DModel;
     # caller handed us one. Every existing caller allocates its `wk` immediately
     # before its own evolution and reuses it for nothing else (verified by grep,
     # 2026-09-08), so this is exactly "one work array, one evolution". Pass
-    # `reset_history = true` explicitly to reuse a work array across UNRELATED
+    # `reset_history = true` explicitly to reuse a work array across unrelated
     # runs, and `false` to keep it across a join.
     if reset_history
         fill!(wk.x0_yT, NaN); fill!(wk.x0_phi, NaN)
@@ -438,20 +438,20 @@ function run_sim_2d!(U::AbstractMatrix, g::Grid2D, model::IdealDiffVisc2DModel;
         Δ = min(Δ, τfinal - τ)
         Δ <= 0 && break
 
-        # 🔴 2026-09-09 (second pass). The history snapshot belongs HERE, before the
+        # Corrected 2026-09-09 (second pass). The history snapshot belongs here, before the
         # state is advanced. Taken after `tau += Delta` (where it sat until now) the
-        # work arrays hold primitives recovered at the OLD tau from a state the flux
-        # update has ALREADY moved, so `T - T_prev` came out with the WRONG SIGN:
+        # work arrays hold primitives recovered at the old tau from a state the flux
+        # update has already moved, so `T - T_prev` came out with the wrong sign:
         # measured +1.57e-05 on a cooling medium whose true d_tau T is -0.159. The
         # trace row carries eta_bar*(A/B * DlnT + 5/3 theta) with A/B ~ 7, so a
         # sign-flipped DlnT is a leading-order error, and the traceless rows carry
         # DlnT through `geo` as well.
-        # ⚠ `isfinite(...)` and NOT `nsteps > 0`. The history is valid whenever the
-        # work arrays carry it, which is the case on a JOIN -- `run_sim_2d!` called
+        # `isfinite(...)` and not `nsteps > 0`. The history is valid whenever the
+        # work arrays carry it, which is the case on a join -- `run_sim_2d!` called
         # again on the same `work` with `reset_history = false`, as a snapshot walk
-        # does. Gating on `nsteps > 0` re-skipped the snapshot at EVERY segment
+        # does. Gating on `nsteps > 0` re-skipped the snapshot at every segment
         # boundary, so the answer depended on how many snapshots the caller took:
-        # measured, Pi_Q at the centre came out -3.6e-03, +1.5e-02 or exactly 0.0
+        # Pi_Q at the centre came out -3.6e-03, +1.5e-02 or exactly 0.0
         # for the same physics at NSNAP = 2, 5, 13. The m2 block then also skipped
         # its first substep after every join (it tests the same history), which is
         # how a harness detail became a physics-looking sign flip.
@@ -478,19 +478,19 @@ function run_sim_2d!(U::AbstractMatrix, g::Grid2D, model::IdealDiffVisc2DModel;
         # ---- operator-split relaxation, once per accepted step ----
         # Same splitting as the 1-D solver (src/timestepper.jl:139). The primitive
         # refresh first is a deliberate difference: the shear NS target depends on
-        # velocity GRADIENTS, so relaxing on the last RK stage's stale primitives
+        # velocity gradients, so relaxing on the last RK stage's stale primitives
         # would be a needless error inside an already first-order splitting.
         if model.enable_shear || model.enable_bulk || model.enable_diff
-            # 🔴 2026-09-09. alpha_prev/T_prev must be captured HERE, from the
-            # PREVIOUS step's primitives, not at the end of the relaxation.
-            # `relax_dissipative_2d!` only READS work.yT and work.alpha -- it never
+            # Corrected 2026-09-09. alpha_prev/T_prev must be captured here, from the
+            # previous step's primitives, not at the end of the relaxation.
+            # `relax_dissipative_2d!` only reads work.yT and work.alpha -- it never
             # writes them -- so storing the history there set X_prev to the value the
-            # next step then differences against ITSELF: measured, alpha_prev == alpha
-            # and T_prev == T EXACTLY (max|diff| = 0.0 over every hot cell), making
-            # D alpha and D ln T IDENTICALLY ZERO. That is the failure
+            # next step then differences against itself: alpha_prev == alpha
+            # and T_prev == T exactly (max|diff| = 0.0 over every hot cell), making
+            # D alpha and D ln T identically zero. That is the failure
             # src/dissipation.jl warns about, reintroduced by the 2-D port in the
             # mirror-image way, and it is invisible to every RHS gate because those
-            # take these derivatives as INPUTS. u^i and nu^i are NOT captured here:
+            # take these derivatives as inputs. u^i and nu^i are not captured here:
             # nu is written by the relaxation itself, so its history belongs at the
             # end of it, where it already is.
             update_primitives_2d!(U, g, τ, model, wk; bc = bc)
@@ -514,13 +514,13 @@ function run_sim_2d!(U::AbstractMatrix, g::Grid2D, model::IdealDiffVisc2DModel;
 
     on_dump !== nothing && on_dump(τ, U, wk)
 
-    # ---- END-OF-RUN DIAGNOSTICS ----
-    # `ok` is NOT a statement that the run is physically trustworthy. A
+    # ---- End-of-run diagnostics ----
+    # `ok` is not a statement that the run is physically trustworthy. A
     # single-event IC has satisfied it while |pi|/P ran to 1e12, max|u| reached 58
     # and 60% of the charge left the grid (TWOD_PROGRAM.md §6j) — the run
     # "succeeded" by every criterion the solver had.
     #
-    # Part of that WAS the criterion: until 2026-09-08 `state_ok_2d` tested only
+    # Part of that was the criterion: until 2026-09-08 `state_ok_2d` tested only
     # the invariants the sanitiser had just imposed, so it could not fail and the
     # MOOD/dt-halving escalation never ran. It now inverts the state
     # (`cell_admissible_2d`), which is a real test — but `ok` still says nothing
@@ -530,12 +530,12 @@ function run_sim_2d!(U::AbstractMatrix, g::Grid2D, model::IdealDiffVisc2DModel;
     # over the interior and are computed once, at the end. Neither changes the
     # evolution; `ok` keeps its meaning, it just no longer has to carry a job it
     # was never doing.
-    # ⚠ `maxu` is over ALL interior cells, INCLUDING the dilute tail, where the
-    # fluid legitimately free-streams outward. It is therefore LARGER than the
+    # `maxu` is over all interior cells, including the dilute tail, where the
+    # fluid legitimately free-streams outward. It is therefore larger than the
     # above-freeze-out figure the gates assert on: measured on ev02 at tau = 8,
     # 3.46 here against 1.36 restricted to T > T_fo. Do not compare the two.
     # `minPtot` exists because a negative total pressure is the failure mode that
-    # hides: the bulk regulator caps Pi against the pressure AT RELAXATION TIME,
+    # hides: the bulk regulator caps Pi against the pressure at relaxation time,
     # and if P then falls ~10% before the next step P + Pi can go negative with
     # nothing reporting it. Measured on 60% multiplicative noise and on 1.3 GeV
     # hot spots, min(P+Pi) reached -4.0e-2 and -2.9e-2 while `ok` stayed true.
@@ -576,7 +576,7 @@ The state on the interior cells as ordinary `Nx × Ny` matrices indexed `[ix, iy
     pixx, pixy, piyy, pieta                shear (pieta = π^η_η) — if `enable_shear`
     pQxx, pQxy, pQyy, pQeta, PiQ           charm second moment   — if `consistent_m2`
 
-Dissipative fields are in PHYSICAL units. `work` is the one the primitives live
+Dissipative fields are in physical units. `work` is the one the primitives live
 in: `res.work` after `run_sim_2d!`, or the third argument of an `on_dump`
 callback. The primitives are those of the last recovery, taken before the final
 relaxation substep — the same values every diagnostic in the ladder reads.

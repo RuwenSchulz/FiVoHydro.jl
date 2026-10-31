@@ -2,16 +2,16 @@
 # src2d/reconstruction2d.jl — MUSCL reconstruction in (yT, φ, u^x, u^y).
 #
 # Counterpart of src/reconstruction.jl, which reconstructs (yT, φ, y=asinh u^r).
-# Reconstructing the VELOCITY COMPONENTS rather than a rapidity is the same
+# Reconstructing the velocity components rather than a rapidity is the same
 # choice made in primrec2d.jl and for the same reason: a 2-D rapidity would need
 # a magnitude and an angle, and the angle is undefined at u = 0.
 #
-# The scheme is UNSPLIT: x and y slopes are built independently on the same cell
+# The scheme is unsplit: x and y slopes are built independently on the same cell
 # data and both flux divergences are summed into one dU per RK stage. That is the
 # structure `Julia/FiVo2DIdeal.jl` already validates on the 2-D
 # Riemann and cylindrical-explosion benchmarks.
 #
-# Directions are handled by STRIDE over the flat index: +1 steps in y (contiguous),
+# Directions are handled by stride over the flat index: +1 steps in y (contiguous),
 # +Nytot steps in x. See grid2d.jl.
 # ==============================================================================
 

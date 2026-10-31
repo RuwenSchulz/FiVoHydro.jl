@@ -5,12 +5,12 @@
 # Two kinds of switch exist in the 2-D model, and this file is the one place
 # that lists both:
 #
-#   * SECTOR and NUMERICS knobs that are fields of `IdealDiffVisc2DModel`
+#   * sector and numerics knobs that are fields of `IdealDiffVisc2DModel`
 #     (`enable_shear`, `deltaShear_factor = 0` to drop δ_ππ, `shear_projected_deriv`,
 #     `relax_advect_nu`, …). They predate this file and every gate uses them, so
 #     they stay where they are — a second knob for the same term would be a trap.
 #
-#   * TERM switches inside the closures, which had none: the consistent
+#   * term switches inside the closures, which had none: the consistent
 #     first moment was all-or-nothing, and so was every one of the ~ten terms of
 #     the consistent second moment. Those live in `Terms` (src/terms.jl, shared
 #     with the 1+1D solvers since 2026-09-11; `Terms2D` is its alias here), one
@@ -21,10 +21,10 @@
 # (2026-09-10), bit for bit — the switch is read as `on ? term : 0.0`, so with
 # every switch on the arithmetic is the same expression in the same order. Two
 # fields are not of that kind:
-#   * `m2_vorticity` (default OFF) — a term the derivation contains and neither
+#   * `m2_vorticity` (default off) — a term the derivation contains and neither
 #     2-D code carried; off so that turning it on is a decision.
-#   * `m2_projector` (default ON) — the Δ-projector on the second moment's
-#     comoving derivative, which was MISSING (a bug, not a choice; see
+#   * `m2_projector` (default on) — the Δ-projector on the second moment's
+#     comoving derivative, which was missing (a bug, not a choice; see
 #     hq_consistent_m2_2d.jl). Off reproduces the pre-2026-09-10 rows exactly.
 #
 # Usage:
@@ -85,8 +85,8 @@ terms2d(x; sector_on = _ -> true) = resolve_terms(x; sector_on)
 """
     check_terms_2d(model)
 
-Refuse a term switch that cannot act: a term turned OFF (or, for a default-off
-term, turned ON) whose sector is disabled. Called from `reject_unwired_knobs_2d`,
+Refuse a term switch that cannot act: a term turned off (or, for a default-off
+term, turned on) whose sector is disabled. Called from `reject_unwired_knobs_2d`,
 i.e. from `build_model_2d` and at `run_sim_2d!` entry.
 """
 check_terms_2d(m) = check_terms(m.terms, s -> getfield(m, s); solver = "Terms2D")

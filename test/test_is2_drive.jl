@@ -1,8 +1,8 @@
 #!/usr/bin/env julia
-# test_is2_drive.jl — REGRESSION TEST for the IS2 diffusion-current drive.
+# test_is2_drive.jl — regression test for the IS2 diffusion-current drive.
 #
 # Guards the path-conservative intra-cell drive term in `_compute_dUdt!` (main2IS2.jl): the HLL
-# face fluctuations use B·(reconstructed face jump), which VANISHES for smooth fields, so without
+# face fluctuations use B·(reconstructed face jump), which vanishes for smooth fields, so without
 # the explicit intra-cell B·∂_rU term the diffusion drive κ·∂_rα on the ν^r row is lost and ν^r is
 # driven to ≈0 instead of its Navier–Stokes value.
 #

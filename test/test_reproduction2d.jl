@@ -1,25 +1,25 @@
 # ==============================================================================
-# test/test_reproduction2d.jl — GATE G4, the reproduction gate.
+# test/test_reproduction2d.jl — gate G4, the reproduction gate.
 #
 # The 2+1D solver, seeded from the production initial condition
-# (data/initial_profiles_physical.csv), must reproduce the 1+1D PRODUCTION run
+# (data/initial_profiles_physical.csv), must reproduce the 1+1D production run
 # from the same IC.
 #
 # This is the money gate of the whole ladder, and also the one whose meaning is
-# easiest to overstate. The production IC is azimuthally symmetric BY
-# CONSTRUCTION — `Julia/Projects/ALICE_IC_Creation/MCGCollisionDensity.jl:34`
+# easiest to overstate. The production IC is azimuthally symmetric by
+# construction — `Julia/Projects/ALICE_IC_Creation/MCGCollisionDensity.jl:34`
 # deposits every binary collision as `azimuthal_gauss(r, ρ, w)`, the φ-average of
-# a unit Gaussian. So this test contains NO new physics. What it establishes is
+# a unit Gaussian. So this test contains no new physics. What it establishes is
 # that the 2-D solver, on the problem where an independent trusted answer exists,
 # gives that answer — which is the only way to validate a 2-D viscous solver
 # against something other than itself.
 #
-# Both solvers are run here, in-process, from the SAME loader: the IC comes from
+# Both solvers are run here, in-process, from the same loader: the IC comes from
 # `hydro.load_initial_interpolants`, the 1-D code's own function, so an IC
 # mismatch is impossible by construction.
 #
 # What is compared: the azimuthal average of T(x,y) binned onto the 1-D radial
-# grid, over the region where the fireball is hot. Agreement must IMPROVE with
+# grid, over the region where the fireball is hot. Agreement must improve with
 # 2-D resolution — a fixed offset would indicate a systematic difference, which a
 # single-resolution comparison could not distinguish from discretisation error.
 #
@@ -67,7 +67,7 @@ end
 
 """Run the 2-D solver on the same IC to the same proper time."""
 function run_2d(N, τf)
-    # the 1-D code's OWN loader: identical IC by construction
+    # the 1-D code's own loader: identical IC by construction
     itpT, itpF, _, _ = hydro.load_initial_interpolants(IC_CSV;
         fugacity_kind = :alpha, taper_width = TAPER_W, interp_kind = :linear)
 
@@ -136,7 +136,7 @@ end
     order = log2(a.L2/b.L2)
     @printf("  convergence toward the 1-D answer: order %.2f in dx\n", order)
 
-    # The 2-D answer must APPROACH the 1-D one as the grid refines. A systematic
+    # The 2-D answer must approach the 1-D one as the grid refines. A systematic
     # difference would show as a flat L2; discretisation error must converge.
     @test b.L2 < a.L2
     @test order > 0.8

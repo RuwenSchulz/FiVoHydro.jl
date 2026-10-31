@@ -2,32 +2,32 @@
 #=
 07 — a real Pb+Pb event, from the file to freeze-out, as animations.
 
-Examples 02 and 04 build their initial conditions in this file. This one reads a REAL one: a single
+Examples 02 and 04 build their initial conditions in this file. This one reads a real one: a single
 un-averaged MC-Glauber event written by `Julia/Projects/ALICE_IC_Creation/BuildIC2D.jl`, a CSV of
 `x,y,T0,alpha0` carrying genuine ε₂ and ε₃ and genuine lumps. It runs to freeze-out and writes two
 animations — the temperature with its freeze-out contour, and the charm density.
 
-WHAT THE EXAMPLE IS ACTUALLY ABOUT: the `smooth_fm` argument of `initialize_from_grid_csv!`. A real
+What the example is actually about: the `smooth_fm` argument of `initialize_from_grid_csv!`. A real
 event carries sub-nucleon structure (`BuildIC2D.jl` deposits W = 0.5 fm sources) that a dx ≳ 0.2 fm
 grid cannot resolve, and an unresolved hot spot is what drives |π| past P and puts the run on the
 regulators. The file is loaded twice, raw and lightly blurred, and both runs are measured: what the
 blur costs in ε₂, ε₃ and the flow response against what it buys in max|u| and recovery failures.
 Neither is "the" right choice; the point is that it is a choice, and that it is cheap to measure.
 
-⚠ THE COLOUR SCALE IS FIXED ACROSS FRAMES, and taken from cells ABOVE FREEZE-OUT. Rescaling per
+The colour scale is fixed across frames, and taken from cells above freeze-out. Rescaling per
 frame makes a cooling fireball look static — the eye reads the colour, not the colourbar. And the
 scale must not come from the whole grid: the vacuum tail carries |u| several times the fireball's
 (COMPARISON_2P1D.md §35.3), and one such cell flattens every frame to one colour. Both lessons come
 from `Projects/FiVoFluidumComparison/animate_fluctuating_fields.jl`, where they were learned.
 
-⚠ THE ANIMATIONS ARE NOT TRACKED BY GIT (`figures/anim/` is ignored). They are regenerable, and
+The animations are not tracked by git (`figures/anim/` is ignored). They are regenerable, and
 this package untracked 6.9 MB of figures once already.
 
 Equations and knobs: ../EQUATIONS2D.md, ../README2D.md.
 =#
 ENV["GKSwstype"] = "100"
 using Printf, Statistics, Plots
-# Figure style, shared by every example in BOTH packages (2026-09-14). dpi 200 and the larger
+# Figure style, shared by every example in both packages (2026-09-14). dpi 200 and the larger
 # fonts are for the GitHub READMEs: they render an image at container width (~900 px), so a
 # 1700-px-wide figure is downscaled and 8 pt tick labels turn to mush. Keep the two packages
 # identical — a reader comparing FiVo and Fluidum plots should not be reading two house styles.
@@ -35,12 +35,12 @@ gr(); default(; fontfamily = "sans-serif", framestyle = :box, grid = false, dpi 
                titlefontsize = 11, guidefontsize = 10, tickfontsize = 9, legendfontsize = 8,
                foreground_color_legend = nothing, background_color_legend = RGBA(1,1,1,0.75),
                left_margin = 9Plots.mm, bottom_margin = 6Plots.mm, right_margin = 3Plots.mm,
-               colorbar_titlefontsize = 8,   # ⚠ at 10 pt the colorbar TITLE overlaps its own
+               colorbar_titlefontsize = 8,   # at 10 pt the colorbar title overlaps its own
                                              # tick labels on every map panel (measured on ex10)
                top_margin = 2Plots.mm)
-# ⚠ the margins are NOT cosmetic. Raising the font sizes above without them silently DROPS the axis
+# The margins are not cosmetic. Raising the font sizes above without them silently drops the axis
 # labels and clips the y-label off the left edge — GR gives the axis whatever space is left after the
-# panel, and at dpi 200 with 10 pt guides there is none. Measured on ex01: "τ [fm/c]" vanished from
+# panel, and at dpi 200 with 10 pt guides there is none. On ex01, "τ [fm/c]" vanished from
 # all three panels and reappeared only once the margins were set.
 
 const _ROOT = normpath(joinpath(@__DIR__, ".."))
@@ -103,8 +103,8 @@ which is example 02's `(⟨u_x²⟩−⟨u_y²⟩)/(⟨u_x²⟩+⟨u_y²⟩)` wr
 the event happens to lie on the grid — a real event's Ψ₂ points somewhere random, and the aligned
 form would throw most of the signal away (example 04's header makes the same point about ε₃).
 
-⚠⚠ `Tcut` DEFAULTS TO ZERO — the whole fireball — AND THAT MATTERS LATE. With the freeze-out mask
-(`Tcut = T_FO`) this quantity RISES steeply after τ ≈ 6 on this event, and the rise is the MASK, not
+`Tcut` defaults to zero — the whole fireball — and that matters late. With the freeze-out mask
+(`Tcut = T_FO`) this quantity rises steeply after τ ≈ 6 on this event, and the rise is the mask, not
 the flow: as the interior cools through T_fo the surviving cells are the fast, anisotropic outer
 edge, so the average climbs while the real anisotropy falls. Measured on the smoothed run:
 
@@ -113,7 +113,7 @@ edge, so the average climbs while the real anisotropy falls. Measured on the smo
       8.00        0.457         5291         0.213       22094
 
 Same run, same field, opposite conclusions. It is this repo's standing failure mode — a statistic
-that moves because its DENOMINATOR moved (CLAUDE.md) — and the reason TWOD_PROGRAM.md §6 says the
+that moves because its denominator moved — and the reason TWOD_PROGRAM.md §6 says the
 T_fo-restricted v₂ is not usable late and to use ε_p over the fireball. The figure draws both, so
 the artefact is visible rather than described.
 """
@@ -141,7 +141,7 @@ end
 area_above_fo(f, dx, dy) = count(>(T_FO), f.T)*dx*dy
 
 # ── the two runs ────────────────────────────────────────────────────────────────────────────────
-println("\n  A REAL Pb+Pb EVENT (20-30 %, ic2d_20-30_ev01.csv): raw vs lightly smoothed")
+println("\n  A real Pb+Pb event (20-30 %, ic2d_20-30_ev01.csv): raw vs lightly smoothed")
 @printf("  %d² on ±%.0f fm, τ %.1f → %.1f, shear+bulk+diffusion, pi_clip_factor = 1\n\n",
         N, LBOX, TAU0, TAUF)
 raw = run_event(0.0)
@@ -174,9 +174,9 @@ for (lbl, k, fmt) in (("T_max(τ₀)  [GeV]", :T0max, "%12.4f"), ("ε₂ of the 
 end
 @printf("\n  the blur moves  ε₂ %+.1f %%   ε₃ %+.1f %%   ε_p %+.1f %%\n",
         100*(S.e2/R.e2 - 1), 100*(S.e3/R.e3 - 1), 100*(S.εp/R.εp - 1))
-@printf("  and the RESPONSE  ε_p/ε₂  %.3f → %.3f  (%+.1f %%) — the medium's answer with the initial\n",
+@printf("  and the response  ε_p/ε₂  %.3f → %.3f  (%+.1f %%) — the medium's answer with the initial\n",
         R.εp/R.e2, S.εp/S.e2, 100*((S.εp/S.e2)/(R.εp/R.e2) - 1))
-println("  state divided out, which is what says whether the blur changed the PHYSICS or the INPUT.")
+println("  state divided out, which is what says whether the blur changed the physics or the input.")
 
 # ── animations ──────────────────────────────────────────────────────────────────────────────────
 # One fixed colour range per animation, from the frames themselves, over cells above freeze-out.
@@ -222,7 +222,7 @@ plot!(pc, τs, [momentum_anisotropy(f) for f in smo.frames]; label = "smoothed, 
       c = colorant"#2a78d6")
 plot!(pc, τs, [momentum_anisotropy(f; Tcut = T_FO) for f in smo.frames];
       label = "smoothed, restricted to T > T_fo", c = MUTED, ls = :dot, lw = 2)
-annotate!(pc, 2.2, 0.055, text("the dotted rise is the MASK eating the interior,\nnot the flow — the source has the numbers", 7, :left, MUTED))
+annotate!(pc, 2.2, 0.055, text("the dotted rise is the mask eating the interior,\nnot the flow — the source has the numbers", 7, :left, MUTED))
 plt = plot(pa, pb, pc; layout = @layout([a b c]), size = (1450, 430),
            left_margin = 6Plots.mm, bottom_margin = 7Plots.mm)
 savefig(plt, joinpath(FIG, "ex07_real_event.png"))
@@ -230,21 +230,21 @@ println("        ", joinpath(FIG, "ex07_real_event.png"))
 
 println("""
 
-  READING IT
-    The blur is a REGULARISATION OF STRUCTURE THE GRID CANNOT CARRY, not a physics model, and the
+  Reading it
+    The blur is a regularisation of structure the grid cannot carry, not a physics model, and the
     table above is what it did — read it, do not assume it. Two things are worth knowing in advance:
 
-    * ε₂ is GEOMETRY and barely moves. ε₃ can move either way, and here it goes UP: ε_n carries an
+    * ε₂ is geometry and barely moves. ε₃ can move either way, and here it goes up: ε_n carries an
       r^n weight, so ε₃ is dominated by the outskirts, while the blur mostly lowers the central peak
       — which is nearly isotropic and therefore contributes little to ε₃ but plenty to its
       normalisation. "Smoothing removes lumps, so ε₃ must fall" is the intuition; it is not what the
       measurement says on this event.
-    * The RESPONSE ε_p/ε₂ is the medium's answer with the initial state divided out, so it is the
-      number that says whether the blur changed the PHYSICS or only the input.
-    * ε_p is measured over the FIREBALL, not over T > T_fo. The dotted curve in panel (c) is the
+    * The response ε_p/ε₂ is the medium's answer with the initial state divided out, so it is the
+      number that says whether the blur changed the physics or only the input.
+    * ε_p is measured over the fireball, not over T > T_fo. The dotted curve in panel (c) is the
       masked version of the same run: it doubles after τ ≈ 6 purely because the mask is eating the
       interior. Any late-time number from a masked average needs its cell count printed beside it.
 
-    ⚠ It smooths T and α as given, NOT the entropy density the event was built from (EQUATIONS2D
+    Note: it smooths T and α as given, not the entropy density the event was built from (EQUATIONS2D
     and the `initialize_from_grid_csv!` docstring say so); at σ = 0.4 fm that is a reshaping of the
     peak, at σ ≳ 1 fm it would be a different initial state.""")

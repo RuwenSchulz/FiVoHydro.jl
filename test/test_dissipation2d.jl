@@ -2,14 +2,14 @@
 # test/test_dissipation2d.jl — gate G2, the dissipative sector.
 #
 # Three independent things have to be right, and they are tested separately so a
-# failure says WHICH:
+# failure says which:
 #
 #   (a) the NS target derivation      — analytic identity, no time evolution
 #   (b) agreement with the 1-D solver — in the azimuthally symmetric limit
 #   (c) the implementation            — viscous Bjorken vs an independently
 #                                       integrated ODE, plus the physical sign
 #
-# (a) and (b) test the DERIVATION; (c) tests the CODE. Passing (c) alone would not
+# (a) and (b) test the derivation; (c) tests the code. Passing (c) alone would not
 # rule out a consistently wrong σ.
 #
 # Run: julia -t auto --project=Julia/FiVoHydro.jl Julia/FiVoHydro.jl/test/test_dissipation2d.jl
@@ -42,7 +42,7 @@ const RNG = MersenneTwister(20260901)
         uτ = sqrt(1 + ux^2 + uy^2)
         η  = 0.5 + rand(RNG)
 
-        # independent random kinematics; θ must be the SAME θ used inside
+        # independent random kinematics; θ must be the same θ used inside
         dxux = 2*(2rand(RNG)-1); dxuy = 2*(2rand(RNG)-1)
         dyux = 2*(2rand(RNG)-1); dyuy = 2*(2rand(RNG)-1)
         dtux = 2*(2rand(RNG)-1); dtuy = 2*(2rand(RNG)-1)
@@ -65,7 +65,7 @@ end
 # (b) 1-D limit. src/shear_tensor.jl's `shear_NS_target_contravariant` uses
 #         sigma_phi = u^r/r - theta/3 ,  sigma_eta = u^tau/tau - theta/3
 #     for the two components it evolves. For a radial flow u = u_r(r) r-hat laid
-#     out on the Cartesian grid, u^y = u_r(r) y/r, so at a point ON the x-axis
+#     out on the Cartesian grid, u^y = u_r(r) y/r, so at a point on the x-axis
 #     d(u^y)/dy = u_r/r. Our sigma^{yy} must therefore equal the 1-D sigma_phi
 #     there — and the acceleration term must drop out on its own, because u^y = 0.
 # ------------------------------------------------------------------------------
@@ -119,7 +119,7 @@ end
 # integrated below by RK4 at a step ~100x smaller than the solver's (RK4 at
 # dtau ~ 1e-4 has truncation error far below the 1e-3 tolerances here), with the
 # transport coefficients taken from the same models the solver uses. This checks
-# the IMPLEMENTATION (geometric source, relaxation discretisation, projection);
+# the implementation (geometric source, relaxation discretisation, projection);
 # the derivation is checked by (a) and (b).
 # ------------------------------------------------------------------------------
 
@@ -218,16 +218,16 @@ end
     @test r.perr < 2e-2
 end
 
-@testset "G2d — the physical sign: shear SLOWS Bjorken cooling" begin
+@testset "G2d — the physical sign: shear slows Bjorken cooling" begin
     # pi^eta_eta < 0 lowers the longitudinal pressure, so the viscous run must be
-    # HOTTER than the ideal one at the same tau. This is the check that fixes the
+    # hotter than the ideal one at the same tau. This is the check that fixes the
     # pi_NS = -2*eta*sigma sign convention; getting it backwards passes every
     # algebraic test above and fails here.
     ideal = run_visc_bjorken(; eta_over_s = 0.0)
     visc  = run_visc_bjorken(; eta_over_s = 0.15)
     @printf("  e(ideal) = %.6e    e(eta/s=0.15) = %.6e    ratio %.5f\n",
             ideal.e, visc.e, visc.e/ideal.e)
-    @printf("  pi^eta_eta = %.6e  (must be NEGATIVE)\n", visc.pieta)
+    @printf("  pi^eta_eta = %.6e  (must be negative)\n", visc.pieta)
     @test visc.pieta < 0.0
     @test visc.e > ideal.e
 end

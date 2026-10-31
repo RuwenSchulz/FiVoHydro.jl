@@ -1,20 +1,20 @@
 # ==============================================================================
-# test/test_production_allsectors2d.jl — GATE G5.
+# test/test_production_allsectors2d.jl — gate G5.
 #
-# The production initial condition, ALL FOUR SECTORS on, run to late proper time,
+# The production initial condition, all four sectors on, run to late proper time,
 # at two resolutions.
 #
 # This gate exists because the rest of the ladder did not catch D6 or D7. Every
 # other gate runs either a controlled problem (Bjorken, a smooth bump, a uniform
 # state) or a single sector, and both defects needed the real IC, sector
-# INTERACTION and late time simultaneously:
+# interaction and late time simultaneously:
 #
 #   D6  the charge sector at the fluid-vacuum interface: the charge row
 #       `n u^τ + ν^τ = J^τ` is nearly degenerate there, so ν_NS = -κ∇α fed back
 #       into it and diverged. x↔y went to 1.0. Closed by the density-gated vacuum
 #       ramp (transport2d.jl) plus the ν admissibility bound (floors2d.jl).
 #
-#   D7  a charge-row failure DISCARDED the converged hydro block. Measured: 68.2%
+#   D7  a charge-row failure discarded the converged hydro block: 68.2%
 #       of all failures had rows 2-4 within tolerance and only row 1 out, and every
 #       one of those cells was reset to vacuum — punching holes in a good T and u
 #       field, which then showed up as max|u| inflating 1.16 -> 3.02 and
@@ -82,14 +82,14 @@ function run_production(N, τf)
         Pi = H.phys_from_stored(U[L.iPi, i])
         minPtot = min(minPtot, P + Pi)
         maxu = max(maxu, hypot(res.work.ux[i], res.work.uy[i]))
-        # shear measured RELATIVE to the pressure: the absolute scale falls with τ,
+        # shear measured relative to the pressure: the absolute scale falls with τ,
         # so an absolute bound would be met trivially at late times.
         if P > 0
             pmag = max(abs(H.phys_from_stored(U[L.iPixx,i])),
                        abs(H.phys_from_stored(U[L.iPixy,i])),
                        abs(H.phys_from_stored(U[L.iPiyy,i])))
             maxpi_rel = max(maxpi_rel, pmag/P)
-            # |pi|/P is an APPLICABILITY statement, not a correctness one, so it is
+            # |pi|/P is an applicability statement, not a correctness one, so it is
             # asserted where observables come from. In the dilute tail a viscous
             # correction of order the pressure is expected and says nothing about
             # the scheme; measured globally it crosses 1 as soon as the fluid is
@@ -120,7 +120,7 @@ end
 
         @test r.nhot > 10_000
 
-        # x<->y symmetry. The IC is azimuthally symmetric, so ANY asymmetry is the
+        # x<->y symmetry. The IC is azimuthally symmetric, so any asymmetry is the
         # scheme's. This is the number that read 1.0 under D6 and 2.2e-2 under D7.
         @test r.asym < 1e-9
 
@@ -128,7 +128,7 @@ end
         # vacuum holes into a converged velocity field.
         @test r.maxu < 3.0
 
-        # Shear relative to the pressure, ABOVE FREEZE-OUT. D7 drove this through
+        # Shear relative to the pressure, above freeze-out. D7 drove this through
         # 1e3 in absolute terms. Asserted in the observable-producing region; see
         # the note in run_production for why the global figure is reported but not
         # gated.

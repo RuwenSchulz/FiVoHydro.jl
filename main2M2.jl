@@ -1,16 +1,16 @@
 module hydro_current_M2
 # ═════════════════════════════════════════════════════════════════════════════════════════════════
-# main2M2.jl — THE FOUR-FIELD (M2) MAXIMUM-ENTROPY CHARM SYSTEM.
+# main2M2.jl — the four-field (M2) maximum-entropy charm system.
 #
-# A PARALLEL module to main2M1.jl, never a modification of it (the CMExperiment pattern): M1 and
+# A parallel module to main2M1.jl, never a modification of it (the CMExperiment pattern): M1 and
 # production stay byte-identical and all solvers run on the same background.
 #
-# ── THE SYSTEM (derived + machine-verified in Julia/tools/m2_milne_balance.jl, 9/9) ─────────────
-# The carrier is the MILNE-STATIC-frame maximum-entropy state on FOUR moments
+# ── The system (derived + machine-verified in Julia/tools/m2_milne_balance.jl, 9/9) ─────────────
+# The carrier is the Milne-static-frame maximum-entropy state on four moments
 #
 #     f = exp(−a − b p^τ̂ + c p^r̂ + e p^r̂/p^τ̂)
 #
-# (frame decision 2026-08-20: the fluid-tied variant has a FOLD in its conservative recovery at
+# (frame decision 2026-08-20: the fluid-tied variant has a fold in its conservative recovery at
 # v ≈ 0.7–0.9 — m2_cone_scan.jl G6/G7 — so the family is tied to the computational frame, where
 # the inversion is globally injective: derive_inversion_wellposed_m2.wl, 16/16).  Conserved
 # densities q = τr·(N^τ, T^{ττ}, T^{τr}, N^r):
@@ -20,22 +20,22 @@ module hydro_current_M2
 #     ∂_τ Q_M + ∂_r(τr T^{rr}) = τr S_M + τ P⊥
 #     ∂_τ q_ν + ∂_r(τr K^{rr}) = τr S_ν + τ K^{φφ} + r K^{rηη}
 #
-# with P⊥ = <pφ̂²/p^τ̂> (the transverse pressure, ANISOTROPIC for e ≠ 0; = n′T′ at e = 0),
-# K^{ab} = <p^â p^b̂/(p^τ̂)²>-class moments.  ν̂ = N^r IS the number flux and T^{τr} IS the energy
+# with P⊥ = <pφ̂²/p^τ̂> (the transverse pressure, anisotropic for e ≠ 0; = n′T′ at e = 0),
+# K^{ab} = <p^â p^b̂/(p^τ̂)²>-class moments.  ν̂ = N^r is the number flux and T^{τr} is the energy
 # flux (moment-hierarchy overlap) — only (T^{rr}, P⊥, K^{rr}, K^{φφ}, K^{rηη}) carry the closure.
 #
-# ── CLOSURE EVALUATION: LIVE 1-D QUADRATURE, NO TABLES ─────────────────────────────────────────
-# The cosθ integrals are analytic (S₀..S₃ sinh forms), so every closure moment is ONE p-panel
+# ── Closure evaluation: live 1-D quadrature, no tables ─────────────────────────────────────────
+# The cosθ integrals are analytic (S₀..S₃ sinh forms), so every closure moment is one p-panel
 # quadrature (~10⁻⁵ s).  The primitive inversion is the staged scheme gated in m2_cone_scan.jl
 # (5/5): M1 scalar-bisection seed at e = 0 → 3-D Newton with the analytic covariance Jacobian →
 # guaranteed monotone 1-D fallback (Illinois on e along the (Y,X) sheet).  Fallback activations,
-# cone floors and e-clamps are COUNTED and reported, never hidden (the M1 contract).
+# cone floors and e-clamps are counted and reported, never hidden (the M1 contract).
 #
-# ── HYPERBOLICITY / CFL ────────────────────────────────────────────────────────────────────────
+# ── Hyperbolicity / CFL ────────────────────────────────────────────────────────────────────────
 # The system is strictly hyperbolic with max|λ| = 0.984 < 1 over the state lattice
 # (m2_hyperbolicity.jl, 6/6) ⇒ Rusanov λ = 1 and the M1 CFL carry over unchanged.
 #
-# ── SOURCES: THE PRODUCTION DRIFT ṗ = −η_D·M·p/E ───────────────────────────────────────────────
+# ── Sources: the production drift ṗ = −η_D·M·p/E ───────────────────────────────────────────────
 # (velocity-proportional, LangevInMedium tau_drag convention — what makes S_mom = −η_D M n w
 # exact and τ_current = h/(η_D M); the by-parts forms below are gated in m2_milne_balance S1w-S3w).
 # In the fluid frame at local velocity v, with κ = 2MTη_D and γ = 1/√(1−v²):
@@ -160,7 +160,7 @@ end
 const _XQ, _WQ = _gauss_legendre(128)
 const _XS, _WS = _gauss_legendre(64)                       # the 2-D source quadrature
 
-"""Angular integrals ∫μ^k e^{Aμ}dμ, k = 0..3, PRE-multiplied by e^{mbE} (mbE = −b·E ≤ 0), in
+"""Angular integrals ∫μ^k e^{Aμ}dμ, k = 0..3, pre-multiplied by e^{mbE} (mbE = −b·E ≤ 0), in
 overflow/cancellation-safe form (small |A| by series)."""
 @inline function _sk(A::Float64, mbE::Float64)
     if abs(A) < 1e-4
@@ -182,7 +182,7 @@ end
 """
     closure_moments(b, c, e, M) -> NamedTuple
 
-All raw (a = 0) moments of the family the solver needs, from ONE p-panel pass:
+All raw (a = 0) moments of the family the solver needs, from one p-panel pass:
 state m1=<1>, mE=<P>, mp=<pr>, mn=<pr/P>; fluxes/geometry mTrr=<pr²/P>, mKrr=<pr²/P²>,
 mPp=<pφ²/P>, mKph=<pφ²/P²>, mKre=<pr pη²/P³>; covariance second moments mEE, mEp, mpp.
 Realizability b > |c| is the caller's contract (structural after recovery).
@@ -245,7 +245,7 @@ function recover_m2(D::Float64, E::Float64, S::Float64, ν::Float64, M::Float64;
     D > M2_N_FLOOR || return (1.0/M2_TP_LO, 0.0, 0.0, nothing, true, 0)
     Y = E/D; X = S/D; N = ν/D
     scale = max(1.0, abs(Y), abs(X))
-    # cone floor (the M1 cold-beam bound; e adds no room below it — A2 CHECK 4)
+    # cone floor (the M1 cold-beam bound; e adds no room below it — A2 check 4)
     if Y < sqrt(M*M + X*X)
         h = h_fast(M2_TP_LO); V = X/sqrt(h*h + X*X)
         γ = 1/sqrt(max(1 - V*V, 1e-300)); Tp = M2_TP_LO
@@ -398,7 +398,7 @@ end
     sources_m2(b, c, e, scale, v, T, ηD, M) -> (S_E, S_M, S_ν)
 
 One 2-D fluid-frame quadrature (pr*, q*) per cell.  The family in fluid variables carries the
-exact boost (p^τ̂ = γ(E + v pr*), p^r̂ = γ(pr* + vE)); the by-parts integrands are the CLOSED
+exact boost (p^τ̂ = γ(E + v pr*), p^r̂ = γ(pr* + vE)); the by-parts integrands are the closed
 forms gated in m2_milne_balance.jl S1w–S3w with κ = 2MTη_D.  `scale` = D/m1 fixes the physical
 normalization (a is frame-independent).
 """
@@ -475,7 +475,7 @@ M2Counters() = M2Counters(0, 0, 0, 0)
 end
 
 """One RHS evaluation.  `U = (qN, QE, QM, qν)` = τr(N^τ, T^{ττ}, T^{τr}, N^r).
-Reconstruct and dissipate the PHYSICAL densities, never the τr-weighted ones (the M1 r=0 lesson,
+Reconstruct and dissipate the physical densities, never the τr-weighted ones (the M1 r=0 lesson,
 main2M1.jl:349-361); Rusanov λ = 1 (measured max|λ| = 0.984, m2_hyperbolicity.jl)."""
 function compute_dUdt!(dU, U, τ::Float64, grid::M2Grid1D, bg::M2Background;
                        M::Float64, DsT, T_floor::Float64, cnt::M2Counters,
@@ -579,7 +579,7 @@ function solve_M2(grid::M2Grid1D, α0::Vector{Float64}, νr0::Vector{Float64},
     _build_h_table!(M)
 
     # ── IC: the e = 0 boosted Jüttner carrying exactly (n, ν^r) at the fluid temperature ────────
-    # (interior to the joint cone BY CONSTRUCTION: qν is set to the family's own N^r = n′u′^r)
+    # (interior to the joint cone by construction: qν is set to the family's own N^r = n′u′^r)
     qN = zeros(Nr); QE = zeros(Nr); QM = zeros(Nr); qν = zeros(Nr)
     bC = fill(NaN, Nr); cC = zeros(Nr); eC = zeros(Nr)
     for i in 1:Nr
@@ -597,7 +597,7 @@ function solve_M2(grid::M2Grid1D, α0::Vector{Float64}, νr0::Vector{Float64},
         qN[i] = jac*np*upτ
         QE[i] = jac*(hh*upτ*upτ - np*Tp0)
         QM[i] = jac*(hh*upτ*upr)
-        qν[i] = jac*np*upr                                # N^r of the e = 0 state, EXACT
+        qν[i] = jac*np*upr                                # N^r of the e = 0 state, exact
     end
 
     U  = (qN, QE, QM, qν)
@@ -654,7 +654,7 @@ function _snapshot(U, τ, grid::M2Grid1D, bg::M2Background, M, T_floor, eos, bC,
         VN = D > M2_N_FLOOR ? clamp(ν̂/D, -0.999999, 0.999999) : 0.0   # density-frame velocity
         w = clamp((VN - v)/(1 - VN*v), -0.999999, 0.999999)
         γN = 1/sqrt(max(1 - VN*VN, 1e-300))
-        # u·N with u the FLUID flow: n = uτ·N^τ − ur·N^r
+        # u·N with u the fluid flow: n = uτ·N^τ − ur·N^r
         n = max(uτ*D - ur*ν̂, 0.0)
         _, n_eq, _ = eos_Pne(T, 0.0, eos)
         n_a[i] = n

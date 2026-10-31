@@ -1,9 +1,9 @@
 # ==============================================================================
-# src/terms.jl — ONE register of the switchable terms of FiVo's equations,
+# src/terms.jl — one register of the switchable terms of FiVo's equations,
 # shared by the 1+1D solvers (main.jl, main2IS2.jl) and the 2+1D solver
 # (main2D.jl). Dimension-agnostic: no grid, no state, only names and Bools.
 #
-# THE INTERFACE, in one screen
+# The interface, in one screen
 # ----------------------------
 # Every solver takes a `terms` keyword and accepts the same four spellings:
 #
@@ -16,44 +16,44 @@
 # `show_terms()` prints the register; each solver's `show_equations(model)` prints
 # the equations it integrates with every term marked [x] / [ ].
 #
-# PRESETS
+# Presets
 #   :default      what the code integrates when nothing is said: every derived term
-#                 ON except the two vorticity couplings (a decision, not a default
+#                 on except the two vorticity couplings (a decision, not a default
 #                 of physics — see `m2_vorticity`, `shear_vorticity`).
-#   :full         every term ON, the vorticity couplings included.
-#   :homogeneous  the reduction to a HOMOGENEOUS MEDIUM AT REST: every term built
+#   :full         every term on, the vorticity couplings included.
+#   :homogeneous  the reduction to a homogeneous medium at rest: every term built
 #                 from a gradient or a rate of the medium — ∇T, a = Du, ∇u (shear,
 #                 expansion, vorticity), DT — is dropped. What survives is what the
-#                 charm's OWN gradients drive: ∇α (first moment), ∇ν and Dα (second
-#                 moment). This is exactly the frame the SHIPPED first-moment row was
+#                 charm's own gradients drive: ∇α (first moment), ∇ν and Dα (second
+#                 moment). This is exactly the frame the shipped first-moment row was
 #                 derived in, so with `consistent_fm = true` it reproduces
 #                 `consistent_fm = false` to the last bit (gate: test_terms1d.jl T3,
-#                 test_terms2d.jl Gt7). ⚠ θ carries the Bjorken 1/τ, so "homogeneous"
+#                 test_terms2d.jl Gt7). Note: θ carries the Bjorken 1/τ, so "homogeneous"
 #                 here also drops the longitudinal dilution — as the shipped row does.
-#   :none         every term OFF: each field relaxes to zero on its own clock,
+#   :none         every term off: each field relaxes to zero on its own clock,
 #                 τ Dν + ν = 0 etc. A referee state (pure exponential decay).
 #
-# INGREDIENTS (what `without(...)` and the NamedTuple keys `without` / `with` take)
+# Ingredients (what `without(...)` and the NamedTuple keys `without` / `with` take)
 #   :fugacity_gradient   ∇^⟨μ⟩α       :temperature_gradient  ∇^⟨μ⟩T
-#   :acceleration        a^μ = Du^μ   (the INERTIAL terms; alias :inertia)
+#   :acceleration        a^μ = Du^μ   (the inertial terms; alias :inertia)
 #   :shear  σ^{μν}   :expansion  θ   :vorticity  ω^{μν}
 #   :velocity_gradient   ∇u — the whole gradient: implies :shear, :expansion, :vorticity
 #   :cooling             DT           :fugacity_rate   Dα
 #   :current_gradient    ∇ν           (charm second moment only)
 #   :medium_gradients    group: everything a homogeneous static medium lacks
 #                        (= the :homogeneous preset, relative to any base)
-# A term is removed by `without(x)` if it is built from ANY ingredient x implies.
+# A term is removed by `without(x)` if it is built from any ingredient x implies.
 #
-# SECTORS AND REFUSAL
+# Sectors and refusal
 # Each term belongs to a sector — a model flag (`enable_diff`, `consistent_fm`,
-# `consistent_m2`, `enable_shear`). A term NAMED explicitly is refused when its
+# `consistent_m2`, `enable_shear`). A term named explicitly is refused when its
 # sector is off (an attribution run must not silently measure nothing — the rule
-# test_terms2d.jl Gt5 enforces). A change that comes from a PRESET or an
-# INGREDIENT, in a disabled sector, is inert and is reset to the default instead
+# test_terms2d.jl Gt5 enforces). A change that comes from a preset or an
+# ingredient, in a disabled sector, is inert and is reset to the default instead
 # of refused: `terms = :homogeneous` means "whatever is enabled, homogeneously".
 #
-# RADIAL SYMMETRY (1+1D)
-# Three terms vanish IDENTICALLY in the components the 1+1D solvers evolve:
+# Radial symmetry (1+1D)
+# Three terms vanish identically in the components the 1+1D solvers evolve:
 #   m2_vorticity, shear_vorticity   — a radial flow has no vorticity;
 #   m2_projector                    — the 1-D second moment lives in the parallel-
 #                                     transported triad (l, φ̂, η̂), whose channels are
@@ -61,7 +61,7 @@
 #                                     component there (hq_consistent_m2.jl header).
 # The 1-D solvers accept either value for them and say "≡ 0 in 1+1D".
 #
-# BIT-IDENTITY. Every switch is read as `on ? term : 0.0` in the order the
+# Bit-identity. Every switch is read as `on ? term : 0.0` in the order the
 # expression had before the switch existed, and `:default` is the struct's own
 # defaults, so an unswitched run is bit-identical to the code before this file.
 #
@@ -95,12 +95,12 @@ Base.@kwdef struct Terms
     m2_expansion::Bool   = true   # τ_M((5/3)θ + D ln C) π_Q ; … Π_Q          class (iii)
     m2_pi_sigma::Bool    = true   # 2τ_M π_Q^{λ⟨μ}σ^{ν⟩}_λ ; (2/3)τ_M π_Q:σ   class (iii)
     m2_PiQ_sigma::Bool   = true   # 2τ_M Π_Q σ                                class (iii), δM-extension
-    m2_vorticity::Bool   = false  # 2τ_M π_Q^{λ⟨μ}ω_λ^{ν⟩}                   class (iii) — OFF by default
+    m2_vorticity::Bool   = false  # 2τ_M π_Q^{λ⟨μ}ω_λ^{ν⟩}                   class (iii) — off by default
     m2_projector::Bool   = true   # −τ_M(u^i c^j + u^j c^i), c^j = π_Q^{jβ}a_β  the Δ-projector on Dπ_Q
     m2_accel_nu::Bool    = true   # 2λ_a a^⟨μ ν^ν⟩ ; (D_s A/3T) a·ν           class (iv)
     m2_nu_gradTh::Bool   = true   # (D_s/T) ν^⟨μ∇^ν⟩(Th) ; (5D_s/6T) ν·∇(Th)  class (iv)
     # ── the medium's shear stress ──────────────────────────────────────────────
-    shear_vorticity::Bool = false # 2τ_π π^{λ⟨μ}ω_λ^{ν⟩}  the medium's vorticity coupling — OFF by default
+    shear_vorticity::Bool = false # 2τ_π π^{λ⟨μ}ω_λ^{ν⟩}  the medium's vorticity coupling — off by default
 end
 
 """
@@ -215,14 +215,14 @@ without(xs::Symbol...; from::Symbol = :default) = (preset = from, without = xs)
 
 Turn any accepted spelling of `terms` into a `Terms`:
 
-* a `Terms` — returned as is (every field counts as EXPLICIT);
+* a `Terms` — returned as is (every field counts as explicit);
 * a `Symbol` — a preset (`:default`, `:full`, `:homogeneous`, `:none`);
 * a `NamedTuple` — optional `preset`, `without`, `with`, and any `Terms` field
   names, applied in that order (explicit names last, so they win).
 
 `sector_on(sector::Symbol)::Bool` tells which sectors the model carries. A change
 that came from a preset or an ingredient, in a disabled sector, is reset to the
-default (it is inert there); an EXPLICIT name in a disabled sector is kept, so
+default (it is inert there); an explicit name in a disabled sector is kept, so
 that `check_terms` refuses it. Unknown names are errors.
 """
 resolve_terms(t::Terms; sector_on = _ -> true) = t
@@ -267,8 +267,8 @@ _as_tuple(x) = Tuple(x)
 """
     check_terms(terms, sector_on; solver = "FiVo")
 
-Refuse a term switch that cannot act: a term turned OFF (or, for a default-off
-term, turned ON) whose sector is disabled. `sector_on(sector)::Bool`.
+Refuse a term switch that cannot act: a term turned off (or, for a default-off
+term, turned on) whose sector is disabled. `sector_on(sector)::Bool`.
 """
 function check_terms(t::Terms, sector_on; solver::AbstractString = "FiVo")
     def = Terms()

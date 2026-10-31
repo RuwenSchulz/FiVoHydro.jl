@@ -1,7 +1,7 @@
 # ==============================================================================
 # src2d/work2d.jl — preallocated work arrays.
 #
-# Counterpart of src/work.jl. Everything is indexed by the FLAT cell index, so
+# Counterpart of src/work.jl. Everything is indexed by the flat cell index, so
 # these arrays have exactly the shapes the 1-D `Work1D` has — that is what lets
 # the SSPRK stages and the MOOD machinery be reused without reinterpreting `i`.
 #
@@ -101,15 +101,15 @@ end
 
 # maxthreadid(): see the note on IdealPrimRec2D in primrec2d.jl.
 #
-# HISTORY LIVES HERE, NOT IN `run_sim_2d!`. The Newton warm starts (`x0_*`) and
+# History lives here, not in `run_sim_2d!`. The Newton warm starts (`x0_*`) and
 # the previous-substep values the covariant NS drives difference against
 # (`ux_prev`, `uy_prev`, `alpha_prev`) are seeded with NaN, which is the
 # "no previous step" marker `cons_to_prim_2d!` and `kinematics_2d` both test for.
-# Seeding them with 0.0 would be WRONG in a way that does not announce itself:
+# Seeding them with 0.0 would be wrong in a way that does not announce itself:
 # `kinematics_2d` would read `have_prev = true` and difference against u = 0,
 # manufacturing a spurious ∂_τu on the first step.
 #
-# Because the history is a property of the WORK ARRAY, a caller that hands the
+# Because the history is a property of the work array, a caller that hands the
 # same `work` to successive `run_sim_2d!` calls keeps it across the joins -- see
 # `reset_history` in main2D.jl.
 function Work2D(nvar::Int, Ntot::Int; nthreads::Int = Threads.maxthreadid())

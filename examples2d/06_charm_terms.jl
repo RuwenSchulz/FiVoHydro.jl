@@ -13,25 +13,25 @@ of its own. Every one of them is behind a switch in `Terms2D`:
     show_equations(m)          # prints every equation, every term [x]/[ ], and its knob
 
 This file runs one fireball with everything on, then once more with each term removed, and reports
-how much each one moves the answer. That is an ATTRIBUTION, not a decomposition: removing a term
+how much each one moves the answer. That is an attribution, not a decomposition: removing a term
 changes the state the other terms see, so the effects do not add up to 100 %.
 
-⚠ THE SIGN OF THE FIRST MOMENT WAS WRONG UNTIL 2026-09-10. The consistent source is returned
+The sign of the first moment was wrong until 2026-09-10. The consistent source is returned
 source-on-the-LHS and the solver added it to the right-hand target, so every consistent term entered
 with the wrong sign — the expansion term anti-damped the current. Gate Gc7 now evolves a Bjorken
 state and checks it. Any 2-D number with `consistent_fm = true` produced before that date is wrong.
 
-⚠ `m2_vorticity` IS OFF BY DEFAULT. It is part of the derived second-moment equation, vanishes
+`m2_vorticity` is off by default. It is part of the derived second-moment equation, vanishes
 identically in 1-D, and neither 2-D code carried it before 2026-09-10; the last block measures it.
 
-⚠ READ THE CURRENT OVER T > T_fo ONLY. The dilute tail is where the vacuum ramp throttles the
+Read the current over T > T_fo only. The dilute tail is where the vacuum ramp throttles the
 charge sector (README2D.md, "regulators"); a norm over the whole box is dominated by it.
 
 Equations, term by term, with the code and the gate for each: ../EQUATIONS2D.md.
 =#
 ENV["GKSwstype"] = "100"
 using Printf, Plots
-# Figure style, shared by every example in BOTH packages (2026-09-14). dpi 200 and the larger
+# Figure style, shared by every example in both packages (2026-09-14). dpi 200 and the larger
 # fonts are for the GitHub READMEs: they render an image at container width (~900 px), so a
 # 1700-px-wide figure is downscaled and 8 pt tick labels turn to mush. Keep the two packages
 # identical — a reader comparing FiVo and Fluidum plots should not be reading two house styles.
@@ -39,12 +39,12 @@ gr(); default(; fontfamily = "sans-serif", framestyle = :box, grid = false, dpi 
                titlefontsize = 11, guidefontsize = 10, tickfontsize = 9, legendfontsize = 8,
                foreground_color_legend = nothing, background_color_legend = RGBA(1,1,1,0.75),
                left_margin = 9Plots.mm, bottom_margin = 6Plots.mm, right_margin = 3Plots.mm,
-               colorbar_titlefontsize = 8,   # ⚠ at 10 pt the colorbar TITLE overlaps its own
+               colorbar_titlefontsize = 8,   # at 10 pt the colorbar title overlaps its own
                                              # tick labels on every map panel (measured on ex10)
                top_margin = 2Plots.mm)
-# ⚠ the margins are NOT cosmetic. Raising the font sizes above without them silently DROPS the axis
+# The margins are not cosmetic. Raising the font sizes above without them silently drops the axis
 # labels and clips the y-label off the left edge — GR gives the axis whatever space is left after the
-# panel, and at dpi 200 with 10 pt guides there is none. Measured on ex01: "τ [fm/c]" vanished from
+# panel, and at dpi 200 with 10 pt guides there is none. On ex01, "τ [fm/c]" vanished from
 # all three panels and reappeared only once the margins were set.
 
 const _ROOT = normpath(joinpath(@__DIR__, ".."))
@@ -58,7 +58,7 @@ const BLUE, ORANGE, INK, MUTED = colorant"#2a78d6", colorant"#eb6834", colorant"
 # An elliptic medium (so the flow has a^i, σ^{ij} and a transverse direction) carrying charm with
 # its own, off-centre fugacity lump (so ∇α and ∇T point in different directions and every drive
 # term is live). Shear and bulk are on: the second moment's class-(ii) terms are driven by the
-# MEDIUM's shear and expansion, and would be trivially small on an ideal background.
+# medium's shear and expansion, and would be trivially small on an ideal background.
 function run_case(terms)
     g = H.make_grid2d(N, N; xmax = LBOX, ymax = LBOX)
     m = H.build_model_2d(; eos = H.LatticeHRGEOS(),
@@ -128,16 +128,16 @@ for k in m2_names
 end
 
 println("""
-  How to read these. fm_gradT and fm_inertial each move ν by ~240 % because they nearly CANCEL:
+  How to read these. fm_gradT and fm_inertial each move ν by ~240 % because they nearly cancel:
   on an ideal baryon-free fluid Euler gives a^i = −∇^⟨i⟩T/T and n + T∂n/∂T = nh/T, so the two are
   equal and opposite exactly; the viscous medium leaves the residual. Removing one leaves the other
   unopposed. The trace channel Π_Q has the same structure: its medium drives (bg_gradu, bg_DlnT,
   bg_Dalpha) are each large and nearly cancel, which is why Π_Q is the delicate channel.""")
 
-# ── the one term that is OFF by default ─────────────────────────────────────────────────────────
+# ── the one term that is off by default ─────────────────────────────────────────────────────────
 gv, mv, Uv, wv = run_case((m2_vorticity = true,))
 fv = fields(gv, mv, Uv, wv)
-@printf("\nm2_vorticity ON (default off)  →  |Δπ_Q|/|π_Q| = %.2e   |ΔΠ_Q|/|Π_Q| = %.2e\n",
+@printf("\nm2_vorticity on (default off)  →  |Δπ_Q|/|π_Q| = %.2e   |ΔΠ_Q|/|Π_Q| = %.2e\n",
         rel(fv.πQ, ref.πQ), rel(fv.ΠQ, ref.ΠQ))
 println("  (Π_Q moves only through π_Q: the vorticity coupling has no trace. A smooth fireball has")
 println("   little transverse vorticity; a lumpy event carries roughly ten times more — EQUATIONS2D.md §5.)")
@@ -156,7 +156,7 @@ pa = heatmap(xs, ys, νmag; c = cgrad([colorant"#f4f8fd", BLUE, colorant"#0d366b
              xlabel = "x  [fm]", ylabel = "y  [fm]", colorbar_title = "|ν|  [fm⁻³]",
              title = "charm current at τ = $(TAUF) fm/c", titlefontsize = 10)
 contour!(pa, xs, ys, Tmap; levels = [T_FO], c = MUTED, lw = 1.5, colorbar_entry = false)
-# the DIRECTION of ν on a coarse subset of cells above freeze-out: a segment from the cell centre,
+# the direction of ν on a coarse subset of cells above freeze-out: a segment from the cell centre,
 # a dot at its head. (GR's `quiver!` draws its arrowheads in data units and turns vectors this
 # short into zigzags — plain segments are what reads.)
 step = 4; sx = Float64[]; sy = Float64[]; hx = Float64[]; hy = Float64[]

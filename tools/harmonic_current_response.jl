@@ -1,40 +1,40 @@
 # =================================================================================================
-# harmonic_current_response.jl — the charm diffusion current's response to its OWN constitutive
+# harmonic_current_response.jl — the charm diffusion current's response to its own constitutive
 # target, resolved in azimuthal harmonics. The vector generalisation of the programme's scalar R.
 #
-# ── WHY THIS NEEDS 2+1D ──────────────────────────────────────────────────────────────────────────
+# ── Why this needs 2+1D ──────────────────────────────────────────────────────────────────────────
 # In 1+1D radial everything is collinear: grad(alpha), u and nu all point along r-hat, so a closure
-# can only fail in MAGNITUDE. That is what R = nu_hydro/nu_NS measures, and it is the number the
+# can only fail in magnitude. That is what R = nu_hydro/nu_NS measures, and it is the number the
 # whole programme quotes (LangevinPaperOO: R = 0.06-0.32 on Sigma). In 2+1D the current has two more
 # ways to be wrong:
-#   * by DIRECTION  -- nu need not be parallel to -kappa grad(alpha);
-#   * by HARMONIC   -- each azimuthal m has its own target with its own history.
+#   * by direction  -- nu need not be parallel to -kappa grad(alpha);
+#   * by harmonic   -- each azimuthal m has its own target with its own history.
 # Neither is expressible on an azimuthally symmetric background.
 #
-# ── WHAT IS MEASURED ─────────────────────────────────────────────────────────────────────────────
-# Charm-weighted azimuthal decomposition, over cells above freeze-out, of the RADIAL current and of
+# ── What is measured ─────────────────────────────────────────────────────────────────────────────
+# Charm-weighted azimuthal decomposition, over cells above freeze-out, of the radial current and of
 # the solver's own Navier-Stokes target built from the same primitives:
 #
 #     c_m[X] = sum_cells (n * X * e^{-i m phi}) / sum_cells n
 #
 # for X = nu^r and X = nu_NS^r, giving per harmonic
-#     R_m      = |c_m[nu]| / |c_m[nu_NS]|          the lag in MAGNITUDE (the usual R, per m)
-#     dpsi_m   = arg(c_m[nu]) - arg(c_m[nu_NS])    the lag in ANGLE -- the event plane of the
+#     R_m      = |c_m[nu]| / |c_m[nu_NS]|          the lag in magnitude (the usual R, per m)
+#     dpsi_m   = arg(c_m[nu]) - arg(c_m[nu_NS])    the lag in angle -- the event plane of the
 #                                                  current against the event plane of its target
-# plus a pointwise ALIGNMENT cosine between the vectors nu^i and nu_NS^i, which is the direction
+# plus a pointwise alignment cosine between the vectors nu^i and nu_NS^i, which is the direction
 # failure with no reference to any plane at all.
 #
-# 🔑 R_m and the cosine are RATIOS of like quantities and dpsi_m is a PHASE, so all three are immune
+# R_m and the cosine are ratios of like quantities and dpsi_m is a phase, so all three are immune
 # to the normalisation traps that have repeatedly bitten this programme ("compare nu-hat, never nu").
 #
-# ── TWO COMPETING PREDICTIONS, stated before looking ─────────────────────────────────────────────
-# (a) HIGHER m LAGS MORE. nu relaxes toward nu_NS at rate 1/tau_n, which is m-INDEPENDENT, while the
+# ── Two competing predictions, stated before looking ─────────────────────────────────────────────
+# (a) Higher m lags more. nu relaxes toward nu_NS at rate 1/tau_n, which is m-independent, while the
 #     target itself decays at gamma_m growing with m. Quasi-steady gives R_m = 1/(1 + gamma_m tau_n),
 #     decreasing in m.
-# (b) HIGHER m LAGS LESS. The MODE damping is 1/tau_n + D_s k_m^2, so short-wavelength structure
+# (b) Higher m lags less. The mode damping is 1/tau_n + D_s k_m^2, so short-wavelength structure
 #     reaches its attractor sooner.
 # These differ because (a) is about the response to a moving target and (b) about the decay of a
-# free mode. I stated (b) first in this session and now think (a) is the right frame -- but the
+# free mode. (b) was stated first and (a) later looked like the right frame -- but the
 # measurement is what settles it, which is the point of writing both down.
 #
 # Run: julia -t auto --project=Julia/FiVoHydro.jl \
@@ -64,7 +64,7 @@ function run_case(ic; N = 200, DsT = 0.1163, τf = 8.0, snaps = (1.0, 2.0, 4.0, 
     out = []
     τ = 0.4; δ = 0.05
     for ts in snaps
-        # advance to ts - delta, record alpha, then step delta and analyse THERE with a
+        # advance to ts - delta, record alpha, then step delta and analyse there with a
         # backward difference. nu_NS = -kappa(d_i alpha + u^i D alpha) and D carries
         # d_tau alpha, which README.md records as "~2x on a flowing background" -- setting
         # it to zero does not approximate the target, it changes which vector it is.
@@ -94,7 +94,7 @@ function analyse(U, g, m, wk, αprev, Δ)
         x = g.xC[ix]; y = g.yC[iy]; rr = hypot(x, y); rr < 1e-9 && continue
         ux = wk.ux[i]; uy = wk.uy[i]; uτ = sqrt(1+ux*ux+uy*uy)
 
-        # the solver's OWN NS target, from the same primitives it evolves on
+        # the solver's own NS target, from the same primitives it evolves on
         κ, _, _ = H.diff_coeffs_2d(T, wk.mu[i], n, m)
         dxa = (wk.alpha[i+g.Nytot] - wk.alpha[i-g.Nytot])/(2dx)
         dya = (wk.alpha[i+1]       - wk.alpha[i-1])/(2dx)
@@ -129,9 +129,9 @@ function report(label, ic)
     println("\n" * "="^100)
     println(label, "   (", ic, ")")
     println("="^100)
-    # 🔑 R_m = |c_m[nu]|/|c_m[nu_NS]| is a ratio whose DENOMINATOR CROSSES ZERO -- the O+O
+    # R_m = |c_m[nu]|/|c_m[nu_NS]| is a ratio whose denominator crosses zero -- the O+O
     # analysis records the same pole ("R has a pole at the nu_NS zero"). So the magnitudes are
-    # printed SEPARATELY and R is only shown where the target carries real weight
+    # printed separately and R is only shown where the target carries real weight
     # (|c_m[nu_NS]| >= 5% of the m=0 target). Elsewhere it is a dash, not a number.
     @printf("  %5s %6s %8s %9s | per m:  |c_m[nu]|  |c_m[nu_NS]|  R_m  dpsi_m[rad]\n",
             "tau", "cells", "cos", "<|nu|/|nu_NS|>")
@@ -152,51 +152,51 @@ function report(label, ic)
     end
 end
 
-report("ENSEMBLE 20-30% — eps2 by construction, eps3 ~ 0 (the CONTROL)", "ic2d_20-30.csv")
-report("SINGLE EVENT ev02 — eps2 = 0.204, eps3 = 0.227", "ic2d_20-30_ev02.csv")
+report("Ensemble 20-30% — eps2 by construction, eps3 ~ 0 (the control)", "ic2d_20-30.csv")
+report("Single event ev02 — eps2 = 0.204, eps3 = 0.227", "ic2d_20-30_ev02.csv")
 
 # =================================================================================================
-# MEASURED 2026-09-03  (N = 200, D_sT = 0.1163, all sectors, corrected tau_n, pi_clip = 1)
+# Results, 2026-09-03  (N = 200, D_sT = 0.1163, all sectors, corrected tau_n, pi_clip = 1)
 #
-# ── TWO INTERNAL CONSISTENCY CHECKS, both pass ───────────────────────────────────────────────────
-# * The ENSEMBLE IC has eps2 by construction and eps3 ~ 0, and the decomposition returns weight in
+# ── Two internal consistency checks, both pass ───────────────────────────────────────────────────
+# * The ensemble IC has eps2 by construction and eps3 ~ 0, and the decomposition returns weight in
 #   m = 0, 2, 4 only -- m = 1 and 3 fall below the 5% cut at nearly every time. An ellipse has
 #   2-fold symmetry, so that is what it must do.
-# * The SINGLE EVENT carries m = 1 and m = 3 at comparable weight to m = 2, as a fluctuating IC must.
+# * The single event carries m = 1 and m = 3 at comparable weight to m = 2, as a fluctuating IC must.
 # Neither was arranged; they are what tells us the harmonics are the fireball's and not the grid's.
 #
-# ── 1. THE DIRECTION FAILURE IS REAL, AND IT IS A FLUCTUATION EFFECT ─────────────────────────────
+# ── 1. The direction failure is real, and it is a fluctuation effect ─────────────────────────────
 #   pointwise cos<nu, nu_NS>, charm- and target-weighted:
 #     ensemble      0.940  0.943  0.979  0.936  0.980      (tau = 1,2,4,6,8)
 #     single event  0.969  0.837  0.848  0.787  0.684
 # On a smooth elliptic background the current stays aligned with its target to ~2-6%. On a single
-# fluctuating event the alignment DEGRADES MONOTONICALLY to 0.68 -- a ~47 degree spread. This is a
+# fluctuating event the alignment degrades monotonically to 0.68 -- a ~47 degree spread. This is a
 # way for the closure to be wrong that 1+1D cannot represent at all, since there grad(alpha), u and
 # nu are collinear by construction.
 #
-# ── 2. THE LAG ANGLE IS SMALL -- my proposed observable is REAL BUT WEAK ─────────────────────────
+# ── 2. The lag angle is small -- the proposed observable is real but weak ─────────────────────────
 # dpsi_m, the phase of c_m[nu] against c_m[nu_NS] (the current's event plane against its target's),
 # stays |dpsi| <~ 0.3 rad on every harmonic that carries weight, at every time, in both cases. So
-# the current's PLANE tracks its target's plane closely; what fails is the magnitude and the
-# POINTWISE direction. => the alignment cosine is the better observable, and the event-plane lag
-# angle I proposed earlier in this session is not where the effect lives.
+# the current's plane tracks its target's plane closely; what fails is the magnitude and the
+# pointwise direction. => the alignment cosine is the better observable, and the event-plane lag
+# angle proposed above is not where the effect lives.
 #
-# ── 3. NEITHER PREDICTION (a) NOR (b) IS RIGHT ───────────────────────────────────────────────────
-# R_m at fixed tau INCREASES with m (single event, tau = 4): m=0 1.36, m=2 1.40, m=3 1.92, m=4 2.59.
-# But R > 1 is not "closer to the attractor" -- it is OVERSHOOT: nu exceeds its own constitutive
+# ── 3. Neither prediction (a) nor (b) is right ───────────────────────────────────────────────────
+# R_m at fixed tau increases with m (single event, tau = 4): m=0 1.36, m=2 1.40, m=3 1.92, m=4 2.59.
+# But R > 1 is not "closer to the attractor" -- it is overshoot: nu exceeds its own constitutive
 # value. The m = 0 history says what is happening:
 #     |c_0[nu]|     1.05e-4  6.72e-4  9.67e-4  6.26e-4  3.07e-4     (ensemble, tau = 1..8)
 #     |c_0[nu_NS]|  4.69e-4  8.97e-4  7.61e-4  2.30e-4  6.12e-5
-# The TARGET collapses ~8x from tau = 2 to 8 while the current falls ~2x. Early the current lags
-# (R_0 = 0.225 at tau = 1, the familiar R < 1); late it is a RELIC and the ratio inverts. Higher m
+# The target collapses ~8x from tau = 2 to 8 while the current falls ~2x. Early the current lags
+# (R_0 = 0.225 at tau = 1, the familiar R < 1); late it is a relic and the ratio inverts. Higher m
 # overshoot more because their targets die faster.
-# 🔑 So the robust statement is the MAGNITUDES, not R: nu decays far more slowly than the constitutive
+# So the robust statement is the magnitudes, not R: nu decays far more slowly than the constitutive
 # value it is supposed to track. R_m is a ratio with a collapsing denominator and is quoted here only
 # where the target still carries >= 5% of the m = 0 weight.
 #
-# ── WHAT THIS IS NOT ─────────────────────────────────────────────────────────────────────────────
-# This compares the IS current against ITS OWN NS target -- it is the programme's R generalised to
-# vectors and harmonics, NOT a hydro-vs-transport comparison. Doing that needs a Langevin twin on a
+# ── What this is not ─────────────────────────────────────────────────────────────────────────────
+# This compares the IS current against its own NS target -- it is the programme's R generalised to
+# vectors and harmonics, not a hydro-vs-transport comparison. Doing that needs a Langevin twin on a
 # 2-D background, which does not exist (kernels_gpu.jl takes a radial background with an ad-hoc v2
 # modulation). That remains the blocking item for anything observable-level in 2+1D.
 # =================================================================================================

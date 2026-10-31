@@ -15,7 +15,7 @@ function apply_bc!(U, grid, τ, model::IdealDiffViscModel)
     end
 
     i0 = ng + 1
-    # ⚠ S_r is the CONSERVED radial momentum, and cell i0 is at r = dr/2, not r = 0. Zeroing it
+    # Note: S_r is the conserved radial momentum, and cell i0 is at r = dr/2, not r = 0. Zeroing it
     # imposes u^r = 0 half a cell off the axis and throws away an O(dr) quantity. See
     # `AXIS_CELL_EXACT` in src/rhs.jl for the measurement and for how to restore the old behaviour.
     @inbounds if !AXIS_CELL_EXACT

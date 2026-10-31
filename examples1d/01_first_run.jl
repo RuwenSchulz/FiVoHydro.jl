@@ -17,7 +17,7 @@ and charge diffusion with the thermodynamically consistent first moment, prints 
 evolves a Pb+Pb-like fireball from τ = 0.4 to 8 fm and plots T, u^r, the shear channels and
 the current at four times.
 
-What the figure shows, so it is read right: the fireball expands into a COLD TAIL (T = 0.05 GeV,
+What the figure shows, so it is read right: the fireball expands into a cold tail (T = 0.05 GeV,
 the profile's floor), and its edge steepens into a relativistic front — u^r up to 1.8, the shear
 spiking towards −(e + P) — which the bare scheme (no stabilizers) carries as a narrow feature.
 The kinks near T ≈ 0.17–0.19 GeV sit in the lattice EoS's soft region. Read dissipative fields over
@@ -28,7 +28,7 @@ Equations, term by term: ../EQUATIONS1D.md.
 =#
 ENV["GKSwstype"] = "100"
 using Printf, Plots
-# Figure style, shared by every example in BOTH packages (2026-09-14). dpi 200 and the larger
+# Figure style, shared by every example in both packages (2026-09-14). dpi 200 and the larger
 # fonts are for the GitHub READMEs: they render an image at container width (~900 px), so a
 # 1700-px-wide figure is downscaled and 8 pt tick labels turn to mush. Keep the two packages
 # identical — a reader comparing FiVo and Fluidum plots should not be reading two house styles.
@@ -36,12 +36,12 @@ gr(); default(; fontfamily = "sans-serif", framestyle = :box, grid = false, dpi 
                titlefontsize = 11, guidefontsize = 10, tickfontsize = 9, legendfontsize = 8,
                foreground_color_legend = nothing, background_color_legend = RGBA(1,1,1,0.75),
                left_margin = 9Plots.mm, bottom_margin = 6Plots.mm, right_margin = 3Plots.mm,
-               colorbar_titlefontsize = 8,   # ⚠ at 10 pt the colorbar TITLE overlaps its own
+               colorbar_titlefontsize = 8,   # at 10 pt the colorbar title overlaps its own
                                              # tick labels on every map panel (measured on ex10)
                top_margin = 2Plots.mm)
-# ⚠ the margins are NOT cosmetic. Raising the font sizes above without them silently DROPS the axis
+# The margins are not cosmetic. Raising the font sizes above without them silently drops the axis
 # labels and clips the y-label off the left edge — GR gives the axis whatever space is left after the
-# panel, and at dpi 200 with 10 pt guides there is none. Measured on ex01: "τ [fm/c]" vanished from
+# panel, and at dpi 200 with 10 pt guides there is none. On ex01, "τ [fm/c]" vanished from
 # all three panels and reappeared only once the margins were set.
 
 const _ROOT = normpath(joinpath(@__DIR__, ".."))
@@ -76,7 +76,7 @@ function main()
     @printf("\nrun: ok = %s, %d steps in %.1f s, charge drift %.1e, max u^r = %.3f, recovery failures %d\n",
             res.ok, res.nsteps, time() - t0, res.dQ, res.maxu, res.primfail)
 
-    # read dissipative fields over the FLUID only (T > T_fo): the dilute tail is dominated by
+    # read dissipative fields over the fluid only (T > T_fo): the dilute tail is dominated by
     # regulators and floors (README.md). By τ = 8 fm the whole fireball is below T_fo.
     f = snaps[4.0]
     cells = f.T .> 0.1565

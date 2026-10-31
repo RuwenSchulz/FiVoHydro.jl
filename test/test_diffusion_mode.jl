@@ -1,8 +1,8 @@
 # ==============================================================================
-# test/test_diffusion_mode.jl — gate X1: the charm current, THREE solvers, ONE referee.
+# test/test_diffusion_mode.jl — gate X1: the charm current, three solvers, one referee.
 #
 # A small charge perturbation δn = A J₀(kr) on a transversely uniform, charm-carrying
-# Bjorken background. Its linearised equations close EXACTLY on (A, B) with
+# Bjorken background. Its linearised equations close exactly on (A, B) with
 # ν^r = B J₁(kr) (analytic_referees.jl `diffusion_mode`; coefficients in closed form,
 # independent of every solver):
 #
@@ -21,7 +21,7 @@
 # On this state ∇T = 0, a = 0 and ν·∇u = 0, so fm_gradT, fm_inertial and fm_nu_gradu
 # vanish identically: the mode tests the relaxation, the fugacity drive (the telegraph
 # dispersion, i.e. τ_n and D_s), and the two ν-proportional consistent terms — the
-# ones whose SIGN the 2-D solver had wrong for two days (EQUATIONS2D.md §10).
+# ones whose sign the 2-D solver had wrong for two days (EQUATIONS2D.md §10).
 #
 # The amplitudes are projections of (perturbed − unperturbed) solves, so each solver's
 # background discretisation cancels and what is compared is the mode alone.
@@ -166,7 +166,7 @@ function main()
         eB = (abs(co[6]/Bref(TAU1) - 1), abs(B2f/Bref(TAU1) - 1))
         @printf("  2D, consistent, dx 0.1 → 0.05 fm:  |err A| %.1e → %.1e,  |err B| %.1e → %.1e\n", eA..., eB...)
         # B's error is spatial and halves; A also carries the operator split's first-order
-        # TIME error (≈2e-3 here, the same floor the 1D solver shows at 4× finer dr; IS2,
+        # time error (≈2e-3 here, the same floor the 1D solver shows at 4× finer dr; IS2,
         # which is unsplit RK4, sits at 1e-4), so it shrinks less
         @test eB[2] < 0.6*eB[1]
         @test eA[2] < 0.8*eA[1]

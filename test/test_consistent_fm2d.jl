@@ -4,40 +4,40 @@
 #
 #   julia --project=Julia/FiVoHydro.jl Julia/FiVoHydro.jl/test/test_consistent_fm2d.jl
 #
-# `src2d/hq_consistent_firstmoment2d.jl` is a RE-DERIVATION, not a transcription:
+# `src2d/hq_consistent_firstmoment2d.jl` is a re-derivation, not a transcription:
 # the 1-D `hq_consistent_extras` is the same covariant object contracted in radial
 # Milne, where distinct terms collapse onto one another (see that file's header).
 # A copy-paste port would be wrong in two specific ways, and this gate is what
 # would catch it.
 #
-# Gc1  the 1-D LIMIT. Take a state with u^y = 0 and ∂_y = 0, so the 2-D geometry
+# Gc1  the 1-D limit. Take a state with u^y = 0 and ∂_y = 0, so the 2-D geometry
 #      degenerates to the 1-D radial one at a chosen radius r, and require the
 #      2-D source to reproduce `hq_consistent_extras` to round-off. The handling
-#      of the geometric terms is the whole content: they enter ONCE, inside the
+#      of the geometric terms is the whole content: they enter once, inside the
 #      full divergence θ, and the wls's separately named "geometric dilution" is
 #      not a second copy to be added on top. The first version of the 2-D file
 #      added it twice and was 2.5-25 % wrong; this gate is what caught it, and
 #      nothing else would have — the bad source is smooth and plausible.
 #
-# Gc2  ROTATIONAL INVARIANCE. The source is a transverse VECTOR, so rotating the
+# Gc2  rotational invariance. The source is a transverse vector, so rotating the
 #      state by an angle must rotate the answer by the same angle. This is what
 #      catches an x/y asymmetry — a dxuy typed where dyux belongs, the kind of
 #      defect the 1-D limit (which has only one transverse direction) is blind to.
 #
-# Gc3  the BJORKEN limit. At rest with no gradients θ = u^τ/τ = 1/τ is all that
+# Gc3  the Bjorken limit. At rest with no gradients θ = u^τ/τ = 1/τ is all that
 #      survives, so the row must reduce to τ_n ν^i/τ — the wls gate WB, one
 #      dimension over.
 #
-# Gc4  ZERO CURRENT + ZERO GRADIENTS ⇒ no source at all, and the flag is inert on
+# Gc4  zero current + zero gradients ⇒ no source at all, and the flag is inert on
 #      a real solve when the charge sector is off.
 #
-# Gc5  the flag is INERT BY DEFAULT: a short 2-D solve with consistent_fm=false
+# Gc5  the flag is inert by default: a short 2-D solve with consistent_fm=false
 #      is bit-identical to the same solve on the pre-existing code path.
 #
-# Gc6  `tauN_coeff != 1` is REFUSED with the closure on (it would break the
+# Gc6  `tauN_coeff != 1` is refused with the closure on (it would break the
 #      τ_n = D_s h/T tie the sources rely on) and still allowed with it off.
 #
-# Gc7  THE SIGN, ON A SOLVE (2026-09-10). Gc1-Gc4 check the source VALUE at a
+# Gc7  the sign, on a solve (2026-09-10). Gc1-Gc4 check the source value at a
 #      fixed state, and the value was right while the solver put it on the wrong
 #      side of the equation for two days (added to the right-hand target instead of
 #      subtracted): every consistent term had the wrong sign, and Gc1-Gc6 all
@@ -46,7 +46,7 @@
 #          τ_n dν/dτ = −(1 + b) ν,     b = τ_n θ + (D_s/T) h′ ∂_τT,   θ = 1/τ,
 #      whose collisionless limit is the Bjorken dilution ∂_τ(τν) = 0. The solver
 #      must follow that ODE (integrated here on the solver's own T(τ) history)
-#      and must NOT follow the sign-flipped −(1 − b)ν, which is what it did.
+#      and must not follow the sign-flipped −(1 − b)ν, which is what it did.
 # ==============================================================================
 
 using Printf
@@ -54,7 +54,7 @@ using Test
 
 const _ROOT = normpath(joinpath(@__DIR__, ".."))
 
-# The 1-D reference. Loaded WITHOUT main.jl (which would define a clashing
+# The 1-D reference. Loaded without main.jl (which would define a clashing
 # `hydro` module): the file is a leaf, it defines two @inline functions and needs
 # only what is already in scope here.
 module Ref1D
@@ -108,7 +108,7 @@ end
 
 function gate_Gc1()
     println("\nGc1 — 1-D limit (u^y = 0, ∂_y = 0) vs src/hq_consistent_firstmoment.jl")
-    # τ_n and h are TIED by τ_n = D_s h/T; a test point that violates the tie
+    # τ_n and h are tied by τ_n = D_s h/T; a test point that violates the tie
     # compares two different physical systems and tells you nothing.
     pts = [
         (τ=2.3, r=3.1, ur= 0.42, T=0.31, dtT=-0.055, drT=-0.021, drur= 0.13, dtur= 0.07,
@@ -155,7 +155,7 @@ function gate_Gc2()
     dxT, dyT = -0.03, 0.012
     G = [0.11 -0.07; 0.05 0.09]        # G[i,j] = ∂_i u^j  (dxux dxuy; dyux dyuy)
     τ, T, dtT, n, dn_dT, τn, Ds, h, hp = 2.0, 0.28, -0.04, 1.1, 2.0, 0.55, 0.35, 2.1, -1.0
-    # θ must be built from the SAME data so the rotation is consistent:
+    # θ must be built from the same data so the rotation is consistent:
     # θ = ∂_τu^τ + tr G + u^τ/τ, and ∂_τu^τ is rotation-invariant.
     dtuτ = 0.02
     θ = dtuτ + (G[1,1] + G[2,2]) + uτ/τ
@@ -190,7 +190,7 @@ end
 function gate_Gc3()
     println("\nGc3 — Bjorken limit: at rest with no gradients the source is pure dilution")
     # The value checked here is the LHS-convention source, +τ_n ν/τ; the solver
-    # SUBTRACTS it from the target (Gc7 checks that on a solve).
+    # subtracts it from the target (Gc7 checks that on a solve).
     τ, T, n, τn, Ds, h, hp = 3.0, 0.30, 1.0, 0.7, 0.4, 2.2, -1.0
     nux, nuy = 0.02, -0.013
     uτ = 1.0
@@ -199,7 +199,7 @@ function gate_Gc3()
                                         n, 0.0, τn, Ds, h, hp,
                                         θ, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
     # expected: ν^i τ_n θ = τ_n ν^i/τ at rest (θ = u^τ/τ = 1/τ; the geometric
-    # dilution IS this term, it is not added again).
+    # dilution is this term, it is not added again).
     ex, ey = τn*nux/τ, τn*nuy/τ
     @printf("  s = (% .8e, % .8e)   expected (% .8e, % .8e)\n", sx, sy, ex, ey)
     @test isapprox(sx, ex; rtol=1e-13) && isapprox(sy, ey; rtol=1e-13)
@@ -248,7 +248,7 @@ function gate_Gc5()
     d = maximum(abs.(C .- A))
     rel = d / max(maximum(abs.(A)), 1e-300)
     @printf("  consistent_fm=true moves the state by max|Δ| = %.3e (rel %.3e)\n", d, rel)
-    # It must MOVE the answer -- a source that changes nothing is a source that is
+    # It must move the answer -- a source that changes nothing is a source that is
     # not wired in, which is the failure mode this line exists to catch.
     @test d > 0
     return rel
@@ -271,7 +271,7 @@ function gate_Gc6()
         println("  refused: ", first(split(sprint(showerror, err), '\n')))
     end
     @test threw
-    # ... and it is still allowed with the closure OFF
+    # ... and it is still allowed with the closure off
     ok = true
     try
         H2.build_model_2d(; eos=H2.LatticeHRGEOS(), enable_diff=true,

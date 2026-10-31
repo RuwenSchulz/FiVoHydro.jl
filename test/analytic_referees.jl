@@ -1,5 +1,5 @@
 # ==============================================================================
-# test/analytic_referees.jl — closed-form and semi-analytic REFEREES for FiVo.
+# test/analytic_referees.jl — closed-form and semi-analytic referees for FiVo.
 #
 # Pure functions of (τ, r) and coefficients: no grid, no solver state, no FiVo
 # numerics. Each referee is written once and judges every solver that can run its
@@ -15,7 +15,7 @@
 #                          first moment's expansion and D ln h terms switchable
 #   interp1                linear lookup on a uniform grid
 #
-# Sign conventions: mostly-PLUS metric, π_NS = −2ησ (the codes' convention), and
+# Sign conventions: mostly-plus metric, π_NS = −2ησ (the codes' convention), and
 # φ ≡ −τ²π^{ηη} = −π^η_η ≥ 0 for an expanding fluid (the shear-pressure difference).
 # Each function documents its derivation; the 0+1D DNMR reduction was checked
 # against Jaiswal, Ryblewski & Strickland, PRC 90 (2014) 044908, Eqs. (8)-(9).
@@ -109,7 +109,7 @@ This is the mostly-plus reduction of τ_π Δ Dπ + π = −2ησ − δ_ππθ�
 θ = 1/τ, π:σ = −φ/τ on Bjorken (JRS 2014, Eqs. 8-9, with their π ≡ φ).
 
 `η(T)`, `τπ(T)`, `ζ(T)`, `τΠ(T)` are the solver's transport coefficients evaluated
-at T = `Tof_e(e)`; `δππ` etc. are RATIOS to the relaxation time (the solver's
+at T = `Tof_e(e)`; `δππ` etc. are ratios to the relaxation time (the solver's
 `*_factor` knobs).
 """
 function bjorken_dnmr(; eos_eP, Tof_e, η, τπ, ζ = T -> 0.0, τΠ = T -> 1.0,
@@ -141,7 +141,7 @@ shear equation with δ_ππ = (4/3)τ_π (derivation: test_gubser_viscous2d.jl):
     dT̂/dρ = −(2/3) T̂ tanh ρ + (1/3) T̂ π̄ tanh ρ
     dπ̄/dρ = −(4/3) π̄² tanh ρ − π̄/τ̂_π + (4/15) tanh ρ ,    τ̂_π = 5 (η/s)/T̂ ,
 
-T̂ in fm⁻¹ units (T̂/ħc). Integrated FORWARD in ρ only (backward is exponentially
+T̂ in fm⁻¹ units (T̂/ħc). Integrated forward in ρ only (backward is exponentially
 unstable — the relaxation anti-damps). Map to Milne: T(τ, r) = T̂(ρ)/τ,
 ρ = asinh(−(1 − q²τ² + q²r²)/(2qτ)), and π^η_η = π̄ (e + P).
 """
@@ -174,7 +174,7 @@ background (T̄(τ) given — `bjorken_background`), with u^r = 0 exactly:
     δn(τ, r) = A(τ) J₀(kr) ,     ν^r(τ, r) = B(τ) J₁(kr) .
 
 J₀, J₁ are the eigenfunctions of the radial problem — ∂_r J₀ = −kJ₁ and
-(1/r)∂_r(rJ₁) = kJ₀ — so the linearised equations close on (A, B) EXACTLY:
+(1/r)∂_r(rJ₁) = kJ₀ — so the linearised equations close on (A, B) exactly:
 
     charge   ∂_τ(τ δn) + τ (1/r)∂_r(r ν^r) = 0          ⇒  dA/dτ = −A/τ − kB
     current  τ_n ∂_τν + ν = −κ ∂_rδα − b ν ,  κ = D_s n̄ ,  δα = δn/n̄
@@ -184,7 +184,7 @@ J₀, J₁ are the eigenfunctions of the radial problem — ∂_r J₀ = −kJ�
 ν-proportional terms of the consistent first moment on this background, each
 switchable:  τ_n θ (θ = 1/τ, `expansion`) + (D_s/T) h′ dT̄/dτ (`dlnh`) — the
 pressure-gradient and inertial terms vanish (∇T = 0, a = 0), and so does ν·∇u —
-plus a δ_nn θ damping. Coefficients in CLOSED FORM, independent of the solvers:
+plus a δ_nn θ damping. Coefficients in closed form, independent of the solvers:
 D_s = D_sT ħc/T̄ [fm], τ_n = D_s z K₃/K₂, h = m K₃/K₂, z = m/T̄.
 
 The shipped row (`expansion = dlnh = false`) is the pure telegraph mode:

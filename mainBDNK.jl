@@ -183,7 +183,7 @@ function compute_dt_bdnk(work, grid, τ, model;
         λm, λp = hydro.wavespeeds_from_prim(T, μ, ur, model.eos)
         a = max(abs(λm), abs(λp))
 
-        # BDNK signal speed: v_sig = √(κ / ε_ν), evaluated with a SPATIALLY-LOCAL ε_ν.
+        # BDNK signal speed: v_sig = √(κ / ε_ν), evaluated with a spatially-local ε_ν.
         # Freezing ε_ν from a single reference cell makes v_sig = √(κ(cell)/κ(i_ref)) > 1
         # in every cell denser than i_ref (κ ∝ n/T varies by ~10^4 across the fireball) — an
         # acausal CFL artifact (see Projects/FiVoBenchmark/bench_bdnk_causality.jl). Using the
@@ -269,7 +269,7 @@ function run_sim_bdnk(;
     shear_model = enable_shear ? hydro.QGPViscosity(eta_over_s, tauShear_coeff) : hydro.ZeroViscosity()
     bulk_model  = enable_bulk  ? hydro.SimpleBulkViscosity(zeta_over_s, tauPi_coeff) : hydro.ZeroBulkViscosity()
 
-    # IMPORTANT: enable_diff=false disables IS relaxation in relax_dissipative!
+    # Important: enable_diff=false disables IS relaxation in relax_dissipative!
     # We handle diffusion ourselves via bdnk_diffusion_step!
     model = hydro.IdealDiffViscModel(
         eos, layout_bdnk, hydro.IdealPrimRec(),
@@ -382,7 +382,7 @@ function run_sim_bdnk(;
             Δτ = τfinal - τ
         end
 
-        # SSPRK2/3 step (ideal + viscous, NO IS diffusion relaxation)
+        # SSPRK2/3 step (ideal + viscous, no IS diffusion relaxation)
         if time_integrator == :ssprk2
             Δused = hydro.step_ssprk2!(U, grid, τ, Δτ, model, work;
                                         Emin=Emin, χ=χ, diag=diag)

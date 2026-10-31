@@ -1,17 +1,17 @@
 # ==============================================================================
-# test/test_dissipative_vs_1d.jl — GATE G7 (closes P6).
+# test/test_dissipative_vs_1d.jl — gate G7 (closes P6).
 #
-# The DISSIPATIVE sectors against the 1-D production solver, on the production IC,
-# with shear + bulk + diffusion all enabled on BOTH sides at the Pb+Pb operating
+# The dissipative sectors against the 1-D production solver, on the production IC,
+# with shear + bulk + diffusion all enabled on both sides at the Pb+Pb operating
 # point. Gate G4 does the same thing for the ideal sector only, and until this
 # gate existed the dissipative sectors had never been compared against an
 # independent solver on a realistic problem — only against derivations, an
 # independently integrated Bjorken ODE, and their own internal consistency.
 #
 # ---------------------------------------------------------------------------
-# WHAT THIS FOUND, AND WHY THE ASSERTIONS ARE RADIUS-RESOLVED
+# What this found, and why the assertions are radius-resolved
 #
-# A single global L2 over the fireball is MISLEADING here. Measured at N=200:
+# A single global L2 over the fireball is misleading here. Measured at N=200:
 #
 #     field   global L2     r<2      2-4      4-6      6-8
 #     alpha    1.18e-01   5.1e-03  7.8e-03  5.1e-02  2.5e-01
@@ -26,13 +26,13 @@
 # at all: the density-gated vacuum ramp on the charge sector, the bulk positivity
 # guard, and the E_vac_cut. Those were not optional — without them the 2-D solver
 # does not run on this IC (TWOD_PROGRAM.md §6d-§6e). So a difference there is
-# EXPECTED, and asserting a tight global bound would either fail or force the
+# expected, and asserting a tight global bound would either fail or force the
 # guards out.
 #
 # In the core the agreement is sub-percent to a few percent across every
 # dissipative field, which is the statement worth guarding.
 #
-# ⚠ CONSEQUENCE FOR USE: do not quote the 2-D dissipative fields from the outer
+# Consequence for use: do not quote the 2-D dissipative fields from the outer
 # region (r ≳ 6 fm, T ≲ 0.19 GeV) without further work. The bulk (T) is fine
 # everywhere — 1.4e-3 globally.
 #
@@ -53,7 +53,7 @@ const H = hydro2d
 const IC_CSV = joinpath(_ROOT, "data", "initial_profiles_physical.csv")
 const TAU0 = 0.4;  const TAUF = 2.5;  const RMAX = 20.0
 
-# Pb+Pb production operating point, passed explicitly on BOTH sides so that no
+# Pb+Pb production operating point, passed explicitly on both sides so that no
 # default on either side can silently differ.
 const DST = 0.1163; const ETAS = 0.10; const TAUSH = 0.2; const DSHEAR = 4/3
 const ZETAS = 0.10; const TAUPI = 15.0
@@ -168,7 +168,7 @@ end
         @printf("  %-7s %10.2e %10.2e %10.2e %10.2e %10.2e\n", String(k), gl, e1, e2, e3, e4)
     end
 
-    # ---- the CORE is what is guarded (r < 4 fm, T > 0.3 GeV) ----
+    # ---- the core is what is guarded (r < 4 fm, T > 0.3 GeV) ----
     # Bounds are ~2x the measured values, so this is a regression guard, not a
     # restatement of the measurement.
     @test core[:T]     < 5e-3
@@ -178,10 +178,10 @@ end
     @test core[:pirr]  < 8e-2
     @test core[:pieta] < 2e-2
 
-    # ---- nu^r is guarded by CONVERGENCE, not by a bound at one resolution ----
+    # ---- nu^r is guarded by convergence, not by a bound at one resolution ----
     # 2026-09-03: the D8 fix (tau_n was short by g_hq = 6) made nu larger and more
     # history-dependent, and core[:nur] at N = 200 went 1.5e-2 -> 6.6e-2, over the
-    # old 4e-2 bound. Measured against N, everything else is FLAT and only nu moves:
+    # old 4e-2 bound. Measured against N, everything else is flat and only nu moves:
     #
     #   N     T        alpha    ur       Pi       pirr     nur
     #   150   6.1e-4   6.8e-3   6.5e-3   2.3e-2   3.8e-2   9.24e-2
@@ -190,12 +190,12 @@ end
     #   400   8.5e-4   1.2e-2   6.6e-3   2.1e-2   4.2e-2   3.12e-2
     #
     # ~first order in dx, and that is not a coincidence: the diffusive flux nu is
-    # taken CELL-CENTRED at the faces (`rhs2d.jl:269`) where the ideal fluxes are
+    # taken cell-centred at the faces (`rhs2d.jl:269`) where the ideal fluxes are
     # reconstructed, so nu is the one field converging at first order while the
     # others are second (TWOD_PROGRAM.md 6ab, gate Gk part (i)). The 1-D reference
     # runs at Nr = 800; a coarse 2-D nu compared against it will always show this.
     #
-    # So the meaningful assertion is that refining CLOSES the gap. A fixed bound at
+    # So the meaningful assertion is that refining closes the gap. A fixed bound at
     # one N would either fail a correct solver or hide a real regression.
     S3, C3, res3 = binned_2d(300, ref)
     nur3 = max(shell_err(S3, C3, ref, :nur, 0.0, 2.0)[1],
@@ -206,7 +206,7 @@ end
     @test nur3 < 5e-2                # and land here at N = 300
     @test res3.nprimfail < 5_000
 
-    # The BULK must agree everywhere, not only in the core: T carries no guard
+    # The bulk must agree everywhere, not only in the core: T carries no guard
     # that the 1-D lacks, so a global disagreement there would be a real defect.
     glT, _ = shell_err(S, C, ref, :T, 0.0, 1e9)
     @test glT < 5e-3

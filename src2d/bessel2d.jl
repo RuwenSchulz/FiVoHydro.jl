@@ -1,30 +1,30 @@
 # ==============================================================================
 # src2d/bessel2d.jl — a fast scaled Bessel K₂ for the 2+1D equation of state.
 #
-# WHY. The charm density of `LatticeHRGEOS` is n ∝ T³ z² K₂(z) e^α with z = m/T,
-# and SpecialFunctions evaluates `besselkx(2, z)` for a REAL z through the complex
+# Why. The charm density of `LatticeHRGEOS` is n ∝ T³ z² K₂(z) e^α with z = m/T,
+# and SpecialFunctions evaluates `besselkx(2, z)` for a real z through the complex
 # Amos routine: 163 ns a call. The primitive recovery evaluates the EOS inside a
 # Newton solve on every cell three times per step, and profiled on the production
 # IC those Bessel calls were ~50 % of the whole solver after the bit-identical
 # EOS memo in primrec2d.jl had removed the repeated ones.
 #
-# WHAT. K₂ from the upward recurrence K₂ = K₀ + (2/x) K₁ (stable upward for K),
+# What. K₂ from the upward recurrence K₂ = K₀ + (2/x) K₁ (stable upward for K),
 # with K₀ₓ = eˣK₀ and K₁ₓ = eˣK₁ from the rational approximations of Bessels.jl
 # v0.2.8 (`besselk0x`, `besselk1x`; coefficients from Boost, after Holoborodko),
 # vendored below rather than added as a dependency because the 2-D scripts run
 # under two different project environments. 8.6 ns a call (19× faster).
 #
-# WHAT IT COSTS. Agreement with `SpecialFunctions.besselkx(2, x)`: max relative
+# What it costs. Agreement with `SpecialFunctions.besselkx(2, x)`: max relative
 # difference 1.6e-15 over x ∈ [0.15, 1e4] (200 000 log-spaced points; bit-identical
 # at 36 % of them). On a full solve the conserved fields move by ≤ 4e-14 absolute
 # (~2e-15 relative) — round-off, ten orders below anything the gates resolve. The
-# 2-D solver is therefore NOT bit-identical to its pre-2026-09-11 self in the charm
+# 2-D solver is therefore not bit-identical to its pre-2026-09-11 self in the charm
 # density; pressure and energy are (they involve no Bessel function).
 # Gate: test_primrec2d.jl (the accuracy sweep and the EOS comparison).
 #
-# SCOPE. 2-D only. `src/eos.jl` — shared with the 1-D production solver — still
+# Scope. 2-D only. `src/eos.jl` — shared with the 1-D production solver — still
 # calls SpecialFunctions, so every 1-D number stays byte-identical. For
-# x ≥ BESSELKX_ASYM_X (T below 0.15 MeV: vacuum and floors) this uses the SAME
+# x ≥ BESSELKX_ASYM_X (T below 0.15 MeV: vacuum and floors) this uses the same
 # asymptotic series as `safe_besselkx`, so that regime is bit-identical too.
 #
 # Bessels.jl is © 2021-2022 Michael Helton, Oscar Smith and contributors, MIT

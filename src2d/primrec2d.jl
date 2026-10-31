@@ -2,12 +2,12 @@
 # src2d/primrec2d.jl — 2+1D primitive recovery.
 #
 # Counterpart of src/primrec.jl. The 1-D solver runs a 3-unknown Newton on
-# (yT, φ, y = asinh u^r): the velocity is a SCALAR with a sign, and the stored
+# (yT, φ, y = asinh u^r): the velocity is a scalar with a sign, and the stored
 # shear parametrisation makes π^{τr} ∝ u^τu^r, so the shear contribution to the
 # momentum is collinear with u by construction (src/primrec.jl:779).
 #
 # In 2+1D that collinearity is gone — with π^{xy} ≠ 0 the shear tilts the momentum
-# away from the flow — so the flow DIRECTION is a genuine unknown and the system is
+# away from the flow — so the flow direction is a genuine unknown and the system is
 #
 #     unknowns  x = (yT = log T,  φ = (μ-m)/T,  u^x,  u^y)
 #
@@ -19,8 +19,8 @@
 # with u^τ = sqrt(1 + (u^x)² + (u^y)²) and the τ-row of π from orthogonality
 # (src2d/shear2d.jl).
 #
-# WHY (u^x, u^y) AND NOT A RAPIDITY: the 1-D code carries y = asinh u^r to keep the
-# velocity bounded. Its 2-D analogue would need a magnitude and an ANGLE, and the
+# Why (u^x, u^y) and not A rapidity: the 1-D code carries y = asinh u^r to keep the
+# velocity bounded. Its 2-D analogue would need a magnitude and an angle, and the
 # angle is singular at u = 0 — every cell of a symmetric IC starts there. Carrying
 # the components directly has no such degeneracy, and |v| = |u|/u^τ < 1 holds
 # automatically for any finite (u^x, u^y), so boundedness is not lost.
@@ -91,13 +91,13 @@ end
 #
 # Every EOS evaluation in the 2-D solver that needs the charge density goes through
 # `eos_Pne_2d` — the Newton residual, the forward map (face states, `set_cell!`),
-# the fallbacks — so the solver uses ONE implementation of n(T, α) throughout.
+# the fallbacks — so the solver uses one implementation of n(T, α) throughout.
 #
 # For `LatticeHRGEOS` it is `eos_Pne` with two changes, both for speed:
 #
 #  1. K₂(m/T) comes from `safe_besselk2x_2d` (src2d/bessel2d.jl), 19× faster than
 #     SpecialFunctions' complex-argument Amos route. The charm density then agrees
-#     with `eos_Pne` to ~1e-15 relative, NOT bit for bit; P and e ARE bit-identical
+#     with `eos_Pne` to ~1e-15 relative, not bit for bit; P and e are bit-identical
 #     (no Bessel function enters them).
 #  2. Inside one Newton solve the T-only part — P_light, e_light, K₂ — is memoised on
 #     the exact Float64 T (`EOSCache2D`). The finite-difference Jacobian perturbs
@@ -130,7 +130,7 @@ EOSCache2D() = EOSCache2D(fill(NaN, 4), zeros(4), zeros(4), zeros(4), 1)
 end
 
 # The charm-density assembly of `eos_Pne(::Float64, ::Float64, ::LatticeHRGEOS)`,
-# operation for operation, given the T-only pieces. ⚠ Change with src/eos.jl.
+# operation for operation, given the T-only pieces. Change together with src/eos.jl.
 @inline function _lhrg_assemble_2d(T::Float64, μ::Float64, eos::LatticeHRGEOS,
                                    x::Float64, Pl::Float64, el::Float64, K2x::Float64)
     if !(isfinite(x)) || x <= 0.0
@@ -202,7 +202,7 @@ end
 The pressure and energy density of `eos_Pne(T, μ, eos)`, bit for bit, without the
 charge density. For `LatticeHRGEOS` that skips the Bessel function entirely: the
 charm sector's contributions to P and e are switched off in `src/eos.jl` (they are
-exactly `+ 0.0`), so P and e are light-sector only. Used by the Newton SEED, which
+exactly `+ 0.0`), so P and e are light-sector only. Used by the Newton seed, which
 bisects e(T) with up to 180 EOS calls and never reads n — it was 11 % of the
 solver's runtime, almost all of it Bessel functions whose value was discarded.
 """
@@ -212,7 +212,7 @@ solver's runtime, almost all of it Bessel functions whose value was discarded.
 end
 
 @inline function eos_Pe_2d(T::Float64, μ::Float64, eos::LatticeHRGEOS)
-    # ⚠ Mirrors the P and e of `eos_Pne(::Float64, ::Float64, ::LatticeHRGEOS)`.
+    # Mirrors the P and e of `eos_Pne(::Float64, ::Float64, ::LatticeHRGEOS)`.
     T = max(T, T_MIN)
     Pl = light_P(T, eos)
     el = -Pl + T*light_dP_dT(T, eos)      # ≡ light_e(T, eos), without recomputing light_P
@@ -256,7 +256,7 @@ PrimRecWork2D() = PrimRecWork2D(zeros(4), zeros(4), zeros(4), zeros(4),
 mutable struct IdealPrimRec2D
     work::Vector{PrimRecWork2D}
 end
-# maxthreadid(), NOT nthreads(): since Julia 1.9 the interactive pool means
+# maxthreadid(), not nthreads(): since Julia 1.9 the interactive pool means
 # threadid() can exceed nthreads(:default), and indexing per-thread scratch by
 # threadid() then runs off the end of the vector.
 IdealPrimRec2D(nthreads::Int = Threads.maxthreadid()) =
@@ -267,7 +267,7 @@ const U_CAP_2D = 1.0e4      # |u^i| guard; sinh-free, so this is a plain bound
 # ------------------------------------------------------------------------------
 # Does the EOS carry a μ-dependence? If not, F1 cannot constrain φ and the 4x4
 # system is singular, so we drop φ and solve 3x3. Same predicate as
-# src/primrec.jl:139-143. Named `_2d` so a test can include BOTH primrec chains
+# src/primrec.jl:139-143. Named `_2d` so a test can include both primrec chains
 # (test_primrec2d_vs_1d.jl) without redefining the 1-D methods.
 # ------------------------------------------------------------------------------
 @inline eos_has_charge_2d(eos) = true
@@ -280,14 +280,14 @@ const U_CAP_2D = 1.0e4      # |u^i| guard; sinh-free, so this is a plain bound
 #
 # In production the previous timestep supplies an excellent guess, and the Newton
 # converges in a handful of iterations. But MOOD repair, MUSCL face states and any
-# cold start call the recovery with NO guess, and from a fixed seed (u = 0,
-# T = 0.15 GeV) the iteration STALLS on fast-flow cells: measured 0.95% of
+# cold start call the recovery with no guess, and from a fixed seed (u = 0,
+# T = 0.15 GeV) the iteration stalls on fast-flow cells: measured 0.95% of
 # physical-band states failed with PRR_MAXIT at iters = 0, every one of them with
 # |u| ~ 1.5. The Jacobian at those solutions is perfectly well conditioned — the
 # failure is global, not local, so the cure is a better starting point plus a line
 # search (see the backtracking block in cons_to_prim_2d!).
 #
-# The seed uses the IDEAL relations, which invert in closed form given P:
+# The seed uses the ideal relations, which invert in closed form given P:
 #     M   = sqrt(Sx² + Sy²)
 #     v   = M / (E + P)
 #     e   = (E + P)(1 - v²) - P
@@ -390,10 +390,10 @@ constrain φ and the 4×4 system would be singular. This mirrors the 1-D
 end
 
 # ------------------------------------------------------------------------------
-# Staged fallback: recover the HYDRO block, then the charge, separately.
+# Staged fallback: recover the hydro block, then the charge, separately.
 #
 # The four rows are not equally robust. Rows 2-4 (momentum, momentum, energy) are
-# well conditioned everywhere. Row 1 (charge) is nearly DEGENERATE in the dilute
+# well conditioned everywhere. Row 1 (charge) is nearly degenerate in the dilute
 # tail: n depends exponentially on phi, so a small error in D swings phi wildly.
 # Solving all four together means the fragile row can veto the three robust ones —
 # measured on the production IC at N=300, **68.2% of all recovery failures had the
@@ -403,13 +403,13 @@ end
 #
 # So: if the coupled solve fails, retry in stages.
 #   1. (yT, u^x, u^y) from rows 2-4 with phi frozen.
-#   2. phi from row 1 alone, by BISECTION — n is monotone in phi, so this cannot
+#   2. phi from row 1 alone, by bisection — n is monotone in phi, so this cannot
 #      diverge; if `D - nu^tau <= 0` no n >= 0 solves it and phi goes to its floor.
 #
-# For `LatticeHRGEOS` this is EXACT rather than an approximation: dP/dmu = 0
+# For `LatticeHRGEOS` this is exact rather than an approximation: dP/dmu = 0
 # identically (TWOD_PROGRAM.md §6b), so rows 2-4 do not contain phi at all. For an
 # EOS where they do, the staged solve is approximate — which is why it is a
-# FALLBACK after the coupled solve, never the primary path.
+# fallback after the coupled solve, never the primary path.
 # ------------------------------------------------------------------------------
 
 """Bisect row 1 for φ at fixed (T, u). Returns (φ, ok)."""
@@ -439,23 +439,23 @@ end
 """
     cons_to_prim_2d!(w, D, Sx, Sy, E, nux, nuy, Pi, pixx, pixy, piyy, pieta, τ, eos; ...)
 
-Recover primitives, retrying from the FRESH SEED if the warm start fails.
+Recover primitives, retrying from the fresh seed if the warm start fails.
 
-🔴 2026-09-08. A warm start that has gone stale does not merely cost iterations —
+Fixed 2026-09-08. A warm start that has gone stale does not merely cost iterations —
 it lands the Newton in a basin it cannot leave, and the cell was then declared a
-failure and reset to COLD VACUUM (`T = T_MIN`, `u = 0`, `n = 0`) by
+failure and reset to cold vacuum (`T = T_MIN`, `u = 0`, `n = 0`) by
 `_primitive_pass!`. That is a hole punched in `work.yT/ux/uy` for a cell holding
 perfectly good matter, and MUSCL reconstructs its neighbours' faces through it.
 
-MEASURED on the G9 single-event IC (N=200, 316 steps to τ=8): of the cells
-`_primitive_pass!` could not recover, 9 429 560 were near-vacuum and EXPECTED,
+Measured on the G9 single-event IC (N=200, 316 steps to τ=8): of the cells
+`_primitive_pass!` could not recover, 9 429 560 were near-vacuum and expected,
 and **8 625 held real matter — 27.3 per step. Re-running `cons_to_prim_2d!` on
 exactly the same conserved state with a fresh seed inverted 100.0 % of them**
 (0 genuinely non-invertible). That 8625 is exactly the `pf = 8625` gate G9
 reports, so the whole of its "primfail" population was this, not bad states.
 
 The fresh seed is a genuinely different starting point — `seed_from_conserved_2d`
-inverts the IDEAL relations in closed form — so this is a second basin, not a
+inverts the ideal relations in closed form — so this is a second basin, not a
 second pass at the same one. The retry runs only after a failure (27 cells per
 step out of 40 000), so it is free.
 
@@ -488,7 +488,7 @@ end
 """
     _cons_to_prim_attempt_2d!(w, D, Sx, Sy, E, nux, nuy, Pi, pixx, pixy, piyy, pieta, τ, eos; ...)
 
-ONE Newton solve. `cons_to_prim_2d!` above wraps this with the fresh-seed retry;
+One Newton solve. `cons_to_prim_2d!` above wraps this with the fresh-seed retry;
 call that, not this.
 
 Returns `(T, μ, ux, uy, n, e, P, ok)`.
@@ -496,11 +496,11 @@ Returns `(T, μ, ux, uy, n, e, P, ok)`.
 `D` is `J^τ`, i.e. `U[iDtau]/τ` — the τ weight is stripped by the caller, exactly
 as in the 1-D `rhs!` (src/rhs.jl:40).
 
-`tol_res` is on the ROW-SCALED max-norm, so it is a relative tolerance on every
+`tol_res` is on the row-scaled max-norm, so it is a relative tolerance on every
 equation separately. It is 1e-12, not machine epsilon: the Jacobian is built by
 finite differences, whose relative accuracy is ~1e-10 (h² truncation plus eps/h
 roundoff at h = 1e-6), so the residual floor sits around 1e-14 and bounces. A
-tolerance AT that floor rejected converged cells — measured on a realistic
+tolerance at that floor rejected converged cells — measured on a realistic
 non-symmetric IC, 1.5% of cell-updates were failed with
 `PRR_LINESEARCH_FAILED` at `resnorm = 1.14e-14`, i.e. converged to machine
 precision and thrown away. 1e-12 is still four orders tighter than the 1-D
@@ -563,7 +563,7 @@ function _cons_to_prim_attempt_2d!(w::PrimRecWork2D,
         return (T, μ, 0.0, 0.0, 0.0, max(e, 0.0), P, false)
     end
 
-    # ---- PER-EQUATION SCALES ----------------------------------------------
+    # ---- Per-equation scales ----------------------------------------------
     # The four residual rows live on wildly different scales: with the charm EOS
     # the charge row is O(n) ~ 1e-4 while the energy row is O(e) ~ 1e3. Measuring
     # them against one global norm (as `1 + |Sx| + |Sy| + |E| + |D|` would) makes
@@ -574,7 +574,7 @@ function _cons_to_prim_attempt_2d!(w::PrimRecWork2D,
     # O(1) relative residual, and μ carried errors up to 1.4e-8 where it did
     # converge.
     #
-    # Rows are therefore EQUILIBRATED: residual and Jacobian are both divided by
+    # Rows are therefore equilibrated: residual and Jacobian are both divided by
     # the row scale before the solve. Scaling rows does not change the Newton step
     # δ, so this is a pure conditioning fix, not a change of algorithm.
     sD = max(abs(D), 1e-12)
@@ -589,7 +589,7 @@ function _cons_to_prim_attempt_2d!(w::PrimRecWork2D,
     @inline scaled(r, v) = v * (r == 1 ? rs1 : r == 2 ? rs2 : r == 3 ? rs3 : rs4)
 
     for it in 1:maxit
-        # convergence on the SCALED residual, active rows only
+        # convergence on the scaled residual, active rows only
         nrm = 0.0
         for r in r_lo:4
             nrm = max(nrm, abs(scaled(r, F[r])))
@@ -631,7 +631,7 @@ function _cons_to_prim_attempt_2d!(w::PrimRecWork2D,
             break
         end
 
-        # Pack the ACTIVE residual rows into scratch. Must not write through w.F,
+        # Pack the active residual rows into scratch. Must not write through w.F,
         # which is aliased to F.
         Fact = Fm          # Fm is free once the Jacobian is assembled
         for r in 1:n_unk
@@ -645,7 +645,7 @@ function _cons_to_prim_attempt_2d!(w::PrimRecWork2D,
             break
         end
 
-        # ---- damped update with BACKTRACKING LINE SEARCH ----
+        # ---- damped update with backtracking line search ----
         # A bare Newton step can increase the residual far from the solution; that
         # is precisely how the fixed-seed failures above stalled. Cap the raw step,
         # then halve until the scaled max-norm actually decreases.
@@ -698,7 +698,7 @@ function _cons_to_prim_attempt_2d!(w::PrimRecWork2D,
     ux = x[3]; uy = x[4]
     P, n, e = eos_Pne_2d(T, μ, eos, ec)
 
-    # ---- RESIDUAL IS THE ARBITER, NOT HOW THE LOOP EXITED ----------------
+    # ---- Residual is the arbiter, not how the loop exited ----------------
     # A converged state cannot be improved further, so the backtracking line
     # search necessarily "fails" once the residual reaches its floor. Returning
     # `false` there rejected perfectly good cells: on a realistic non-symmetric IC
@@ -721,7 +721,7 @@ function _cons_to_prim_attempt_2d!(w::PrimRecWork2D,
     w.last_resnorm = resnorm
 
     if !(isfinite(resnorm) && resnorm < tol_res)
-        # ---- STAGED FALLBACK (see the block above) ----
+        # ---- Staged fallback (see the block above) ----
         hyd = max(w.last_rows[2], w.last_rows[3], w.last_rows[4])
         if ncharge && isfinite(hyd) && hyd < tol_res
             # rows 2-4 already converged: keep them, close row 1 on its own.

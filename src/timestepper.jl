@@ -181,10 +181,10 @@ end
 # Notes:
 # - We follow the same MOOD+dt-halving strategy as SSPRK2.
 # - Stage times are Shu–Osher's: L(U) at τ, L(U1) at τ+Δ, L(U2) at τ+Δ/2.
-#   🔴 2026-09-11: until today every stage was post-processed and evaluated at
+#   Fixed 2026-09-11: before that, every stage was post-processed and evaluated at
 #   τ+Δ. The RHS depends on τ explicitly (the Milne sources −S/τ, −(E+P+…)/τ and
 #   D = Dtau/τ in the primitive recovery), so evaluating L(U2) at the wrong time
-#   made the scheme FIRST order: uniform ideal Bjorken, conformal, τ 1→5,
+#   made the scheme first order: uniform ideal Bjorken, conformal, τ 1→5,
 #   rel. error in T 6.7e-3 / 4.3e-3 / 2.2e-3 at CFLτ = 0.05 / 0.025 / 0.0125.
 #   Production is unaffected (`run_sim_ideal_diff_visc` defaults to :ssprk2, which
 #   is Heun and was always right); the CLI `main()` and FiVoBenchmark default to

@@ -41,9 +41,9 @@ step and the Rusanov dissipation read the speed), so it was left for a deliberat
 | **on a fine radial grid the corrected ∂_τu^r rings** | at full strength it makes the operator-split NS target short-wavelength unstable, and **refining `dr` makes it worse** while a 5× smaller Δτ changes nothing — it is a scheme instability, not a discretisation error. Measured on the O+O bulk: stable at dr = 0.026 fm, ringing at dr = 0.013 fm (|d²T| growing 6.9e-5 → 2.6e-4 over τ ∈ [3.4, 4.7]). **The onset is measured, not derived** — a new grid must measure its own; `diag.dtau_ur_q_max` says whether ∂_τu^r is grid-scale at all. Cure: `dtau_u_smooth_len` (fm, default 0 = off = bit-identical to every result before 2026-09-13) band-limits it at a fixed **physical** length. O+O production uses 0.10 fm (`OO_BG_DTAUUSMOOTH`); the Pb+Pb bulk (dr = 0.025 fm) sits just on the stable side and **has not been checked**. Fluidum does not have this — it keeps the ∂_τu^r coefficient inside `A_t` and is grid-converged to dr = 0.0043 fm (`EQUATIONS1D.md` §8) |
 | first order in time once anything dissipative is on | the operator split (1-D and 2-D); halve `CFLτ` to check. The IS2 solver is unsplit RK4 |
 | the 1-D cold-start recovery with `ConformalHQEOS` fails at α ≲ −20 | its initial guess $T_0 = E^{1/4}$ ignores $a_{SB}\hbar c^{-3}$, and the φ direction is too badly scaled when $n \sim e^{-24}$. `LatticeHRGEOS` converges at every α tried; production is unaffected. Use a charge-free EOS (`ConformalHQEOS(m_hq = 0, g_hq = 0)`) for charge-free tests |
-| **the shear sector is acausal for C_s = `tauShear_coeff` > 1/2** | conformal IS needs η/(τ_π(e+P)) = C_s ≤ 1/2, and an acausal IS theory is unstable in a moving frame. With the ∂_τu^r fix the 1-D solver shows it: viscous Gubser runs at C_s ≤ 0.6 and runs away at 0.8 (growing with resolution). The builders warn. ⚠ `run_sim_ideal_diff_visc` still defaults to C_s = 1 (production passes 0.2) |
+| **the shear sector is acausal for C_s = `tauShear_coeff` > 1/2** | conformal IS needs η/(τ_π(e+P)) = C_s ≤ 1/2, and an acausal IS theory is unstable in a moving frame. With the ∂_τu^r fix the 1-D solver shows it: viscous Gubser runs at C_s ≤ 0.6 and runs away at 0.8 (growing with resolution). The builders warn. Note that `run_sim_ideal_diff_visc` still defaults to C_s = 1 (production passes 0.2) |
 | the axis cell | **repaired 2026-09-15** (§8). It still carries an O(dr) mismatch between the solver's acceleration and $\nabla T$ (gate T4: halves with each refinement), but the first cell is no longer special-cased: $L_2(T)$ on viscous Gubser at $N_r$ = 800 is **2.78e-05** (was 2.61e-04) and the order in $T$ is **2.12** (was 1.77). `FIVO_AXIS_CELL_EXACT=0` restores the old arithmetic bit for bit |
-| the dilute edge | **Israel–Stewart stops being valid before the grid does.** On a Woods–Saxon fireball (τ 0.4 → 3, shear+bulk) $|\pi|/P$ crosses **1 at r = 8.29 fm** — freeze-out is at 7.71 — and reaches **2.9 by r = 13**, where the shear stress is three times the pressure and the gradient expansion carries no content. Any structure out there is the *model* failing, not the solver: the second difference of $u^r$ *grows* with refinement (1.5e-3 → 2.2e-3 → 9.1e-3 at $N_r$ = 400/800/1200) while above $T_{\rm fo}$ it falls (6.6e-4 → 1.8e-4 → 8.5e-5). ⛔ **No numerical knob removes it**, and six were measured and rejected: the timestep (non-monotonic, resolution-dependent optimum, wrong choice gives $\max|u^r|$ = 4.1), filters (up to **17× worse** — they damp the dissipative fields, and it is viscosity that suppresses the front), `dtau_u_smooth_len` (saturates at 6.5e-4), the box size (identical to **six digits** at rmax = 20/30/40 fm), the near-vacuum floor (ten orders away), and axis-face reconstruction. 🔑 **Quote from $T > T_{\rm fo}$, and plot to the validity edge** — floors and the vacuum ramp shape the tail below it |
+| the dilute edge | **Israel–Stewart stops being valid before the grid does.** On a Woods–Saxon fireball (τ 0.4 → 3, shear+bulk) $|\pi|/P$ crosses **1 at r = 8.29 fm** — freeze-out is at 7.71 — and reaches **2.9 by r = 13**, where the shear stress is three times the pressure and the gradient expansion carries no content. Any structure out there is the *model* failing, not the solver: the second difference of $u^r$ *grows* with refinement (1.5e-3 → 2.2e-3 → 9.1e-3 at $N_r$ = 400/800/1200) while above $T_{\rm fo}$ it falls (6.6e-4 → 1.8e-4 → 8.5e-5). **No numerical knob removes it**, and six were measured and rejected: the timestep (non-monotonic, resolution-dependent optimum, wrong choice gives $\max|u^r|$ = 4.1), filters (up to **17× worse** — they damp the dissipative fields, and it is viscosity that suppresses the front), `dtau_u_smooth_len` (saturates at 6.5e-4), the box size (identical to **six digits** at rmax = 20/30/40 fm), the near-vacuum floor (ten orders away), and axis-face reconstruction. **Quote from $T > T_{\rm fo}$, and plot to the validity edge** — floors and the vacuum ramp shape the tail below it |
 | the vorticity couplings are off by default | they vanish in 1+1D; in 2+1D see README2D §7 below |
 | no thermal fluctuations, no $c_M$ back-coupling in 2+1D | not implemented |
 
@@ -69,19 +69,19 @@ band-limits the term at a fixed physical length; default 0.0 reproduces everythi
 The full measurement, the linear estimate that does **not** give a usable threshold, and why Fluidum is immune:
 `EQUATIONS1D.md` §8.
 
-**2026-09-14 — `main2D.jl` had an UNDECLARED DEPENDENCY, and no test could see it.** `main2D.jl:27` does
+**2026-09-14 — `main2D.jl` had an undeclared dependency, and no test could see it.** `main2D.jl:27` does
 `using DelimitedFiles` (for `readdlm` in `initialize_from_grid_csv!`), and `DelimitedFiles` was in neither
 `Project.toml` nor `Manifest.toml`. Interactively it resolves from the default environment, so nothing ever
 failed — but `Pkg.test()` runs in a sandbox that does not include it, so **the 2+1D solver could not be loaded
-in the package's own declared environment.** `Pkg.test()` never noticed because until today no test loaded
-`main2D.jl`; the new IO gate does, and failed on its first run under `Pkg.test()`. Now declared. ⚠ `Plots` is
+in the package's own declared environment.** `Pkg.test()` never noticed because until 2026-09-14 no test loaded
+`main2D.jl`; the new IO gate does, and failed on its first run under `Pkg.test()`. Now declared. `Plots` is
 the same class of problem and is still undeclared — the examples need it and nothing in `src/`, `src2d/` or
 `test/` does, so it is called out in the example READMEs instead of added as a dependency of the solver.
-⚠ `Manifest.toml` still records `julia_version = 1.11.5` (what CI pins) while this machine runs 1.12.6, so the
+`Manifest.toml` still records `julia_version = 1.11.5` (what CI pins) while the development machine runs 1.12.6, so the
 `DelimitedFiles` entry was added by hand rather than by a re-resolve; `Pkg` warns that the project hash is
 stale. `instantiate` and `test` both pass with the warning.
 
-**2026-09-15 — THE FIRST CELL WAS TREATED AS IF IT WERE ON THE AXIS, and it is not.** The first
+**2026-09-15 — the first cell was treated as if it were on the axis, and it is not.** The first
 physical cell sits at $r = \Delta r/2$. Three places acted as though it sat at $r = 0$:
 `apply_bc!` zeroed its conserved radial momentum $S_r$, `rhs!` zeroed its $u^r$, and
 `reconstruct_muscl_prims!` left its face first order. On Gubser $u^r(\Delta r/2) = \Delta r/2$
@@ -99,14 +99,14 @@ the same as the interior. Consequences on the gate:
 | observed order in $T$ | 1.77 | **2.12** |
 | cell-1 $\bar\pi$ error at $N_r$ = 400 | 1.56e-03 | **3.96e-06** (394×) |
 
-⚠ **The three act together.** Turning the reconstruction on alone makes cell 1 *worse* (−18.7 % →
+**The three act together.** Turning the reconstruction on alone makes cell 1 *worse* (−18.7 % →
 −38 %), which is why an earlier attempt at exactly that was measured and rejected.
-✅ Well-balancedness is preserved **exactly**: a uniform static fluid still gives $\max|u^r| = 0$ to
+Well-balancedness is preserved **exactly**: a uniform static fluid still gives $\max|u^r| = 0$ to
 machine zero at every resolution. The 1-D ladder is **10/10** with the repair, T4 (the axis Euler
 cancellation) and X1 (the diffusion mode through all three solvers) included. The 2+1D solver is
 untouched — it is transverse Cartesian and has no axis (`src2d/rhs2d.jl`: "no special
 first-physical-cell treatment").
-⚠ **This moves 1-D results.** On a Woods–Saxon fireball the change is small (the profile is flat at
+**This moves 1-D results.** On a Woods–Saxon fireball the change is small (the profile is flat at
 the axis: self-convergence 9.74e-4 → 9.41e-4 at $N_r$ = 200), but anything with structure near
 $r = 0$ moves. `FIVO_AXIS_CELL_EXACT=0` reproduces every pre-2026-09-15 number bit for bit.
 
@@ -167,7 +167,7 @@ dilution). All five vanish in the frame the shipped derivation was performed in,
 baryon-free background the first two cancel by Euler — which is why the shipped fugacity drive works
 there and fails on a viscous background.
 
-**It is production for O+O.** ⚠ Two things about this are easy to get wrong:
+**It is production for O+O.** Two things about this are easy to get wrong:
 
 1. **The switch has two names, and only one of them was ever set.** `main2IS2.jl` used to read
    `FIVO_HQ_CONSISTENT` alone, and **nothing in the repo ever set it** — grepping the module's own
@@ -193,11 +193,11 @@ Scope, and what is *not* corrected:
 - Not every product has a consistent twin, and the exceptions are named rather than silently falling
   back: the `c_M` variant bundle, the analytic τ₀ second-moment IC (closure-independent by
   construction), and `case == "ideal"` (at `D_sT → 0` there is no current for a drive to act on).
-- **The 2-D solver now has its own consistent first moment** — ⚠ and until 2026-09-10 the 2-D
-  relaxation ADDED it where it had to subtract it (every consistent term had the wrong sign; gate Gc7
+- **The 2-D solver now has its own consistent first moment** — and until 2026-09-10 the 2-D
+  relaxation added it where it had to subtract it (every consistent term had the wrong sign; gate Gc7
   now evolves a Bjorken state to catch that; `EQUATIONS2D.md` §10) —
-  `src2d/hq_consistent_firstmoment2d.jl`, flag `IdealDiffVisc2DModel.consistent_fm`, default OFF
-  (2026-09-08). It is a RE-DERIVATION, not a port: the 1-D function is the same covariant object
+  `src2d/hq_consistent_firstmoment2d.jl`, flag `IdealDiffVisc2DModel.consistent_fm`, default off
+  (2026-09-08). It is a re-derivation, not a port: the 1-D function is the same covariant object
   contracted in radial Milne, and retyping it with `x` for `r` is wrong in two specific ways that
   gate `test_consistent_fm2d.jl` exists to catch (both were made, and caught — see
   `TWOD_PROGRAM.md` §6ae). In its 1-D limit it reproduces `hq_consistent_extras` bit for bit.
@@ -281,14 +281,14 @@ wraps it interactively and writes `last_ic_diagnostics.env`. `bench/gubser_valid
 then `bench/gubser_plot.jl --indir …` reproduce the ideal-Gubser convergence figure. Both are
 superseded for validation purposes by `Projects/FiVoBenchmark`.
 
-⚠ **These CLI paths write outside the package by default.** `main.jl`'s `main()` (the CLI entry, not
+**These CLI paths write outside the package by default.** `main.jl`'s `main()` (the CLI entry, not
 the library API) resolves `HYDRO_OUTDIR` to `../../Julia/Plot/snapshots/FiVo` — two levels above the
 clone, a directory that exists in the research repository this package is developed in and **not in a
 standalone clone**. Set `HYDRO_OUTDIR` explicitly before using them. The library API
 (`run_sim_1d!`, `run_sim_2d!`, `run_static_IS2_test`) writes nothing unless you ask it to, and is
 unaffected.
 
-⚠ `last_ic_diagnostics.env` at the package root **is not a stray artifact**, despite the
+Note: `last_ic_diagnostics.env` at the package root **is not a stray artifact**, despite the
 "Autogenerated" header: `main()` falls back to it for every CLI knob that has no environment variable
 set (`main.jl:850`), so deleting it silently changes CLI defaults. It is tracked deliberately.
 

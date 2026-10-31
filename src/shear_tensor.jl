@@ -43,7 +43,7 @@ function shear_tensor_contravariant(
     piEta_phys::Float64,
 )
     # -----------------------------
-    # PASTE YOUR Π^{μν} HERE
+    # Paste your Π^{μν} here
     # -----------------------------
     # Example template:
     # Πtt   = ...

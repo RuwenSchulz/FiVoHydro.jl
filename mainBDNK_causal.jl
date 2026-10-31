@@ -1,44 +1,44 @@
 #!/usr/bin/env julia
 # ==============================================================================
-# mainBDNK_causal.jl — GENUINE causal BDNK charge diffusion (production driver)
+# mainBDNK_causal.jl — genuine causal BDNK charge diffusion (production driver)
 #
 # Replaces the parabolic-in-disguise schemes of mainBDNK.jl / main2BDNK.jl (which set ν^r
 # algebraically and drop the frame τ-component, see Projects/FiVoBenchmark/CAUSAL_HYDRO_AUDIT.md
-# findings B-2/B-2R) with a self-consistent CAUSAL HYPERBOLIC evolution.
+# findings B-2/B-2R) with a self-consistent causal hyperbolic evolution.
 #
 # Physics (Tex/ModePaper1/bdnk_equations.wl): BDNK keeps the diffusion current's frame τ-component
-# in the CONSERVED charge density (it intentionally breaks Landau orthogonality to buy causality):
+# in the conserved charge density (it intentionally breaks Landau orthogonality to buy causality):
 #     J^μ = n u^μ + ν^μ,   ν^μ = −κ Δ^{μν}∂_ν α + ε_ν u^μ (u^ν ∂_ν α)
 # In Milne (mostly-plus, boost-invariant + rot-sym; ∂_τ,∂_r only), with v_sig = √(κ/ε_ν) ≤ c:
 #     ν^τ = A β + B α_r,   ν^r = B β + C α_r,    β ≡ ∂_τ α,  α_r ≡ ∂_r α
 #     A = ε_ν(u^τ)² − κ(u^r)²,  B = u^τ u^r (ε_ν − κ),  C = ε_ν(u^r)² − κ(u^τ)²
 #
-# CONSERVATIVE scheme (manifestly causal, reduces to the verified telegraph prototype on static bg —
+# Conservative scheme (manifestly causal, reduces to the verified telegraph prototype on static bg —
 # bench_bdnk_causal_signal.jl): evolve  q ≡ τ r J^τ  and  α ; reconstruct β algebraically:
 #     β = ( q/(τ r) − n u^τ − B α_r ) / A         [from J^τ = n u^τ + ν^τ]
 #     ∂_τ α = β
 #     ∂_τ q = −∂_r( τ r J^r ),   J^r = n u^r + B β + C α_r
-# Time integration: SSPRK3 (stable on the imaginary axis — SSPRK2 is NOT; see the prototype).
-# CFL is HYPERBOLIC: dt ~ CFL·dr/max(|v|, v_sig), not parabolic dr²/κ.
+# Time integration: SSPRK3 (stable on the imaginary axis — SSPRK2 is not; see the prototype).
+# CFL is hyperbolic: dt ~ CFL·dr/max(|v|, v_sig), not parabolic dr²/κ.
 #
-# Background T(τ,r), u^r(τ,r) are external (probe limit — relevant for charm); α is DYNAMICAL.
+# Background T(τ,r), u^r(τ,r) are external (probe limit — relevant for charm); α is dynamical.
 # Supports analytic callable backgrounds (for tests) or a loaded BackgroundFields (.jld2).
 #
-# FP-MATCHED MODE (`fp_matched=true`) — audit finding B-4, implemented 2026-08-22.
+# FP-matched mode (`fp_matched=true`) — audit finding B-4, implemented 2026-08-22.
 # The full FP-matched BDNK current (Tex/HydroFPderivation/FP_Hydro_matching.tex eq:BDNK_coeffs) is
 #     ν^μ = −κ Δ^{μν}∂_να − σ_T Δ^{μν}∂_ν ln T + σ_a u̇^μ,
 #     σ_T = κ·z K₃(z)/K₂(z),   σ_a = −σ_T = −n τ_n,   u̇^μ = u^ν∂_ν u^μ
 # σ_T/κ = z K₃/K₂ is 6.3 (T=0.45 GeV) … 12.7 (T=0.15 GeV), so on a fireball with a radial T-gradient
-# the Soret term is 3–6× LARGER than the α-term (4.5× at r=8 fm on a 0.45→0.15 GeV profile) and the
+# the Soret term is 3–6× larger than the α-term (4.5× at r=8 fm on a 0.45→0.15 GeV profile) and the
 # acceleration term is ~1–3× it. `fp_matched=true` switches these on; the resulting solution differs
 # from the α-only one by ~25% on `fireball_bg`.
-# The σ_T/σ_a pieces are INDEPENDENT of β, so they enter as per-cell offsets (Sτ, Sr) added to ν^τ and
+# The σ_T/σ_a pieces are independent of β, so they enter as per-cell offsets (Sτ, Sr) added to ν^τ and
 # ν^r. Sτ must therefore be subtracted in the β-reconstruction consistently with how it enters q at
-# initialisation (gate 13 locks this via β(τ0)=0). They do NOT touch A/B/C, so the characteristics —
+# initialisation (gate 13 locks this via β(τ0)=0). They do not touch A/B/C, so the characteristics —
 # and hence causality — are unchanged.
 #
-# DEFAULT IS OFF (`fp_matched=false`), which is bit-identical to the α-only scheme. Note the terms are
-# identically zero on both shipped analytic backgrounds — static_bg and bjorken_bg have ∂_rT=0 AND
+# Default is off (`fp_matched=false`), which is bit-identical to the α-only scheme. Note the terms are
+# identically zero on both shipped analytic backgrounds — static_bg and bjorken_bg have ∂_rT=0 and
 # u^r=0, killing −σ_T(u^r u^τ∂_τlnT + (u^τ)²∂_rlnT) — which is exactly why the pre-B-4 gates were blind
 # to the omission. Use `fireball_bg` (radial ∂_rT, optional radial flow) to exercise them.
 # ==============================================================================
@@ -89,7 +89,7 @@ bjorken_bg(; T0::Float64=0.3, τ0::Float64=1.0, α0::Float64=0.0) =
     CausalBG((τ,r)->T0*(τ0/τ)^(1/3), (τ,r)->0.0, r->α0,
              (τ,r)->-(T0/3)*τ0^(1/3)*τ^(-4/3), (τ,r)->0.0, (τ,r)->0.0, (τ,r)->0.0)
 
-"""Fireball-like background with a RADIAL temperature gradient and optional radial flow.
+"""Fireball-like background with a radial temperature gradient and optional radial flow.
    T(r) = T_edge + (T0−T_edge)·exp(−(r/R)²) (τ-scaled ∝ (τ0/τ)^{1/3}), u^r = a·r.
    This is the regime where the FP-matched σ_T (Soret) term dominates — see finding B-4."""
 function fireball_bg(; T0::Float64=0.45, T_edge::Float64=0.12, R::Float64=6.0,
@@ -126,7 +126,7 @@ end
 
 """σ_a = −σ_T = −κ·z K₃(z)/K₂(z) = −n τ_n — inertial / acceleration coefficient.
 
-🔴 CORRECTED 2026-08-29: was `-κ/T`. See `main2.jl :: diff_sigmaa_bg` for the full note.
+Corrected 2026-08-29: was `-κ/T`. See `main2.jl :: diff_sigmaa_bg` for the full note.
 In short: FP_Hydro_matching eq:CE_LHS drops a factor E from the acceleration term of the
 Chapman–Enskog vector source, so σ_a came out smaller than σ_T by a factor M K₃/K₂ and
 dimensionally incommensurate with σ_α = κ. Tolman–Ehrenfest ties |σ_a| = |σ_T|, and
@@ -183,7 +183,7 @@ end
     C  = εν*ur^2 - κ*uτ^2
     # FP-matched source terms (finding B-4): the Soret and acceleration pieces of
     #     ν^μ = −κ Δ^{μν}∂_να − σ_T Δ^{μν}∂_ν lnT + σ_a u̇^μ
-    # are INDEPENDENT of β, so they enter as fixed per-cell offsets (Sτ, Sr) added to
+    # are independent of β, so they enter as fixed per-cell offsets (Sτ, Sr) added to
     # ν^τ and ν^r.  With Δ^{ττ}=(u^r)², Δ^{τr}=u^τu^r, Δ^{rr}=(u^τ)² (mostly-plus Milne,
     # verified symbolically) and u̇^μ = u^ν∂_ν u^μ:
     #     ν^τ_src = −σ_T( (u^r)²∂_τlnT + u^τu^r ∂_rlnT ) + σ_a u̇^τ

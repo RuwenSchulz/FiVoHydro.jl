@@ -5,7 +5,7 @@
 # ==============================================================================
 
 # ------------------------------------------------------------
-# Primitives (PHYSICAL dissipatives)
+# Primitives (physical dissipatives)
 # ------------------------------------------------------------
 struct PrimIdealVisc
     T::Float64
@@ -71,7 +71,7 @@ Warn when the Israel–Stewart shear sector is acausal. With τ_π = η/(C_s T s
 coupling is η/(τ_π(e+P)) = C_s (at μ = 0), and for a conformal fluid causality of the
 longitudinal mode needs c_s² + (4/3) C_s ≤ 1, i.e. **C_s ≤ 1/2** (the bound loosens as
 c_s² drops below 1/3). An acausal IS theory is unstable in a moving frame (Pu, Koide &
-Rischke, PRD 81 (2010) 114039). MEASURED in the 1+1D solver on viscous Gubser flow
+Rischke, PRD 81 (2010) 114039). Measured in the 1+1D solver on viscous Gubser flow
 (η/s = 0.1): stable at C_s ≤ 0.6, a runaway that grows with resolution at 0.8, a crash
 at 1.0 (2026-09-11; FiVoBenchmark's viscous Gubser ran at 1.0 only while ∂_τu^r was
 ~4 % of its value — EQUATIONS1D.md §8). Production uses C_s = 0.2.
@@ -79,7 +79,7 @@ at 1.0 (2026-09-11; FiVoBenchmark's viscous Gubser ran at 1.0 only while ∂_τu
 function warn_if_acausal_shear(; enable_shear::Bool, eta_over_s::Real, tauShear_coeff::Real,
                                solver::AbstractString = "FiVo")
     if enable_shear && eta_over_s > 0 && tauShear_coeff > 0.5
-        @warn "$solver: tauShear_coeff = C_s = $tauShear_coeff > 1/2 — the shear sector is ACAUSAL " *
+        @warn "$solver: tauShear_coeff = C_s = $tauShear_coeff > 1/2 — the shear sector is acausal " *
               "(conformal IS needs η/(τ_π(e+P)) = C_s ≤ 1/2) and unstable in a moving frame. Production uses 0.2." maxlog = 1
     end
     return nothing
@@ -168,7 +168,7 @@ struct IdealDiffViscModel{EOS,LAY,PR,SH<:ShearViscosity,BU<:BulkViscosity}
     advect_Pi::Bool
     advect_pi::Bool
 
-    # NEW: snapshot transport term in relaxation for Π and π
+    # New: snapshot transport term in relaxation for Π and π
     relax_advect_Pi::Bool
     relax_advect_pi::Bool
 
@@ -181,7 +181,7 @@ struct IdealDiffViscModel{EOS,LAY,PR,SH<:ShearViscosity,BU<:BulkViscosity}
     #                     Tex/DensityFrame/df_fp_derivation.tex.
     charge_mode::Symbol
 
-    # THE THERMODYNAMICALLY CONSISTENT FIRST MOMENT in the bulk solver (2026-09-11):
+    # The thermodynamically consistent first moment in the bulk solver (2026-09-11):
     # the five full-∇P sources of src/hq_consistent_firstmoment.jl (the O+O charm IS2
     # production closure) subtracted from the ν^r relaxation target — the 1+1D twin of
     # the 2-D `consistent_fm`. Default false = the shipped ∇α-only drive, bit-identical.
@@ -192,8 +192,8 @@ struct IdealDiffViscModel{EOS,LAY,PR,SH<:ShearViscosity,BU<:BulkViscosity}
     # Band limit, in fm, for the ∂_τ u^r that feeds θ_full, the NS targets and the charge
     # projector (2026-09-13).  0.0 = off = the raw pointwise backward difference, which is
     # what every result before this date used and what this default reproduces bit for bit.
-    # A positive value filters ∂_τ u^r to wavelengths above `dtau_u_smooth_len` BEFORE it is
-    # used, at a fixed PHYSICAL scale rather than a fixed number of cells, so the term is
+    # A positive value filters ∂_τ u^r to wavelengths above `dtau_u_smooth_len` before it is
+    # used, at a fixed physical scale rather than a fixed number of cells, so the term is
     # grid-convergent.  See the note in `relax_dissipative!`.
     dtau_u_smooth_len::Float64
 end

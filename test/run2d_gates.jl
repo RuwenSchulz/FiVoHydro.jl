@@ -4,7 +4,7 @@
 #   julia -t auto --project=Julia/FiVoHydro.jl Julia/FiVoHydro.jl/test/run2d_gates.jl
 #
 # Each gate runs in its own subprocess: several of them include main.jl-side files
-# and main2D.jl, whose modules would otherwise collide in one session. Exits 1 if
+# and main2D.jl, whose modules would otherwise collide in one Julia process. Exits 1 if
 # any gate fails, so this is usable as a CI step.
 #
 # The ladder and what each gate is for: TWOD_PROGRAM.md §6.
@@ -17,12 +17,12 @@ const PROJ = normpath(joinpath(HERE, ".."))
 
 # FIVO2D_TIER=fast runs only the gates marked `true` below: algebra, primitive recovery and the
 # charm closures, ~30 s in total (measured 2026-09-10, six gates). Three of them take a few
-# short solves — Gc5/Gm5 (the flags are inert when off), Gc7 (the first moment's SIGN on a
+# short solves — Gc5/Gm5 (the flags are inert when off), Gc7 (the first moment's sign on a
 # Bjorken solve, which no algebraic gate can see) and Gt6 (the term switches act on a solve) —
 # so "no time evolution", which this said until 2026-09-10, is no longer true of the tier; it
 # still exercises no fluxes on a physical IC and no regulators. That is the tier CI runs on every push
 # (.github/workflows/ci.yml) — the full ladder does real 2-D solves and takes tens of minutes,
-# which is why it stayed out of CI entirely until 2026-09-08. `fast` is a smoke test, NOT the
+# which is why it stayed out of CI entirely until 2026-09-08. `fast` is a smoke test, not the
 # validation ladder: it cannot see anything the timestepper, the fluxes or the regulators do.
 # Run the full ladder by hand after touching src2d/ or main2D.jl, and read TWOD_PROGRAM.md §6.
 const TIER = lowercase(get(ENV, "FIVO2D_TIER", "full"))
@@ -59,7 +59,7 @@ function main()
     nrun  = 0
     println("="^74)
     println("FiVo 2+1D validation ladder" * (TIER == "fast" ? "  [FAST TIER — smoke only]" : ""))
-    TIER == "fast" && println("⚠ algebra + recovery only; no time evolution is exercised. " *
+    TIER == "fast" && println("Note: algebra + recovery only; no time evolution is exercised. " *
                               "Run FIVO2D_TIER=full before trusting src2d/ changes.")
     println("="^74)
     for (name, file, in_fast) in GATES
@@ -67,7 +67,7 @@ function main()
         nrun += 1
         path = joinpath(HERE, file)
         if !isfile(path)
-            # A listed gate whose file is gone is a FAILURE, not a skip: this script is the only
+            # A listed gate whose file is gone is a failure, not a skip: this script is the only
             # thing that runs the 2-D ladder, so a silent skip is how a gate stops existing without
             # anyone noticing. (Before 2026-09-08 this printed SKIP and still counted as passed.)
             @printf("  %-38s  %s\n", name, "FAIL (file missing: $file)")
