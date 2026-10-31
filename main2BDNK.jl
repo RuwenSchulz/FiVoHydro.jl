@@ -59,7 +59,7 @@ using Logging
 # ============================================================================
 # BDNK flux builder  (replaces build_q_flux! from main2.jl)
 #
-# In 1+1D boost-invariant Milne, ν^τ = (u^r/u^τ) ν^r for ALL three BDNK
+# In 1+1D boost-invariant Milne, ν^τ = (u^r/u^τ) ν^r for all three BDNK
 # terms (σ_α, σ_T, σ_a).  Therefore:
 #   J^r = v J^τ + ν^r/(u^τ)²
 #
@@ -261,7 +261,7 @@ end
 # Single time step (transport + BDNK ν^r)
 #
 # Order:  ν^r(τ) → flux(τ) → transport q → regularity BC
-# Computing ν^r BEFORE the flux ensures the diffusion current is evaluated
+# Computing ν^r before the flux ensures the diffusion current is evaluated
 # at the correct time level (unlike IS, where backward Euler is implicit).
 # ============================================================================
 function step_system_current_only_bdnk!(

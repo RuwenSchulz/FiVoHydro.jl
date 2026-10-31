@@ -3,26 +3,26 @@
 03 — how fine a grid do I need, and how would I know?
 
 The template for the convergence study a referee asks for, run on the configuration this solver is
-actually used in. It reports THREE different things, because they converge at different rates and
+actually used in. It reports three different things, because they converge at different rates and
 picking the flattering one is the easiest way to over-claim:
 
-  a  a FIELD:      T at the centre and the L2 of T over the hot region
-  b  an OBSERVABLE: the momentum anisotropy (an integral, so it converges faster than the field)
-  c  a CONSERVED QUANTITY: the charge drift ΔQ/Q (which is not a truncation error at all)
+  a  a field:      T at the centre and the L2 of T over the hot region
+  b  an observable: the momentum anisotropy (an integral, so it converges faster than the field)
+  c  a conserved quantity: the charge drift ΔQ/Q (which is not a truncation error at all)
 
-⚠ A STATISTIC CAN IMPROVE BECAUSE ITS DENOMINATOR GREW. Refining a grid changes the number of cells
-in every average. Always report the quantity AND its scale, and always run the control (here: the
+A statistic can improve because its denominator grew. Refining a grid changes the number of cells
+in every average. Always report the quantity and its scale, and always run the control (here: the
 same ladder on an ε₂ = 0 IC, whose anisotropy must be identically zero at every resolution — if it
 is not, the "convergence" of the ε₂ = 0.25 number is partly the grid finding a signal that is not
 there).
 
-⚠ RICHARDSON NEEDS THREE POINTS. Two grids give you a ratio; only three tell you whether the ratio
+Richardson needs three points. Two grids give you a ratio; only three tell you whether the ratio
 is the asymptotic order. The ladder below is 3 grids for that reason, and the printed order is the
 thing to quote — not the difference between the two finest.
 =#
 ENV["GKSwstype"] = "100"
 using Printf, Statistics, Plots
-# Figure style, shared by every example in BOTH packages (2026-09-14). dpi 200 and the larger
+# Figure style, shared by every example in both packages (2026-09-14). dpi 200 and the larger
 # fonts are for the GitHub READMEs: they render an image at container width (~900 px), so a
 # 1700-px-wide figure is downscaled and 8 pt tick labels turn to mush. Keep the two packages
 # identical — a reader comparing FiVo and Fluidum plots should not be reading two house styles.
@@ -30,12 +30,12 @@ gr(); default(; fontfamily = "sans-serif", framestyle = :box, grid = false, dpi 
                titlefontsize = 11, guidefontsize = 10, tickfontsize = 9, legendfontsize = 8,
                foreground_color_legend = nothing, background_color_legend = RGBA(1,1,1,0.75),
                left_margin = 9Plots.mm, bottom_margin = 6Plots.mm, right_margin = 3Plots.mm,
-               colorbar_titlefontsize = 8,   # ⚠ at 10 pt the colorbar TITLE overlaps its own
+               colorbar_titlefontsize = 8,   # at 10 pt the colorbar title overlaps its own
                                              # tick labels on every map panel (measured on ex10)
                top_margin = 2Plots.mm)
-# ⚠ the margins are NOT cosmetic. Raising the font sizes above without them silently DROPS the axis
+# The margins are not cosmetic. Raising the font sizes above without them silently drops the axis
 # labels and clips the y-label off the left edge — GR gives the axis whatever space is left after the
-# panel, and at dpi 200 with 10 pt guides there is none. Measured on ex01: "τ [fm/c]" vanished from
+# panel, and at dpi 200 with 10 pt guides there is none. On ex01, "τ [fm/c]" vanished from
 # all three panels and reappeared only once the margins were set.
 
 const _ROOT = normpath(joinpath(@__DIR__, ".."))
@@ -76,10 +76,10 @@ function run_case(N, eps2)
     (aniso = (sx+sy) > 0 ? (sx-sy)/(sx+sy) : 0.0, T0 = Tf[ic, ic],
      nhot = nhot, dQ = res.dQ, maxu = res.maxu, wall = t, Tf = Tf, xs = xs, nsteps = res.nsteps)
 end
-"""L2 of T over the hot region, sampled on a FIXED physical grid so the two runs are compared at the
+"""L2 of T over the hot region, sampled on a fixed physical grid so the two runs are compared at the
 same points rather than at their own cell centres -- the usual way a resolution study lies to itself.
 
-WARNING: look the cells up by INDEX, not by scanning every cell for the nearest one. An `argmin`
+Warning: look the cells up by index, not by scanning every cell for the nearest one. An `argmin`
 over all cells, run per sample point, is O(N^4) and turned this example from seconds into half an
 hour the first time it was written."""
 function l2_against(fine, coarse)
@@ -102,7 +102,7 @@ for N in NS
     @printf("  %5d %7.3f %10.6f %12.6f %9d %9.2e %8d %7.1fs\n",
             N, 2RMAX/N, r.T0, r.aniso, r.nhot, r.dQ, r.nsteps, r.wall)
 end
-println("\n  ε₂ = 0 CONTROL — the anisotropy must be identically zero at EVERY resolution:")
+println("\n  ε₂ = 0 control — the anisotropy must be identically zero at every resolution:")
 for N in NS
     r = run_case(N, 0.0)
     @printf("    N = %3d   anisotropy = %+.3e   %s\n", N, r.aniso, abs(r.aniso) < 1e-10 ? "OK" : "SUSPECT")
@@ -116,7 +116,7 @@ ord(a, b, c) = log(abs(a-b)/abs(b-c))/log(1.5)
         l2_against(runs[225], runs[100]), l2_against(runs[225], runs[150]),
         l2_against(runs[225], runs[100])/max(l2_against(runs[225], runs[150]), 1e-30))
 # ── the figure: errors against the finest grid, on log-log with reference slopes ─────────────────
-# Plotted against the FINEST run rather than against an extrapolated limit, because with three points
+# Plotted against the finest run rather than against an extrapolated limit, because with three points
 # a Richardson limit is itself uncertain and plotting against it hides that. The reference slopes are
 # drawn, not fitted.
 let ref = runs[NS[end]], dxs = [2RMAX/N for N in NS[1:end-1]]
@@ -136,12 +136,12 @@ let ref = runs[NS[end]], dxs = [2RMAX/N for N in NS[1:end-1]]
 end
 
 println("""
-  READING IT
+  Reading it
     Three quantities, three different answers, from one ladder:
       * T at the centre converges cleanly, at the order printed above;
-      * the L2 of T over the hot region converges more slowly — it is dominated by the STEEP part
+      * the L2 of T over the hot region converges more slowly — it is dominated by the steep part
         of the profile, not by the smooth core, and that is the part a freeze-out surface lives on;
-      * the anisotropy is NOT MONOTONE at this refinement ratio. Its three values differ by ~1e-3
+      * the anisotropy is not monotone at this refinement ratio. Its three values differ by ~1e-3
         on ~0.22, which is the same size as its own resolution noise, so the "order" printed for it
         is not an order — it is a ratio of two numbers that are both near zero. Reporting it as a
         convergence order would be exactly the over-claim this file exists to prevent. The honest
@@ -149,6 +149,6 @@ println("""
         move it, which is what you actually need to know.
     ΔQ/Q is not a truncation error at all: charge is conserved by construction (D̃ = τJ^τ is the
     evolved variable), so what this column measures is the floor and vacuum-cut machinery, which
-    grows slightly WITH resolution. See TWOD_PROGRAM.md §6ab for the measurement of that.
+    grows slightly with resolution. See TWOD_PROGRAM.md §6ab for the measurement of that.
     And the ε₂ = 0 control returns 1e-15 at every resolution: whatever the numbers above are doing,
     they are not the grid inventing an anisotropy.""")

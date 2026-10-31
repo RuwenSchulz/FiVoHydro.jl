@@ -6,7 +6,7 @@
 # and `main()` (CLI, ENV-driven). The charm-current-only solvers live in main2*.jl as separate
 # modules. See README.md for the entry-point map, the stabilizer table and the ENV flag list.
 #
-# NOTE ON SIGN CONVENTIONS (IMPORTANT):
+# Note on sign conventions (important):
 #   stored = DISS_SIGN * physical   (DISS_SIGN = ±1)
 # ==============================================================================
 module hydro
@@ -94,7 +94,7 @@ function compute_dt_from_work(work::Work1D, grid, τ, model; CFL::Float64=0.2, C
             if model.diffusion_drive === :alpha
                 κ  = diff_kappa(T, μ, work.n[i], model)
                 if model.charge_mode === :density_frame
-                    # Density frame integrates J^r = -κ(u^τ)²∂_rα EXPLICITLY, so the
+                    # Density frame integrates J^r = -κ(u^τ)²∂_rα explicitly, so the
                     # Von-Neumann limit is set by the diffusivity of the evolved
                     # variable n, i.e. D_eff = κ(u^τ)²/(∂n/∂α) — see `diff_dn_dalpha`
                     # (src/dissipation.jl).  Using the bare κ(u^τ)² here is too
@@ -102,7 +102,7 @@ function compute_dt_from_work(work::Work1D, grid, τ, model; CFL::Float64=0.2, C
                     # fireball has cooled) and lets the charge sector go unstable.
                     # MIS keeps the bare form: there the flux is carried by the
                     # relaxing ν^r field, not by an explicit parabolic update.
-                    # FAIL SAFE: if ∂n/∂α is unavailable (0.0), fall back to the
+                    # Fail-safe: if ∂n/∂α is unavailable (0.0), fall back to the
                     # Boltzmann identity ∂n/∂α = n rather than to the bare κ — the
                     # bare form is the unstable one, so it must never be the fallback.
                     dndα = diff_dn_dalpha(T, work.alpha[i], model)
@@ -522,7 +522,7 @@ function run_sim_ideal_diff_visc(; outdir::String,
                                 DsT::Float64=0.24,      # D_s·T [GeV·fm]; overridden by kappa_coeff if given. 0.24 = the value main(), the benches and the tests use
                                 kappa_coeff::Union{Nothing,Float64}=nothing,
                                 diffusion_drive::Symbol = :alpha,
-                                tauN_coeff::Float64=1.0,   # pure multiplier on the BARE τ_n = D_s·z·K₃/K₂ from diff_tauN (no g_hq; see the 2026-07 τ_n notes in README.md)
+                                tauN_coeff::Float64=1.0,   # pure multiplier on the bare τ_n = D_s·z·K₃/K₂ from diff_tauN (no g_hq; see the 2026-07 τ_n notes in README.md)
                                 deltaN_factor::Float64=0.0,
                                 diff_dt_coeff::Float64=0.02,
                                 shear_dt_coeff::Float64=0.3,
@@ -543,7 +543,7 @@ function run_sim_ideal_diff_visc(; outdir::String,
                                 # transport choice for dissipatives (per variable)
                                 # - advect_*       => FV advect as extra conserved scalar
                                 # - relax_advect_* => include u^r ∂r term inside MIS PDE relaxation update
-                                # NOTE: you must not enable BOTH for the same variable.
+                                # Note: you must not enable both for the same variable.
                                 advect_nur::Bool=false,
                                 relax_advect_nur::Bool=true,
                                 # viscosity

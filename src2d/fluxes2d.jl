@@ -72,12 +72,12 @@ end
     wavespeeds_2d(T, μ, ux, uy, eos, dir; ...) -> (λ-, λ+)
 
 Relativistic characteristic speeds normal to `dir`. Unlike the 1-D case, the
-TRANSVERSE velocity enters: the general expression is
+transverse velocity enters: the general expression is
 
     λ± = [ v_n(1-c_s²) ± c_s sqrt( (1-v²)(1 - v²c_s² - v_n²(1-c_s²)) ) ] / (1 - v²c_s²)
 
 which reduces to the 1-D `(v ± c_s)/(1 ± v c_s)` of `src/fluxes.jl` when the
-transverse velocity vanishes. Using the 1-D form here would UNDER-estimate the
+transverse velocity vanishes. Using the 1-D form here would under-estimate the
 signal speed for oblique flow and break HLLE's positivity guarantee, so the full
 form is used.
 

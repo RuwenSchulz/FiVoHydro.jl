@@ -63,7 +63,7 @@ end
 
 
 # ------------------------------------------------------------
-# SIGN CONVENTION KNOB
+# Sign convention knob
 # stored = DISS_SIGN * physical   (DISS_SIGN = ±1)
 # ------------------------------------------------------------
 const DISS_SIGN = 1.0

@@ -1,7 +1,7 @@
 # ==============================================================================
 # test/test_dnmr2d.jl — gate Gd: the medium's second-order (DNMR) couplings in 2+1D.
 #
-# Until 2026-09-11 the 2-D solver REFUSED τ_ππ, λ_πΠ, δ_ΠΠ and λ_Ππ (`_UNWIRED_KNOBS_2D`):
+# Until 2026-09-11 the 2-D solver refused τ_ππ, λ_πΠ, δ_ΠΠ and λ_Ππ (`_UNWIRED_KNOBS_2D`):
 # the knobs existed for parity with the 1-D model, and nothing read them. They are now
 # wired (src2d/dissipation2d.jl) with the same equations as the 1-D solver, which had
 # its own signs corrected the same day (EQUATIONS1D.md §2–3):
@@ -13,7 +13,7 @@
 #      0+1D DNMR ODEs (analytic_referees.jl `bjorken_dnmr`, the referee gate A2 uses
 #      for 1-D), at three steps — first order, Richardson-extrapolated error < 1e-3 —
 #      and a wrong-sign referee must miss.
-# Gd2  the SAME uniform state through the 1-D solver: 1-D and 2-D agree at each step
+# Gd2  the same uniform state through the 1-D solver: 1-D and 2-D agree at each step
 #      (they integrate the same split scheme in 0+1D).
 # Gd3  the contractions: π:σ and the ⟨⟩-projected π·σ used by the medium are the
 #      charm second moment's (gated there against the 1-D reduction, Gm1) — the shared

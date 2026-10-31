@@ -3,15 +3,15 @@
 #
 # Counterpart of src/floors.jl and the detection half of src/mood.jl.
 #
-# WHY THIS EXISTS: the bare scheme runs every controlled gate (Bjorken, Gubser-like
-# uniform states, smooth bumps) without any of this. It fails on the FIRST STEP of
+# Why this exists: the bare scheme runs every controlled gate (Bjorken, Gubser-like
+# uniform states, smooth bumps) without any of this. It fails on the first step of
 # the real production IC, because that IC has a vacuum tail — `load_initial_interpolants`
 # tapers T down to `T_MIN = 1e-20`, so the outer half of the grid has `E` at or below
 # the floor and `|S|` unbounded relative to it. The 1-D solver has carried floors,
 # an S–E admissibility bound and MOOD from the start for exactly this reason.
 #
 # Conventions follow src/floors.jl term for term, including the `E <= 1e6*Emin`
-# NEAR-VACUUM branch: cells that are above the hard floor but still tiny get their
+# near-vacuum branch: cells that are above the hard floor but still tiny get their
 # momenta, charge and dissipatives zeroed, because the primitive recovery and the
 # relaxation are ill-conditioned there even though nothing is formally invalid.
 # ==============================================================================
@@ -49,7 +49,7 @@ function enforce_floors_2d!(U::AbstractMatrix, g::Grid2D, model::IdealDiffVisc2D
     @inbounds for ix in (ng+1):(ng+g.Nx), iy in (ng+1):(ng+g.Ny)
         i = lin(g, ix, iy)
 
-        # Outside the disc: hold at vacuum. Applied EVERY stage, not just at t=0 —
+        # Outside the disc: hold at vacuum. Applied every stage, not just at t=0 —
         # seeding the exterior as vacuum once is not enough, because the interior
         # fluxes refill it and the instability regrows there.
         if isfinite(rdom)
@@ -71,7 +71,7 @@ function enforce_floors_2d!(U::AbstractMatrix, g::Grid2D, model::IdealDiffVisc2D
             nfloorE += 1; U[L.iE,i] = Emin; blank!(i); continue
         end
         # Near-vacuum: above the cut but not usefully resolvable. The 1e6 factor
-        # is calibrated against the HARD floor (1e-20 -> 1e-14), NOT against the
+        # is calibrated against the hard floor (1e-20 -> 1e-14), not against the
         # physical vacuum cut: applying it to E_vac_cut = 7.4e-7 would blank
         # everything below 0.74, which at tau ~ 4 is most of the fireball. That
         # mistake showed up immediately as L2 = 0.32 against the 1-D reference.
@@ -106,7 +106,7 @@ end
 """
     enforce_S_energy_constraint_2d!(U, g, model; χ=χ_SrE, P=nothing) -> (nscaled, maxratio)
 
-Bound the transverse momentum by `|S| ≤ χ (E + P_eff)`, rescaling the VECTOR
+Bound the transverse momentum by `|S| ≤ χ (E + P_eff)`, rescaling the vector
 `(S^x, S^y)` so its direction is preserved. The 1-D version scales a scalar; in
 2-D scaling the magnitude and keeping the direction is the only choice that does
 not manufacture flow along an axis — the same reasoning that fixed the shear
@@ -164,7 +164,7 @@ Bound the diffusion current by the charge it carries: `|ν_⊥| ≤ χ · J^τ`.
 This is the charge-sector analogue of `enforce_S_energy_constraint_2d!`, and it
 exists for a concrete reason. The recovery's charge row is
 `n u^τ + ν^τ = J^τ`, so a solution with `n ≥ 0` exists only if `J^τ - ν^τ > 0`.
-Since `|ν^τ| = |u·ν|/u^τ < |ν_⊥|`, bounding `|ν_⊥| ≤ χ J^τ` GUARANTEES that,
+Since `|ν^τ| = |u·ν|/u^τ < |ν_⊥|`, bounding `|ν_⊥| ≤ χ J^τ` guarantees that,
 without needing the velocity (which is not yet known when this runs).
 
 Without it the charge row becomes unsolvable in the dilute tail, and the staged
@@ -172,7 +172,7 @@ fallback in `primrec2d.jl` then keeps a hydro state whose charge does not match
 its own conserved variable — measured on the production IC at N=150, τ=8: total
 charge drift 1.85e+05. With it the row is always closable.
 
-Like the momentum bound, this rescales the VECTOR and preserves its direction.
+Like the momentum bound, this rescales the vector and preserves its direction.
 """
 function enforce_nu_charge_constraint_2d!(U::AbstractMatrix, g::Grid2D,
                                           model::IdealDiffVisc2DModel, τ::Float64;
@@ -227,16 +227,16 @@ function sanitize_stage_2d!(U::AbstractMatrix, g::Grid2D, τ::Float64,
 end
 
 # ------------------------------------------------------------------------------
-# ADMISSIBILITY — the predicate the MOOD escalation turns on
+# Admissibility — the predicate the MOOD escalation turns on
 # ------------------------------------------------------------------------------
 #
-# 🔴 2026-09-08. Until this pass the 2-D MOOD escalation and the dt-halving retry
-# were UNREACHABLE, and nothing said so. `state_ok_2d` tested exactly the three
+# Fixed 2026-09-08. Before that date the 2-D MOOD escalation and the dt-halving retry
+# were unreachable, and nothing said so. `state_ok_2d` tested exactly the three
 # invariants `sanitize_stage_2d!` had just imposed one line earlier — every cell
-# finite, `E >= Emin`, `D >= 0` — so it could not fail. MEASURED: over 2000
+# finite, `E >= Emin`, `D >= 0` — so it could not fail. Over 2000
 # deliberately pathological states (NaN, -Inf, huge negatives) pushed through
 # `sanitize_stage_2d!`, `state_ok_2d` returned true 2000/2000, while the old
-# `mark_bad_2d!` would have flagged cells in all 2000 — but it is only ever CALLED
+# `mark_bad_2d!` would have flagged cells in all 2000 — but it is only ever called
 # after `state_ok_2d` returns false. `force_first_order`, `mark_bad_2d!`,
 # `expand_bad_2d!` and the Δ-halving retry were all dead code.
 #
@@ -245,13 +245,13 @@ end
 # "succeeded by every criterion the solver had".
 #
 # The old `mark_bad_2d!` bound was independently too loose: `χ(E + |E|) = 2χE`,
-# against a physical `|S| <= E + P` with `P <= E/3`. MEASURED: states with
-# `1.0 <= |S|/E < 2.0` are NOT invertible by `cons_to_prim_2d!`
+# against a physical `|S| <= E + P` with `P <= E/3`. Tested directly, states with
+# `1.0 <= |S|/E < 2.0` are not invertible by `cons_to_prim_2d!`
 # (PRR_RESIDUAL_TOO_LARGE) and the old detector flagged none of them.
 #
 # The fix mirrors `src/mood.jl:admissible_state_fast`, which is the 1-D solver's
 # answer and does not have this defect. Cheap filters first, and the arbiter for
-# anything near the causal bound is the ONE test that actually matters: run the
+# anything near the causal bound is the one test that actually matters: run the
 # primitive recovery and see whether it inverts.
 #
 #   1. non-finite, or `E < Emin`, or `D < 0`                        -> inadmissible
@@ -262,8 +262,8 @@ end
 #   5. `|S| <= SR_MARGIN_2D χ (E + P + |Π| + Σ|π|)`                  -> admissible
 #   6. otherwise: `cons_to_prim_2d!`, and PRR_VACUUM counts as admissible
 #
-# `SR_MARGIN_2D < 1` is what makes this NON-VACUOUS, and is the whole point:
-# `enforce_S_energy_constraint_2d!` rescales an over-the-bound cell to EXACTLY
+# `SR_MARGIN_2D < 1` is what makes this non-vacuous, and is the whole point:
+# `enforce_S_energy_constraint_2d!` rescales an over-the-bound cell to exactly
 # `χ(E + Peff)`, so a test at `χ` would again be satisfied by construction. The
 # margin leaves a band in which the sanitiser's repair is not taken on trust but
 # checked by inversion. It is 1-D's `sr_margin()` device, one file over.

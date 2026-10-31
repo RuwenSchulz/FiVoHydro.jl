@@ -12,15 +12,15 @@ Every solver in this package takes a `terms` keyword and accepts the same spelli
     terms = (fm_dlnh = false,)                 # one named term
     terms = (preset = :full, without = (:acceleration,))
 
-Part A runs a fireball in the BULK solver with the consistent first moment and removes its terms
+Part A runs a fireball in the bulk solver with the consistent first moment and removes its terms
 by ingredient. Part B takes that fireball's T(τ, r) and u^r(τ, r) as the frozen background of the
-CHARM IS2 solver — the production chain, bulk → charm, in one script — and does the same for
+charm IS2 solver — the production chain, bulk → charm, in one script — and does the same for
 the consistent second moment.
 
 Three things this shows that are easy to get wrong:
-  * `:homogeneous` IS the shipped row: with `consistent_fm = true` it reproduces
+  * `:homogeneous` is the shipped row: with `consistent_fm = true` it reproduces
     `consistent_fm = false` to the last bit (asserted below).
-  * the pressure-gradient (∇T) and inertial (a) terms are each LARGE and cancel as a pair on a
+  * the pressure-gradient (∇T) and inertial (a) terms are each large and cancel as a pair on a
     nearly ideal fluid — so dropping one of them is a much bigger change than dropping both.
   * in 1+1D the vorticity couplings vanish identically: `with = (:vorticity,)` changes nothing
     (asserted), and says so in `show_equations`. The 2+1D solver carries them.
@@ -29,7 +29,7 @@ Run:  julia -t auto --project=Julia/FiVoHydro.jl Julia/FiVoHydro.jl/examples1d/0
 =#
 ENV["GKSwstype"] = "100"
 using Printf, Plots, Interpolations
-# Figure style, shared by every example in BOTH packages (2026-09-14). dpi 200 and the larger
+# Figure style, shared by every example in both packages (2026-09-14). dpi 200 and the larger
 # fonts are for the GitHub READMEs: they render an image at container width (~900 px), so a
 # 1700-px-wide figure is downscaled and 8 pt tick labels turn to mush. Keep the two packages
 # identical — a reader comparing FiVo and Fluidum plots should not be reading two house styles.
@@ -37,12 +37,12 @@ gr(); default(; fontfamily = "sans-serif", framestyle = :box, grid = false, dpi 
                titlefontsize = 11, guidefontsize = 10, tickfontsize = 9, legendfontsize = 8,
                foreground_color_legend = nothing, background_color_legend = RGBA(1,1,1,0.75),
                left_margin = 9Plots.mm, bottom_margin = 6Plots.mm, right_margin = 3Plots.mm,
-               colorbar_titlefontsize = 8,   # ⚠ at 10 pt the colorbar TITLE overlaps its own
+               colorbar_titlefontsize = 8,   # at 10 pt the colorbar title overlaps its own
                                              # tick labels on every map panel (measured on ex10)
                top_margin = 2Plots.mm)
-# ⚠ the margins are NOT cosmetic. Raising the font sizes above without them silently DROPS the axis
+# The margins are not cosmetic. Raising the font sizes above without them silently drops the axis
 # labels and clips the y-label off the left edge — GR gives the axis whatever space is left after the
-# panel, and at dpi 200 with 10 pt guides there is none. Measured on ex01: "τ [fm/c]" vanished from
+# panel, and at dpi 200 with 10 pt guides there is none. On ex01, "τ [fm/c]" vanished from
 # all three panels and reappeared only once the margins were set.
 
 const _ROOT = normpath(joinpath(@__DIR__, ".."))
@@ -77,8 +77,8 @@ function main()
     ref = fireball(; record = true)
     shipped = fireball(; consistent_fm = false)
     homog = fireball(; terms = :homogeneous)
-    @assert homog.U == shipped.U          # the shipped row IS the homogeneous-medium reduction
-    println("\n  consistent_fm = true, terms = :homogeneous  ==  consistent_fm = false, bit for bit ✓\n")
+    @assert homog.U == shipped.U          # the shipped row is the homogeneous-medium reduction
+    println("\n  consistent_fm = true, terms = :homogeneous  ==  consistent_fm = false, bit for bit (ok)\n")
 
     cases = [("default (all terms)", ref),
              (":homogeneous (= shipped)", homog),
@@ -92,7 +92,7 @@ function main()
     for (lbl, c) in cases
         @printf("  %-32s  %8.3f\n", lbl, maximum(abs, (c.f.nur .- ref.f.nur)[fluid])/sc)
     end
-    # plot the FLUID (T > T_fo): beyond it the dilute edge, where the vacuum floor and the front
+    # plot the fluid (T > T_fo): beyond it the dilute edge, where the vacuum floor and the front
     # dominate, would set the scale and hide the differences that matter
     rfo = maximum(ref.r[fluid])
     pA = plot(; xlabel = "r [fm]", ylabel = "ν^r / n", legend = :bottomleft, xlims = (0, rfo),
@@ -118,7 +118,7 @@ function main()
     rd = run()
     rv = run(; terms = (with = (:vorticity,),))
     @assert rv["piQr"] == rd["piQr"] && rv["PiQ"] == rd["PiQ"]
-    println("\n  with = (:vorticity,) changes nothing in 1+1D (a radial flow has no vorticity) ✓\n")
+    println("\n  with = (:vorticity,) changes nothing in 1+1D (a radial flow has no vorticity) (ok)\n")
     bcases = [("default", rd), (":homogeneous", run(; terms = :homogeneous)),
               ("without(:acceleration)", run(; terms = HI.without(:acceleration))),
               ("without(:shear)", run(; terms = HI.without(:shear))),

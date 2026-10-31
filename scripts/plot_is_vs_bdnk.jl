@@ -16,7 +16,7 @@ const FIGDIR = joinpath(@__DIR__, "..", "..", "MainFluidum", "Modes", "tex", "fi
 #  Load data
 # ═══════════════════════════════════════════════════════════════════
 # The two inputs are the hydro_currents_*.jld2 bundles written by main2.jl (IS) and main2BDNK.jl (BDNK).
-# They are NOT shipped with the repo (the snapshots/ they used to default to no longer exist):
+# They are not shipped with the repo (the snapshots/ they used to default to no longer exist):
 #   julia --project=Julia/FiVoHydro.jl scripts/plot_is_vs_bdnk.jl <is_bundle.jld2> <bdnk_bundle.jld2>
 length(ARGS) >= 2 || error("usage: plot_is_vs_bdnk.jl <IS hydro_currents_*.jld2> <BDNK hydro_currents_*.jld2>")
 isfile(ARGS[1]) || error("IS bundle not found: $(ARGS[1])")

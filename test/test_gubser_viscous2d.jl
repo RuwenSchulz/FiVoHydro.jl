@@ -1,21 +1,21 @@
 # ==============================================================================
-# test/test_gubser_viscous2d.jl — GATE G1v: VISCOUS Gubser flow.
+# test/test_gubser_viscous2d.jl — gate G1v: viscous Gubser flow.
 #
-# G1 covers IDEAL Gubser. The plan asked for "Gubser ideal + viscous"; this is the
-# viscous half, and it is the only test in the ladder that compares the NONLINEAR
-# shear sector against an exact solution. (Sound waves test it in the LINEAR
+# G1 covers ideal Gubser. The plan asked for "Gubser ideal + viscous"; this is the
+# viscous half, and it is the only test in the ladder that compares the nonlinear
+# shear sector against an exact solution. (Sound waves test it in the linear
 # regime; everything else tests it against the 1-D solver or against a sign.)
 #
 # ---------------------------------------------------------------------------
-# THE REFERENCE, DERIVED RATHER THAN QUOTED
+# The reference, derived rather than quoted
 #
-# Gubser flow is a fixed point of the conformal symmetry, so the KINEMATICS
+# Gubser flow is a fixed point of the conformal symmetry, so the kinematics
 # (u^mu) are the same as the ideal case whatever the viscosity: only T and pi
 # change. Weyl-rescaling Milne by 1/tau^2 and going to de Sitter coordinates
-# leaves the fluid AT REST, with
+# leaves the fluid at rest, with
 #     theta_hat = 2 tanh(rho),   sigma_hat^eta_eta = -(2/3) tanh(rho),
 #     sigma_hat^theta_theta = sigma_hat^phi_phi = +(1/3) tanh(rho).
-# Writing pibar = pi^eta_eta/(e+P) (a Weyl-invariant ratio, so it is the SAME
+# Writing pibar = pi^eta_eta/(e+P) (a Weyl-invariant ratio, so it is the same
 # number in Milne), energy conservation and the IS shear equation with
 # delta_pipi = (4/3) tau_pi reduce to
 #
@@ -26,18 +26,18 @@
 # pibar tanh(rho) from the chain rule exactly, which is why the second equation
 # is this clean.
 #
-# TWO INDEPENDENT VALIDATIONS OF THAT REFERENCE, both run before the solver:
+# Two independent validations of that reference, both run before the solver:
 #
 #  1. eta/s -> 0 must integrate to T_hat = T_hat0 cosh^{-2/3}(rho), which via the
-#     identity cosh^2(rho) = Den/(4 q^2 tau^2) is EXACTLY the code's own
+#     identity cosh^2(rho) = Den/(4 q^2 tau^2) is exactly the code's own
 #     `gubser_temperature`. So the ODE solver, the rho(tau,r) map and the Weyl
 #     weight are all checked against an independently-written formula.
 #  2. at small tau_pi the shear must relax onto Navier-Stokes,
 #     pibar_NS = +(4/3)(eta/s) tanh(rho)/T_hat.   (sign fixed 2026-09-08: the ODE's
-#     own fixed point -pibar/tau_pi_hat + (4/15)tanh(rho) = 0 gives the PLUS, as do
+#     own fixed point -pibar/tau_pi_hat + (4/15)tanh(rho) = 0 gives the plus, as do
 #     `solve_ode`'s seed and the assertion below; only this line carried a minus.)
 #
-# ⚠ The comparison is run at SMALL eta/s on purpose. There the solution sits near
+# The comparison is run at small eta/s on purpose. There the solution sits near
 # the NS limit, so the reference is insensitive to the tau_pi convention — which
 # is the one thing here that cannot be checked from inside this file (the sound
 # gate established empirically that the realised tau_pi is the natural-units one).
@@ -60,7 +60,7 @@ const ALPHA = -20.0
 const BOX   = 10.0
 const RCMP  = 3.0
 const EOS   = H.ConformalHQEOS()
-# ⚠ tau_pi = 5 (eta/s) / T with T in NATURAL units (fm^-1), not GeV. Using GeV
+# Note: tau_pi = 5 (eta/s) / T with T in natural units (fm^-1), not GeV. Using GeV
 # makes tau_pi -- and hence the Navier-Stokes fixed point pibar_NS =
 # (4/3)(eta/s) tanh(rho)/T_hat_nat -- a factor invfmGeV = 5.07 too large, which is
 # exactly the discrepancy the first version of this gate showed against the solver
@@ -70,14 +70,14 @@ const INVFMGEV = 1/0.1973269804
 ρ_of(τ, r) = asinh(-(1 - QG^2*τ^2 + QG^2*r^2)/(2QG*τ))
 urana(τ, r) = hydro.gubser_ur(τ, r, QG)
 
-"""RK4 the (T_hat, pibar) system, FORWARD IN RHO ONLY.
+"""RK4 the (T_hat, pibar) system, forward in rho only.
 
 Integrating backward is exponentially unstable and that is not a bug in the
 solver, it is the physics: the relaxation term -pibar/tau_pi_hat is anti-damping
 in reverse, so round-off grows like exp(|drho|/tau_pi_hat). Measured, the
 integration dies at |drho|/tau_pi_hat = 16-19 for every eta/s tried (rho = -0.32
 at eta/s = 0.002, -0.69 at 0.005, -2.77 at 0.02) — exactly where 1e-16 has been
-amplified to O(1). Smaller eta/s dies SOONER, which is the giveaway.
+amplified to O(1). Smaller eta/s dies sooner, which is the giveaway.
 
 Forward is the attracting direction: pibar relaxes onto the hydrodynamic
 attractor within a few tau_pi_hat whatever it starts at, which is why the seed
@@ -95,7 +95,7 @@ function solve_ode(ηs; ρmin = -6.0, ρmax = 2.0, n = 400_000, seed_ns = true)
         dp = ηs > 0 ? -(4/3)*p*p*th - p/τπ + (4/15)*th : 0.0
         (dT, dp)
     end
-    # T_hat of the IDEAL solution is closed form, so the starting temperature can
+    # T_hat of the ideal solution is closed form, so the starting temperature can
     # be set analytically with no backward integration at all.
     Th[1] = TH0*cosh(ρmin)^(-2/3)
     pb[1] = (ηs > 0 && seed_ns) ? (4/3)*ηs*tanh(ρmin)/(Th[1]*INVFMGEV) : 0.0

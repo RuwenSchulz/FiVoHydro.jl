@@ -1,5 +1,5 @@
 # =========================
-# src/utils.jl   (STEP 2)
+# src/utils.jl   (step 2)
 # =========================
 
 @inline safe_sqrt(x) = x <= 0 ? 0.0 : sqrt(x)
@@ -109,13 +109,13 @@ end
     advect_pi::Bool,  relax_advect_pi::Bool
 )
     if advect_nur && relax_advect_nur
-        throw(ArgumentError("Pick ONE for nur transport: advect_nur OR relax_advect_nur (not both)."))
+        throw(ArgumentError("Pick one for nur transport: advect_nur or relax_advect_nur (not both)."))
     end
     if advect_Pi && relax_advect_Pi
-        throw(ArgumentError("Pick ONE for Pi transport: advect_Pi OR relax_advect_Pi (not both)."))
+        throw(ArgumentError("Pick one for Pi transport: advect_Pi or relax_advect_Pi (not both)."))
     end
     if advect_pi && relax_advect_pi
-        throw(ArgumentError("Pick ONE for pi transport: advect_pi OR relax_advect_pi (not both)."))
+        throw(ArgumentError("Pick one for pi transport: advect_pi or relax_advect_pi (not both)."))
     end
     return nothing
 end

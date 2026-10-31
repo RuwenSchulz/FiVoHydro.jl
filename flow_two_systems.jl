@@ -4,38 +4,38 @@
 #
 #   julia -t auto --project=Julia/FiVoHydro.jl Julia/FiVoHydro.jl/flow_two_systems.jl
 #
-# Extends `physics_scans.jl`'s centrality scan to BOTH systems. It became possible
+# Extends `physics_scans.jl`'s centrality scan to both systems. It became possible
 # on 2026-09-05, when ALICE_IC_Creation's 2-D builder stopped needing an external
 # per-system alpha0 table (the charm A(T) is now the closed-form EOS) — that table
 # was the only thing blocking an O+O 2-D initial condition.
 #
-# THE OBSERVABLE. eps_p = <T^xx - T^yy>/<T^xx + T^yy> over the WHOLE transverse
-# plane, and R = eps_p/eps2 is the hydrodynamic RESPONSE: how much of the initial
-# spatial deformation the medium managed to convert. The fireball AREA (cells above
+# The observable. eps_p = <T^xx - T^yy>/<T^xx + T^yy> over the whole transverse
+# plane, and R = eps_p/eps2 is the hydrodynamic response: how much of the initial
+# spatial deformation the medium managed to convert. The fireball area (cells above
 # T_fo) is tracked separately, and only to define a lifetime.
 #
-# ⚠ eps_p IS NOT v2. There is no 2-D Cooper-Frye yet, so nothing here is a particle
+# eps_p is not v2. There is no 2-D Cooper-Frye yet, so nothing here is a particle
 # spectrum and none of it is comparable to an ALICE measurement. It is the fluid's
 # own anisotropy. The 2-D normalisation is inherited from the 1-D calibration and
 # has never been checked against a measured yield either (BuildIC2D.jl header).
 #
-# WHEN TO READ IT. Each class is read at its OWN lifetime: tau_life is where the
-# freeze-out area falls back through 90% of its initial value, found by LINEAR
-# INTERPOLATION between samples, and eps_p is interpolated to the same instant.
+# When to read it. Each class is read at its own lifetime: tau_life is where the
+# freeze-out area falls back through 90% of its initial value, found by linear
+# interpolation between samples, and eps_p is interpolated to the same instant.
 # Later samples are a small, highly anisotropic dying remnant on which eps_p jumps
 # by a factor of two — that is the T > T_fo cut, not physics.
 #
-# Two earlier versions of this got it wrong, and both failures were in the SAMPLING
+# Two earlier versions of this got it wrong, and both failures were in the sampling
 # rather than the solver:
 #   * reading every class at a fixed tau reported eps_p = 0 for four of twelve,
 #     because those fireballs were already gone;
-#   * reading at the last GRID POINT still healthy, on a grid that stepped
+#   * reading at the last grid point still healthy, on a grid that stepped
 #     3.5 -> 4.0 -> 5.0, put O+O 0-5% at tau=5 and its neighbours at tau=4 while
 #     eps_p was still climbing steeply. That produced a 50% spike in central O+O
 #     that looked like physics and was arithmetic. Hence the uniform fine grid and
 #     the interpolation.
 #
-# CENSORING. A class whose fireball outlives TAU_MAX has no measurable lifetime
+# Censoring. A class whose fireball outlives TAU_MAX has no measurable lifetime
 # here; it is reported with `censored = true` and drawn as an open marker, never as
 # a data point at TAU_MAX. Pb+Pb 0-5% was censored at 10 fm/c in the first pass and
 # plotted as though 10.0 were its lifetime.
@@ -83,16 +83,16 @@ function run_one(sys, tag; N, box)
     function sample(τ)
         H.update_primitives_2d!(U, g, τ, m, wk)
         pxx = 0.0; pyy = 0.0; su = 0.0; sw = 0.0; a = 0.0
-        # eps_p over the WHOLE grid, with NO freeze-out cut.
+        # eps_p over the whole grid, with no freeze-out cut.
         #
-        # ⚠ Cutting on T > T_fo — which an earlier version of this file did — makes eps_p blow up as
+        # Cutting on T > T_fo — which an earlier version of this file did — makes eps_p blow up as
         # the fireball dies: the cut removes the cool, nearly isotropic outside first and leaves the
         # most anisotropic cells behind, so eps_p turns sharply upward in the last fm/c of every
-        # class. Measured, O+O 0-5% went 0.24 -> 0.44 over its final step, and reading the
+        # class. O+O 0-5% went 0.24 -> 0.44 over its final step, and reading the
         # "saturated" value anywhere near there reports the artefact rather than the flow. The whole
         # -grid T^{ij} has no such bias; the vacuum contributes nothing because it carries no energy.
         #
-        # The T_fo cut is still used for the AREA, which is what defines a fireball and hence a
+        # The T_fo cut is still used for the area, which is what defines a fireball and hence a
         # lifetime — that is the one thing it is the right tool for.
         for i in idx
             T = exp(wk.yT[i])
@@ -119,11 +119,11 @@ end
 
 The instant the freeze-out area falls back through 90% of its initial value, by linear
 interpolation, with eps_p interpolated to the same instant. `censored = true` means the fireball
-outlived the grid, so `tau_life` is a LOWER BOUND and must not be plotted as a measurement.
+outlived the grid, so `tau_life` is a lower bound and must not be plotted as a measurement.
 """
 function lifetime(taus, area, epsp)
     thr = 0.9*area[1]
-    # ⚠ THE LAST crossing, not the first. The freeze-out area DIPS EARLY — A/A0 falls to ~0.89
+    # The last crossing, not the first. The freeze-out area dips early — A/A0 falls to ~0.89
     # around tau = 1 fm/c as the hot core cools through T_fo while the edge is still expanding —
     # and only then grows and finally collapses. A `findfirst(area < thr)` catches that birth
     # transient and reports a "lifetime" of 0.6-1.1 fm/c with eps_p ~ 0, which is what the first
@@ -156,7 +156,7 @@ function load_cache()
     res = Dict{String,Any}("PbPb" => NamedTuple[], "OO" => NamedTuple[])
     for ln in Iterators.drop(eachline(CACHE), 1)
         f = split(ln, ",")
-        # The cache stores the RAW SERIES and the derived scalars are recomputed here. A cache
+        # The cache stores the raw series and the derived scalars are recomputed here. A cache
         # written while the read-out was wrong would otherwise survive the fix and keep serving
         # the wrong numbers from a file that looks like data.
         st = parse.(Float64, split(f[12],";")); se = parse.(Float64, split(f[13],";"))
@@ -210,7 +210,7 @@ function plot_all(res)
             legend_background_color = RGBA(1,1,1,0.85), legend_foreground_color = RGBA(0,0,0,0.15))
 
     mk(sys, f) = (getfield.(res[sys], f))
-    """A panel. `censor_aware` draws points whose fireball outlived the grid as OPEN markers with
+    """A panel. `censor_aware` draws points whose fireball outlived the grid as open markers with
     an up-arrow: those are lower bounds, and plotting them as filled points would assert a lifetime
     the run never measured."""
     function panel(ylab, title, f; leg = false, censor_aware = false)
@@ -232,7 +232,7 @@ function plot_all(res)
     end
 
     p1 = panel(L"\varepsilon_2", "(a) initial eccentricity", :e2; leg = true)
-    # (b) carries a legend ONLY if something is censored — that legend exists to explain the open
+    # (b) carries a legend only if something is censored — that legend exists to explain the open
     # markers, and with nothing to explain it just sits on top of the Pb+Pb 0-5% point.
     p2 = panel(L"\tau_{\rm life}\ \mathrm{[fm/}c]", "(b) fireball lifetime", :τlife;
                leg = any(r -> r.censored, vcat(res["PbPb"], res["OO"])), censor_aware = true)

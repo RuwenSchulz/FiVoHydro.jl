@@ -18,11 +18,11 @@ julia -t auto --project=Julia/FiVoHydro.jl Julia/FiVoHydro.jl/examples2d/10_show
 julia -t auto --project=Julia/FiVoHydro.jl Julia/FiVoHydro.jl/examples2d/11_swirl_showcase.jl
 ```
 
-⚠ **Running these from a standalone clone**: the commands above are written as they are run inside the
+**Running these from a standalone clone**: the commands above are written as they are run inside the
 research repository this package is developed in. From a clone of `FiVoHydro.jl` alone, drop the
 prefix — `julia -t auto --project=. examples2d/01_first_run.jl`. Nothing else changes.
 
-⚠ **`Plots` is not a dependency of this package.** These examples `using Printf, Plots`, and
+**`Plots` is not a dependency of this package.** These examples `using Printf, Plots`, and
 `Plots` is in neither `Project.toml` nor `Manifest.toml` — so `--project=Julia/FiVoHydro.jl`
 finds it only through the shared default environment, and a fresh clone will fail at the
 `using`. Install it into your default environment (`julia -e 'using Pkg; Pkg.add("Plots")'`)
@@ -41,7 +41,7 @@ or add it to this package's `Project.toml` before running them. Nothing in `src/
 | **08** vorticity on vs off | `m2_vorticity` measured rather than assumed: \|ω\|/\|σ\| over the fireball, what the term moves in π_Q and Π_Q, and the proof that it moves neither the medium nor the current |
 | **09** Gubser flow | the one 2-D problem with an exact answer: solver beside the closed form, and the convergence order that turns "looks right" into a number |
 | **10** the showcase | the same solver with nothing switched off — a real Pb+Pb event, `m2_vorticity = true`, run long and fine, drawn for the eye rather than for a table. It measures nothing new; read it for how to render a run, and for why `n·τ` and `n·(r+r₀)·τ` are the panels that keep their structure |
-| **11** the swirl showcase | a deliberately extreme event — 50 hot spots and a rigid-body swirl — with every transport sector on, run to τ = 12 fm/c. ⚠ a PICTURE, not a measurement: the IC is synthetic and tuned for drama. Read it for what vorticity does to a lumpy medium, and for the \|ω\|/\|σ\| row, which starts near-black (rigid rotation is shear-free) and builds vortex sheets that grow while the swirl itself decays |
+| **11** the swirl showcase | a deliberately extreme event — 50 hot spots and a rigid-body swirl — with every transport sector on, run to τ = 12 fm/c. It is a picture, not a measurement: the IC is synthetic and tuned for drama. Read it for what vorticity does to a lumpy medium, and for the \|ω\|/\|σ\| row, which starts near-black (rigid rotation is shear-free) and builds vortex sheets that grow while the swirl itself decays |
 
 ## The figures
 
@@ -67,7 +67,7 @@ conserved quantity converge at three different rates.
 One un-averaged MC-Glauber Pb+Pb event to freeze-out, raw against lightly smoothed; `m2_vorticity`
 measured rather than assumed; and the one 2-D problem with an exact answer.
 
-⚠ The vorticity figure shown is the **N = 640** render (`EX08_N=640`, ~12 min), not the N = 160 the
+The vorticity figure shown is the **N = 640** render (`EX08_N=640`, ~12 min), not the N = 160 the
 default run produces — the filaments are the point and they need the grid. The default writes
 `ex08_vorticity.png` beside it, and the conclusion is the same: the median |ω|/|σ| moves 3.01e-2 →
 2.79e-2 from N = 160 to 640, i.e. it **converges**. Same for the showcase below, committed at
@@ -80,7 +80,7 @@ N = 400 against a default of 240.
 ### 10 the showcase
 
 Same solver, nothing switched off, run long and fine, drawn for a slide rather than for a table.
-⚠ read the charm-stress panel, not the fireball ones: at `c_M = 0` the second moment is passive, so
+Read the charm-stress panel, not the fireball ones: at `c_M = 0` the second moment is passive, so
 `m2_vorticity = true` moves π_Q and **nothing else** — T, u^i and ν^i are bit-identical.
 
 ![the showcase](figures/ex10_showcase_N400.png)
@@ -90,16 +90,16 @@ Same solver, nothing switched off, run long and fine, drawn for a slide rather t
 Fifty hot spots on the production profile, spun with a rigid-body swirl, every sector on, run to
 τ = 12 fm/c at N = 560. Four fields × four times: **T**, the charm density with the Bjorken dilution
 divided out, **|ω|/|σ|**, and the charm shear stress.
-⚠ The swirl is an INITIAL CONDITION, not a conserved spin — Milne with boost invariance carries no
+The swirl is an initial condition, not a conserved spin — Milne with boost invariance carries no
 transverse angular-momentum law, so it decays. What survives is the vorticity it seeded: the
 |ω|/|σ| row starts near-black (rigid rotation is shear-free) and builds bright vortex sheets that
 are strongest at the *last* frame.
-⚠ At `c_M = 0` the charm second moment is passive, so `m2_vorticity = true` moves the |π_Q| row and
+At `c_M = 0` the charm second moment is passive, so `m2_vorticity = true` moves the |π_Q| row and
 **nothing else**.
 
 ![the swirl showcase](figures/ex11_swirl_N560_tau12p0_sw0p22.png)
 
-**Four of them write ANIMATIONS** into `figures/anim/` (gifs, a few MB each, **not tracked by
+**Four of them write animations** into `figures/anim/` (gifs, a few MB each, **not tracked by
 git** — regenerable, and this package untracked 6.9 MB of figures once already):
 
 | file | what moves |
@@ -134,10 +134,10 @@ the whole ±14 fm box, and `EX08_TAUF=8.0` runs past the default 6 fm/c — both
 neither changes a number (every statistic is over `T > T_fo` cells regardless). That render is what
 turned up the **outer vorticity**: at r ≈ 9–12 fm, \|ω\| runs ~350× the all-cell median while \|σ\|
 is merely 2× it, so the fluid's outer edge swirls far harder than the fireball it came from.
-⚠ a nofade gif and a faded one carry different colorbars by construction — each is scaled (p99.5) to
+A nofade gif and a faded one carry different colorbars by construction — each is scaled (p99.5) to
 the cells it draws, so brightness is not comparable between them.
 
-⚠ Three rules those animations follow. Two were learned the hard way in
+Three rules those animations follow. Two were learned the hard way in
 `Projects/FiVoFluidumComparison/animate_fluctuating_fields.jl`: the colour scale is **fixed across
 frames** (a per-frame scale makes a cooling fireball look static), and it is taken from cells
 **above freeze-out** (the vacuum tail carries \|u\| several times the fireball's, and one such cell
@@ -169,7 +169,7 @@ julia -t auto --project=Julia/FiVoHydro.jl Julia/FiVoHydro.jl/test/run2d_gates.j
 2. **Julia soft scope kills accumulators, and it killed one of these examples while it was being
    written.** `prev = e` inside a *top-level* `for` creates a new local every iteration. In an
    example you get an `UndefVarError`; in a PASS/FAIL gate you get a silent PASS. Put the loop in a
-   function. (project notes, trap #1.)
+   function.
 
 3. **The repo's own initial conditions carry no ε₂ and no ε₃.** `data/initial_profiles_physical.csv`
    is `r, T, α` on 1002 radial points because the IC builder φ-averages every binary collision
@@ -190,4 +190,4 @@ comparison here divides by the input and runs the ε₂ = 0 control that must re
 
 **A statistic can improve because its denominator grew.** Refining the grid changes the number of
 cells in every average; report the quantity and its scale together. The same failure mode cost this
-programme a headline number once already (project notes).
+programme a headline number once already.

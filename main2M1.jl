@@ -1,24 +1,24 @@
 module hydro_current_M1
 # ═════════════════════════════════════════════════════════════════════════════════════════════════
-# main2M1.jl — THE CHARM CURRENT AS A MAXIMUM-ENTROPY (LEVERMORE M1) MOMENT SYSTEM.
+# main2M1.jl — the charm current as a maximum-entropy (Levermore M1) moment system.
 #
-# A PARALLEL module to main2IS2.jl, never a modification of it: production stays byte-identical and
-# both solvers can be run on the SAME background for comparison (the CMExperiment pattern).
+# A parallel module to main2IS2.jl, never a modification of it: production stays byte-identical and
+# both solvers can be run on the same background for comparison (the CMExperiment pattern).
 #
-# ── WHY ─────────────────────────────────────────────────────────────────────────────────────────
+# ── Why ─────────────────────────────────────────────────────────────────────────────────────────
 # `Tex/HeavyQuarkHydro/diag_maxent_closure.jl` + `diag_m1_slab.jl` established, by measurement:
-#   • re-taking the first moment of f0·e^δ is the IDENTITY — it cannot regularise ν (2.6e-12);
-#   • |ν*_r/n| < 1 is REALIZABILITY of any f ≥ 0, so a solve reporting w ≥ 1 has produced a moment
+#   • re-taking the first moment of f0·e^δ is the identity — it cannot regularise ν (2.6e-12);
+#   • |ν*_r/n| < 1 is realizability of any f ≥ 0, so a solve reporting w ≥ 1 has produced a moment
 #     pair no distribution function possesses, and nothing downstream repairs it;
 #   • the flux Q = ∫d³p (v cosθ)² f that the ν equation is closed with is, in the kinetic theory,
 #     the MaxEnt one to 1.8% (≤11% anywhere in a coupling scan) against 121–370% for the constant
 #     closure IS2/Grad uses — a factor 34–67;
-#   • and a 3-field MaxEnt system beats both 2-field ones on n AND ν (‖Δν‖₁ 0.038 vs 0.071 vs 0.087).
+#   • and a 3-field MaxEnt system beats both 2-field ones on n and ν (‖Δν‖₁ 0.038 vs 0.071 vs 0.087).
 #
-# ── THE SYSTEM ──────────────────────────────────────────────────────────────────────────────────
+# ── The system ──────────────────────────────────────────────────────────────────────────────────
 # The carrier is the boosted Jüttner of blk_spectragallery §A.4 `eq:boostpars`, with T′ promoted
-# from `tab:maxent`'s MODELLING CHOICE to a dynamical variable — which is exactly what the third
-# field buys.  State: (n′, T′, u′^μ), i.e. an ideal Jüttner gas with its OWN flow and temperature,
+# from `tab:maxent`'s modelling choice to a dynamical variable — which is exactly what the third
+# field buys.  State: (n′, T′, u′^μ), i.e. an ideal Jüttner gas with its own flow and temperature,
 #
 #     N^μ = n′u′^μ ,      T^{μν} = (e′+P′)u′^μu′^ν − P′g^{μν} ,   e′ = n′ε̄(T′) , P′ = n′T′
 #
@@ -34,30 +34,30 @@ module hydro_current_M1
 #     ∂_τ Q_E + ∂_r(τr T^{rτ}) = τr S^τ − r P′         (the −P′/τ from Γ^τ_{ηη}T^{ηη})
 #     ∂_τ Q_M + ∂_r(τr T^{rr}) = τr S^r + τ P′         (the +P′/r from Γ^r_{φφ}T^{φφ})
 #
-# ⭐ NO TRANSPORT COEFFICIENTS.  There is no τ_n, no τ_M, no c_M, no δ_ππ and no second-moment
+# No transport coefficients.  There is no τ_n, no τ_M, no c_M, no δ_ππ and no second-moment
 # builder: their content is replaced by moments of the reconstructed state.  What used to be a
 # 5-component IS2 system with a matrix closure is 3 conservation laws with an algebraic one.
 #
-# ── 🔑 THE CONE IS STRUCTURAL ───────────────────────────────────────────────────────────────────
-# Recovery is the standard ideal-fluid primitive inversion, and it reduces to a SINGLE scalar root
+# ── The cone is structural ─────────────────────────────────────────────────────────────────────
+# Recovery is the standard ideal-fluid primitive inversion, and it reduces to a single scalar root
 # solve.  With D = N^τ, X = T^{τr}/D, Y = T^{ττ}/D and h(T′) = ε̄(T′) + T′ the enthalpy per particle,
 #
 #     V = X/√(h²+X²)   identically ,   G(T′) ≡ h² + X² − T′h − Y√(h²+X²) = 0
 #
-# G is monotone in T′ because h − T′ = ε̄ ≥ M.  |V| < 1 for ANY h > 0, so the charm four-current is
-# timelike BY CONSTRUCTION — `_recover_alpha_from_q!`'s J^τ ≤ 0 branch, `IS2_JTAU_NEG`, the
+# G is monotone in T′ because h − T′ = ε̄ ≥ M.  |V| < 1 for any h > 0, so the charm four-current is
+# timelike by construction — `_recover_alpha_from_q!`'s J^τ ≤ 0 branch, `IS2_JTAU_NEG`, the
 # α = ±200 clamp and `FIVO_IS2_NU_BOUND` all have nothing left to do.  The realizability boundary is
 # G(0) = 0, i.e.
 #
 #     T^{ττ}/N^τ  ≥  √(M² + (T^{τr}/N^τ)²)
 #
 # — the charm energy per particle may not fall below that of a cold beam carrying its momentum.
-# Cells that violate it are COUNTED and reported (`realizability_floor`), never silently clamped.
-# And the inversion is conditioned on the RATIOS X, Y, not on n, so the dn/dα → 0 ill-conditioning
+# Cells that violate it are counted and reported (`realizability_floor`), never silently clamped.
+# And the inversion is conditioned on the ratios X, Y, not on n, so the dn/dα → 0 ill-conditioning
 # that forces IS2's α clamp in the dilute tail is absent.
 #
-# ── CONVENTIONS ─────────────────────────────────────────────────────────────────────────────────
-# Drag from the PRODUCTION Langevin (`LangevInMedium.jl/src/transport.jl::tau_drag`):
+# ── Conventions ─────────────────────────────────────────────────────────────────────────────────
+# Drag from the production Langevin (`LangevInMedium.jl/src/transport.jl::tau_drag`):
 #     1/η_D = M·D_sT/T²  [×ħc for fm]   ⇒   η_D = T²/(M D_sT)/ħc  [fm⁻¹],  κ = 2MTη_D,
 # so the equilibrium is the Jüttner e^{−E/T} and the slab validation carries over unchanged.
 #
@@ -82,7 +82,7 @@ include(joinpath(_SRC, "io.jl"))
 export run_static_M1_test, solve_M1, M1Grid1D, M1Background, load_M1_background
 
 # ── knobs (all diagnostic; none is a regulator) ─────────────────────────────────────────────────
-# There is deliberately NO vacuum ramp, NO α clamp and NO ν bound here.  If this solver needs one,
+# There is deliberately no vacuum ramp, no α clamp and no ν bound here.  If this solver needs one,
 # that is a finding about the formulation, not a knob to reach for — see the header.
 const M1_TP_LO   = parse(Float64, get(ENV, "FIVO_M1_TP_LO", "1e-5"))   # GeV, T′ bisection floor
 const M1_TP_HI   = parse(Float64, get(ENV, "FIVO_M1_TP_HI", "5.0"))    # GeV, T′ bisection ceiling
@@ -150,7 +150,7 @@ end
 end
 @inline hpp(Tp, M) = ebar(Tp, M) + max(Float64(Tp), M1_TP_LO)
 
-# h is evaluated ~45× per inversion and the inversion runs at every cell AND every face at every RK
+# h is evaluated ~45× per inversion and the inversion runs at every cell and every face at every RK
 # stage, so the Bessel call is tabulated on a log grid spanning T′'s four decades.
 const _NH = 8000
 const _HT_LO, _HT_HI = M1_TP_LO, M1_TP_HI
@@ -178,7 +178,7 @@ end
 `D = N^τ`, `S = T^{τr}`, `E = T^{ττ}` at a cell.  Returns the charm rest-frame density, its own
 temperature, its Milne radial velocity `V = u′^r/u′^τ`, and whether the state was realizable.
 Single scalar bisection on `G(T′)`; see the header.  `ok = false` means the cell fell below the
-cold-beam floor `E/D ≥ √(M² + (S/D)²)` and was placed ON it — counted, never hidden.
+cold-beam floor `E/D ≥ √(M² + (S/D)²)` and was placed on it — counted, never hidden.
 """
 @inline function recover(D::Float64, S::Float64, E::Float64, M::Float64)
     D > M1_N_FLOOR || return (0.0, M1_TP_LO, 0.0, true)
@@ -215,11 +215,11 @@ end
 end
 
 # ═══════════════════════ Drag / diffusion source ═════════════════════════════════════════════════
-# In the FLUID rest frame the Fokker-Planck operator has the bath Jüttner as its fixed point, and the
+# In the fluid rest frame the Fokker-Planck operator has the bath Jüttner as its fixed point, and the
 # transfer to the charm sector is
 #     S_mom^LRF = −η_D M ν*_r = −η_D M n w
 #     S_ene^LRF =  η_D M n (T_fluid·B − A) ,   A = ⟨v²⟩ , B = ⟨(3M²+2p²)/E³⟩
-# S_mom is EXACT (the κ/2 piece of ∫p_x C is a total derivative).  A and B are negative moments of E,
+# S_mom is exact (the κ/2 piece of ∫p_x C is a total derivative).  A and B are negative moments of E,
 # so they are tabulated over (T′, w); the equilibrium identity T·B(T,0) = A(T,0) is gate G_EQ.
 const _NTP, _NWS = 96, 96
 const _TPT = exp.(range(log(0.01), log(2.0); length = _NTP))
@@ -290,7 +290,7 @@ end
 """Drag rate η_D [fm⁻¹] from D_sT, in the production Langevin's convention: 1/η_D = M·D_sT/T²."""
 @inline eta_drag(T::Float64, M::Float64, DsT::Float64) = T*T/(M*max(DsT, 1e-12))*fmGeV
 
-"""Resolve `DsT` at temperature `T`.  A CALLABLE is accepted, exactly as `main2IS2.transport_all`
+"""Resolve `DsT` at temperature `T`.  A callable is accepted, exactly as `main2IS2.transport_all`
 does (`DsT isa Function ? DsT(T) : DsT`), so LP1's `is2_dropin.jl` can hand either solver the same
 `T -> lp1_effective_DsT(T; DsT_linear=true)` closure.  The env-flag form is kept for standalone runs."""
 @inline function effective_DsT(T::Float64, DsT)
@@ -304,8 +304,8 @@ end
 
 """Minmod-limited left/right face states of `u` at face `k` (between cells k and k+1).
 
-⚠ SECOND ORDER IS NOT OPTIONAL.  A first-order Rusanov charm sector carries a numerical diffusivity
-λΔr/2 which at Δr = 0.08 fm is comparable to the PHYSICAL D_s ≈ 0.15 fm — it silently replaces the
+Second order is not optional.  A first-order Rusanov charm sector carries a numerical diffusivity
+λΔr/2 which at Δr = 0.08 fm is comparable to the physical D_s ≈ 0.15 fm — it silently replaces the
 transport being solved for.  This is not hypothetical: it inverted the closure ranking once already
 (`Tex/HeavyQuarkHydro/MAXENT_M1_PROGRAM.md` §4)."""
 @inline function _faces(u, k, N)
@@ -317,16 +317,16 @@ transport being solved for.  This is not hypothetical: it inverted the closure r
 end
 
 """One RHS evaluation.  `U = (qN, QE, QM)` are the Milne conserved densities τr(N^τ, T^{ττ}, T^{τr})."""
-# TERM-BY-TERM DIAGNOSTIC for the r-momentum equation.  `diag` (when given) receives, per cell and in
-# PHYSICAL units (divided by τr), the three contributions whose sum is ∂_τ T^{τr}:
+# Term-by-term diagnostic for the r-momentum equation.  `diag` (when given) receives, per cell and in
+# physical units (divided by τr), the three contributions whose sum is ∂_τ T^{τr}:
 #   diag[1] flux divergence −∂_r(τr T^{rr})/(τr)     diag[4] the same for the τ equation
 #   diag[2] geometry        +P′/r                    diag[5] geometry, τ equation  (−P′/τ)
 #   diag[3] drag source     S^r                      diag[6] drag source, τ equation  S^τ
 #
-# ⭐ THE PROJECTION IS WHAT MAKES THESE USABLE.  The raw terms are dominated by charm riding the bulk
+# The projection is what makes these usable.  The raw terms are dominated by charm riding the bulk
 # flow (T^{τr} ≈ n h u^τu^r), so they describe advection and say nothing about the diffusion current.
 # Contracting with ū_ν = (u^r, −u^τ) — the unit spacelike vector orthogonal to u — removes it, and the
-# SOURCE collapses exactly:
+# source collapses exactly:
 #     ū_ν S^ν = u^r(S_e u^τ + S_m u^r) − u^τ(S_e u^r + S_m u^τ) = −S_m = +η_D M n w ,
 # the energy transfer projecting out identically since (u^τ)² − (u^r)² = 1.  So the projected equation
 # is the local-rest-frame force balance on the current, and its only source is the drag.
@@ -346,13 +346,13 @@ function compute_dUdt!(dU, U, τ::Float64, grid::M1Grid1D, bg::M1Background;
     end
     for c in 1:3; fill!(dU[c], 0.0); end
 
-    # ── fluxes: Rusanov on the PHYSICAL densities, the whole numerical flux then area-weighted ──
-    # 🔴🔴 RECONSTRUCT AND DISSIPATE THE PHYSICAL DENSITIES, NEVER THE τr-WEIGHTED ONES.  Doing the
+    # ── fluxes: Rusanov on the physical densities, the whole numerical flux then area-weighted ──
+    # Reconstruct and dissipate the physical densities, never the τr-weighted ones.  Doing the
     # latter looks natural (they are what is conserved) and is catastrophically wrong at the origin:
     # τr varies by a factor 3 between the first two cells, so the Rusanov jump ½λ(U_R − U_L) is
-    # proportional to the VALUE rather than to a physical gradient and pumps charm through r = 0.
+    # proportional to the value rather than to a physical gradient and pumps charm through r = 0.
     # Measured before the fix: n(r→0) grew 72× over τ = 2→10 fm/c, T′ dropped to 0.85 T at the axis,
-    # and the resulting inward pressure gradient made the whole blob CONTRACT (⟨r²⟩ 50 → 30 fm²) —
+    # and the resulting inward pressure gradient made the whole blob contract (⟨r²⟩ 50 → 30 fm²) —
     # a negative diffusion coefficient.  The correct form is
     #     F_face = τ r_F · [ ½(F_L + F_R) − ½λ (U^phys_R − U^phys_L) ] ,
     # which vanishes identically at r = 0 because the area does.
@@ -400,7 +400,7 @@ function compute_dUdt!(dU, U, τ::Float64, grid::M1Grid1D, bg::M1Background;
         np[i] > M1_N_FLOOR || continue
         T = max(bg_T(bg, τ, r), T_floor)
         uτ, ur = _u_from_ur(bg_ur(bg, τ, r)); v = ur/uτ
-        # the boost RELATIVE TO THE FLUID: relativistic velocity subtraction of the background flow
+        # the boost relative to the fluid: relativistic velocity subtraction of the background flow
         w = clamp((V[i] - v)/(1 - V[i]*v), -0.999999, 0.999999)
         γw = 1/sqrt(1 - w*w)
         n_fluid = np[i]*γw                    # u·N = n′γ_w
@@ -438,7 +438,7 @@ function solve_M1(grid::M1Grid1D, α0::Vector{Float64}, νr0::Vector{Float64},
     _build_h_table!(M); build_source_tables!(M)
 
     # ── initial conserved state from (α, ν^r) on the background flow ────────────────────────────
-    # The IC is the boosted Jüttner carrying exactly the supplied (n, ν^r) at the FLUID temperature:
+    # The IC is the boosted Jüttner carrying exactly the supplied (n, ν^r) at the fluid temperature:
     # w = ν*_r/n = ν^r/(n u^τ), T′ = T.  That is the same state IS2 starts from, so the two solvers
     # begin from an identical charm configuration and any difference is dynamics.
     qN = zeros(Nr); QE = zeros(Nr); QM = zeros(Nr)
@@ -451,7 +451,7 @@ function solve_M1(grid::M1Grid1D, α0::Vector{Float64}, νr0::Vector{Float64},
         γw = 1/sqrt(1 - w*w)
         upτ = γw*(uτ + w*ur); upr = γw*(ur + w*uτ)      # eq:boostsubs
         np = n/γw                                        # n′ so that u·N = n exactly
-        # `Tprime0` exists so the ENERGY RELAXATION is testable.  Every gate that starts at T′ = T
+        # `Tprime0` exists so the energy relaxation is testable.  Every gate that starts at T′ = T
         # exercises the energy equation only through the geometry terms, and a source that failed to
         # reheat the charm toward the bath would pass all of them — which is exactly what happened.
         Tp0 = Tprime0 === nothing ? T : Float64(Tprime0 isa Function ? Tprime0(r) : Tprime0)
@@ -498,7 +498,7 @@ function solve_M1(grid::M1Grid1D, α0::Vector{Float64}, νr0::Vector{Float64},
             @info @sprintf("M1 τ=%.3f dt=%.4f steps=%d floored=%d", τ, dt, step, nbad[])
     end
 
-    # ⚠ THE OUTPUT CONTRACT IS main2IS2's, EXACTLY: `r_grid`/`t_grid` and (Nr, Nt) arrays.  A
+    # The output contract is main2IS2's, exactly: `r_grid`/`t_grid` and (Nr, Nt) arrays.  A
     # drop-in replacement that returns its own key names and its own array orientation is not a
     # drop-in — and a transposed field read through the wrong convention is silent, not an error.
     Nt = length(snaps_τ)
@@ -526,7 +526,7 @@ end
 function _snapshot(U, τ, grid::M1Grid1D, bg::M1Background, M, T_floor, eos)
     Nr = length(grid.r); τs = max(τ, 1e-12)
     n_a = zeros(Nr); ν_a = zeros(Nr); α_a = zeros(Nr); T_a = zeros(Nr); w_a = zeros(Nr)
-    Nt_a = zeros(Nr)                                   # N^τ: the density that is CONSERVED
+    Nt_a = zeros(Nr)                                   # N^τ: the density that is conserved
     qN, QE, QM = U
     @inbounds for i in 1:Nr
         r = grid.r[i]; jac = τs*max(r, 1e-12)

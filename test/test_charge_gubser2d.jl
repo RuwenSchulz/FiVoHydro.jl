@@ -1,19 +1,19 @@
 # ==============================================================================
-# test/test_charge_gubser2d.jl — GATE G3g: CHARGE TRANSPORT ON GUBSER FLOW.
+# test/test_charge_gubser2d.jl — gate G3g: charge transport on Gubser flow.
 #
 # The charge sector's quantitative checks were a Fick-diffusion measurement on a
-# STATIC UNIFORM background (2%) and an exact but one-dimensional reduction (D2).
+# static uniform background (2%) and an exact but one-dimensional reduction (D2).
 # Neither exercises charge transport on a non-trivial 2-D flow. This does.
 #
 # ---------------------------------------------------------------------------
-# THE EXACT STATEMENT
+# The exact statement
 #
-# With kappa = 0 the charge obeys d_mu (n u^mu) = 0. For IDEAL CONFORMAL flow the
+# With kappa = 0 the charge obeys d_mu (n u^mu) = 0. For ideal conformal flow the
 # entropy obeys the same equation, and s = a T^3, so
 #
 #       n / T^3   is conserved along the flow, exactly.
 #
-# Seed it UNIFORM and it must stay uniform in space and constant in time, on a
+# Seed it uniform and it must stay uniform in space and constant in time, on a
 # background with u^r reaching ~0.9c. That is a sharper statement than comparing
 # n to a profile: it is a single number that must not move, so there is nothing
 # to fit and no normalisation to get wrong.
@@ -25,10 +25,10 @@
 #
 # needs no knowledge of A(T) at all.
 #
-# 🔴 THE VACUUM CUT DESTROYS CHARGE, AND IT IS NOT SMALL HERE.
+# The vacuum cut destroys charge, and it is not small here.
 #
 # With the production T_vac_cut = 0.05, Gubser's tail crosses that isotherm at
-# r = 7.9 fm at tau = 2 - INSIDE the box - and every cell beyond it is zeroed,
+# r = 7.9 fm at tau = 2 - inside the box - and every cell beyond it is zeroed,
 # taking its charge. Measured, with everything else fixed:
 #
 #     T_vac_cut   0.05      0.02      0.01      0.005
@@ -38,7 +38,7 @@
 # The loss falls 62x and then saturates as the cut radius leaves the box, while
 # the core invariant does not move at all - so the two effects separate cleanly,
 # and the residual 1e-4 is genuine outflow. It is also why dQ was independent of
-# BOX SIZE (10 vs 14 fm) and of resolution, which is what ruled out both boundary
+# box size (10 vs 14 fm) and of resolution, which is what ruled out both boundary
 # outflow and discretisation before this scan was run.
 #
 # Practically: charge is lost wherever the fluid is colder than T_vac_cut. On the
@@ -46,7 +46,7 @@
 # charm, but it is not a property of the scheme - it is a property of how much
 # charge sits below the cut.
 #
-# ⚠ This tests ADVECTION, not diffusion. With kappa > 0 the exact solution is
+# This tests advection, not diffusion. With kappa > 0 the exact solution is
 # destroyed: alpha = log(C T^3 / n(T,0)) is not spatially uniform (n(T,0) is not
 # proportional to T^3), so grad(alpha) != 0 and the diffusion current acts. That
 # is why the gate runs kappa = 0, and why the Fick test on a uniform background
@@ -66,18 +66,18 @@ const H = hydro2d
 const QG   = 1.0
 const TAU0 = 1.0
 const TC0  = 0.6
-# BOX = 14, not 10: Gubser expands to v ~ 0.9 and with outflow boundaries the
-# charge that leaves the box is REAL, not an error. At +-10 fm it costs 6.1e-3 of
-# the total by tau = 2, and being physical it is resolution-INDEPENDENT (measured
+# Box = 14, not 10: Gubser expands to v ~ 0.9 and with outflow boundaries the
+# charge that leaves the box is real, not an error. At +-10 fm it costs 6.1e-3 of
+# the total by tau = 2, and being physical it is resolution-independent (measured
 # 6.22 / 6.12 / 6.07 e-3 at N = 100 / 200 / 400), which is how you can tell.
 const BOX  = 14.0
 const RCMP = 3.0
 const EOS  = H.ConformalHQEOS()
 const TSCALE = hydro.gubser_Tscale_from_center_T(TAU0, QG, TC0)
-# 🔴 THE AMPLITUDE IS PART OF THE TEST, not a free choice. ConformalHQEOS's
+# The amplitude is part of the test, not a free choice. ConformalHQEOS's
 # heavy-quark sector is a Boltzmann gas with P_hq = n T, so unlike LatticeHRGEOS
-# (dP/dmu = 0 exactly) the charge DOES contribute to the pressure. At n = 1 at the
-# centre that is 0.8% of P, the flow is then NOT the ideal conformal Gubser
+# (dP/dmu = 0 exactly) the charge does contribute to the pressure. At n = 1 at the
+# centre that is 0.8% of P, the flow is then not the ideal conformal Gubser
 # solution, and n/T^3 is not exactly conserved - the reference is wrong, not the
 # solver. Measured, scaling the amplitude down:
 #
@@ -87,7 +87,7 @@ const TSCALE = hydro.gubser_Tscale_from_center_T(TAU0, QG, TC0)
 #   0.01        8.11e-5    2.03e-3     5.20e-4     1.97
 #   0.001       8.11e-6    2.02e-3     5.08e-4     1.99
 #
-# The order goes to 2 as the back-reaction goes to zero. Charge transport IS
+# The order goes to 2 as the back-reaction goes to zero. Charge transport is
 # second order; the first version of this gate reported 0.85 and blamed the
 # solver. n = 0.01 at the centre keeps the tracer approximation exact to 8e-5,
 # and the transport accuracy is independent of the amplitude (it is linear in n).
@@ -104,7 +104,7 @@ end
 function run_charge(N, τf)
     g = H.make_grid2d(N, N; xmax = BOX, ymax = BOX)
     # kappa = 0: pure advection. T_vac_cut lowered to 0.01 so the test measures
-    # TRANSPORT rather than the vacuum treatment - see the note below.
+    # transport rather than the vacuum treatment - see the note below.
     m = H.build_model_2d(; eos = EOS, enable_shear = false, enable_bulk = false,
                            enable_diff = false, T_vac_cut = 0.01)
     L = m.layout
@@ -129,7 +129,7 @@ function run_charge(N, τf)
 
     # the invariant, and the density against the analytic profile
     worst = 0.0; sN = 0.0; sNa = 0.0; nc = 0; asym = 0.0; Q1 = 0.0
-    # the same, restricted to the DENSE CORE: the invariant converges slowly at the
+    # the same, restricted to the dense core: the invariant converges slowly at the
     # dilute edge, where alpha is large and the floors bite, and mixing the two
     # hides which is which.
     worst_c = 0.0; sNc = 0.0; sNac = 0.0
@@ -174,7 +174,7 @@ end
         @test r.nc > 100
         @test r.asym < 1e-11          # the flow is symmetric; so must the charge be
     end
-    # THE INVARIANT: n/T^3 must not move
+    # The invariant: n/T^3 must not move
     @test rs[end].worst_c < 1e-3
     oi = log2(rs[2].worst_c/rs[3].worst_c)
     oc = log2(rs[2].L2c/rs[3].L2c)
@@ -182,10 +182,10 @@ end
             rs[1].worst_c, rs[2].worst_c, rs[3].worst_c, oi,
             rs[1].L2c, rs[2].L2c, rs[3].L2c, oc)
     @test rs[end].L2c < 2e-3      # measured 1.21e-3 at N = 400
-    # SECOND ORDER, once the reference is exact (see the amplitude note above).
+    # Second order, once the reference is exact (see the amplitude note above).
     @test oc > 1.5
     @test oi > 1.5
-    # charge lost through the outflow boundary is PHYSICAL - Gubser expands past
+    # charge lost through the outflow boundary is physical - Gubser expands past
     # the box - so this is bounded, not asserted at round-off, and its
     # resolution-independence is what identifies it as outflow.
     @printf("  charge lost: %.2e %.2e %.2e (with T_vac_cut = 0.01; at the production 0.05 it is 6.2e-3)\n",

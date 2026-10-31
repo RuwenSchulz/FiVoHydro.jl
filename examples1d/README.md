@@ -1,6 +1,6 @@
 # FiVo 1+1D — examples
 
-> ⚠ Paths beginning `Julia/Projects/…` or `Tex/…` name the **private research repository** this
+> Note: paths beginning `Julia/Projects/…` or `Tex/…` name the **private research repository** this
 > package is developed in. They are cited for provenance — so a number can be traced to the script
 > that produced it — and are not links you can follow from a clone of this package.
 
@@ -17,11 +17,11 @@ julia -t auto --project=Julia/FiVoHydro.jl Julia/FiVoHydro.jl/examples1d/01_firs
 | 02 switching terms off | the `terms` interface in both 1+1D solvers. A fireball in the bulk solver with its first-moment terms removed by ingredient: `:homogeneous` ≡ shipped bit for bit, and the ∇T and inertial terms cancel as a pair. Then its T(τ, r), u^r(τ, r) as the frozen background of the charm IS2 solver, with the second moment's terms switched the same way | 35 s |
 | 03 analytic benchmarks | the solvers against known results, as pictures: ideal Bjorken (orders 2 and 3), viscous Bjorken with shear, bulk and the λ couplings vs the DNMR ODEs, viscous Gubser vs its semi-analytic solution at three resolutions, and the charm diffusion mode through the bulk and IS2 solvers vs its closed ODE | 67 s |
 
-⚠ **Running these from a standalone clone**: the commands above are written as they are run inside the
+**Running these from a standalone clone**: the commands above are written as they are run inside the
 research repository this package is developed in. From a clone of `FiVoHydro.jl` alone, drop the
 prefix — `julia -t auto --project=. examples1d/01_first_run.jl`. Nothing else changes.
 
-⚠ **`Plots` is not a dependency of this package.** These examples `using Printf, Plots`, and
+**`Plots` is not a dependency of this package.** These examples `using Printf, Plots`, and
 `Plots` is in neither `Project.toml` nor `Manifest.toml` — so `--project=Julia/FiVoHydro.jl`
 finds it only through the shared default environment, and a fresh clone will fail at the
 `using`. Install it into your default environment (`julia -e 'using Pkg; Pkg.add("Plots")'`)

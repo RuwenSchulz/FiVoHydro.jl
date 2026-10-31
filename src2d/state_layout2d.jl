@@ -4,13 +4,13 @@
 # State layout for the 2+1D bulk+charge solver. Counterpart of
 # src/state_layout.jl.
 #
-# CONSERVED SET (see TWOD_PROGRAM.md §1):
+# Conserved set (see TWOD_PROGRAM.md §1):
 #     Dtau = τ J^τ        E = T^{ττ}        Sx = T^{τx}       Sy = T^{τy}
 # Only Dtau carries the explicit τ weight; the τ factor for E and S^i is absorbed
 # into the geometric source. This mirrors the 1-D convention exactly
 # (src/primrec.jl:778-780), so the two solvers can be compared field by field.
 #
-# ADVECTED DISSIPATIVE DOFS (relaxed by operator splitting, not conserved):
+# Advected dissipative dofs (relaxed by operator splitting, not conserved):
 #     nux, nuy                 charge diffusion current ν^x, ν^y
 #     Pi                       bulk pressure Π
 #     pixx, pixy, piyy, pieta  shear (pieta = π^η_η = τ²π^{ηη}; one redundant dof,
@@ -64,7 +64,7 @@ function make_layout2d(; with_charge::Bool = true, with_bulk::Bool = true,
     with_charge && append!(names, (:nux, :nuy))
     with_bulk   && push!(names, :Pi)
     with_shear  && append!(names, (:pixx, :pixy, :piyy, :pieta))
-    # The CHARM second moment (consistent_m2). Same four-dof storage as the medium
+    # The charm second moment (consistent_m2). Same four-dof storage as the medium
     # shear plus the trace channel; passive at c_M = 0, so these are advected and
     # relaxed but never enter primitive recovery or the fluxes.
     with_m2     && append!(names, (:pQxx, :pQxy, :pQyy, :pQeta, :PiQ))

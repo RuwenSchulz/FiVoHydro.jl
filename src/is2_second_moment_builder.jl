@@ -166,7 +166,7 @@ function build_IS2_system!(
 
     # NOTE: the legacy At/Ax[3:5,2] (ν_r-derivative coupling into the second-moment
     # rows) and the legacy src[3:5] are already the faithful Fluidum values — column 2
-    # (ν_r) is NOT transformed by the diagonal change of variables M=diag(1,1,-1,-1/r⁴,-1),
+    # (ν_r) is not transformed by the diagonal change of variables M=diag(1,1,-1,-1/r⁴,-1),
     # so they are kept as-is.  The only physical-basis correction is the ∂_r(−1/r⁴)
     # Jacobian source term below (Ax_legacy[:,4]·4πQperp/r⁵).  The previously hand-rolled
     # ur²-coefficient replacement and two-stage source subtraction were spurious and are

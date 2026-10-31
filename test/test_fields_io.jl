@@ -1,20 +1,20 @@
 # ==============================================================================
 # test/test_fields_io.jl — gate IO: save_fields / load_fields round-trip, all three solvers.
 #
-# WHY IT EXISTS (2026-09-14). `src/fields_io.jl` is the package's one output format —
+# Why it exists (2026-09-14). `src/fields_io.jl` is the package's one output format —
 # README.md §4 documents its schema and promises three things:
 #
 #   (1) the fields come back exactly as the solver returned them,
-#   (2) the file also carries WHAT PRODUCED THEM — the resolved term switches, the
+#   (2) the file also carries what produced them — the resolved term switches, the
 #       `show_equations` printout, every scalar knob, the git revision,
-#   (3) it is written in PLAIN TYPES, so it reads back without FiVo loaded.
+#   (3) it is written in plain types, so it reads back without FiVo loaded.
 #
 # None of that was exercised anywhere: at the time this file was written `save_fields`
 # and `load_fields` had zero callers in the package, zero in `phd-git`, and appeared in
 # no test and no example. A documented I/O format that nothing reads is a format that
 # breaks the first time a field is added to a model — silently, in someone's archive.
 # Claim (3) is the one that cannot be checked in-process, so part (d) re-opens the file
-# in a SUBPROCESS that loads only JLD2 and never touches FiVo.
+# in a subprocess that loads only JLD2 and never touches FiVo.
 #
 #   julia --project=Julia/FiVoHydro.jl Julia/FiVoHydro.jl/test/test_fields_io.jl
 # ==============================================================================
@@ -123,15 +123,15 @@ function main()
         @test d3.terms.fm_inertial == false                  # `without(:acceleration)` reached the file
         @test d3.fields["n"] == is2["n"]
 
-        # ------------------------------------------- (d) it reads WITHOUT FiVo loaded
+        # ------------------------------------------- (d) it reads without FiVo loaded
         # The documented promise is "plain types only". Checked in a subprocess that
         # `using JLD2` and nothing else: if any value needed a FiVo type to reconstruct,
         # JLD2 hands back a reconstructed placeholder and the type test below fails.
         probe = joinpath(TMPDIR, "probe.jl")
         write(probe, """
-            # NOTE: everything is inside a function on purpose — an `ok` accumulated in a
+            # Note: everything is inside a function on purpose — an `ok` accumulated in a
             # top-level `for` (or in a `do` block) is a new local, which is how a PASS/FAIL
-            # check silently passes here (project notes, trap 1).
+            # check silently passes here (Julia soft scope).
             using JLD2
             # An IS2 result is a Dict and carries its own `terms` NamedTuple beside the arrays,
             # so a NamedTuple of Bools is a legal leaf here too.
@@ -155,7 +155,7 @@ function main()
             """)
         JLBIN = joinpath(Sys.BINDIR, Base.julia_exename())
         plain = success(run(ignorestatus(`$JLBIN --project=$_ROOT $probe $p1 $p2 $p3`)))
-        println("  (d) re-read in a process with only JLD2 loaded: ", plain ? "plain types" : "NOT plain")
+        println("  (d) re-read in a process with only JLD2 loaded: ", plain ? "plain types" : "not plain")
         @test plain
     end
 end

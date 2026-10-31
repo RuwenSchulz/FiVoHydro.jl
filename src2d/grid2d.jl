@@ -6,7 +6,7 @@
 # puts r=0 on a face and needs odd-parity ghost reflection, the transverse plane
 # is a plain Cartesian box. Boundaries are outflow on all four sides.
 #
-# FLAT INDEXING is the load-bearing choice of this port. State is stored as
+# Flat indexing is the load-bearing choice of this port. State is stored as
 # U[a, i] with a single cell index
 #
 #       i = (ix - 1) * Nytot + iy,        ix, iy ∈ 1:Nxtot, 1:Nytot

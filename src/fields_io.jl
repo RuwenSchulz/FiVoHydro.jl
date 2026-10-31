@@ -1,5 +1,5 @@
 # ==============================================================================
-# src/fields_io.jl — save a solver's output WITH what produced it, and load it back.
+# src/fields_io.jl — save a solver's output with what produced it, and load it back.
 # Shared by the three drivers (main.jl, main2D.jl, main2IS2.jl).
 #
 #     f = fields_1d(g, U, m; τ = res.τ, work = res.work)        # or fields_2d, or an IS2 Dict
@@ -12,7 +12,7 @@
 # knob), every scalar field of the model struct, and the git revision of the solver
 # (with a "-dirty" suffix if its tree had uncommitted changes).
 #
-# SCHEMA (JLD2, plain types only — readable without FiVo loaded):
+# Schema (JLD2, plain types only — readable without FiVo loaded):
 #     "fields"        the output as the solver returned it: a NamedTuple of arrays
 #                     (fields_1d / fields_2d) or a Dict{String,Any} (run_static_IS2_test)
 #     "solver"        "FiVo 1+1D bulk" | "FiVo 2+1D" | "FiVo 1+1D charm IS2"

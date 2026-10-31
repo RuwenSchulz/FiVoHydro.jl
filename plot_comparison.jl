@@ -2,7 +2,7 @@
 # ==============================================================================
 # plot_compare_fluidum_vs_FV_minimal_scaled_n.jl
 #
-# Compare TWO snapshot folders (same naming: snapshot_tau_*.csv) and overlay BOTH
+# Compare two snapshot folders (same naming: snapshot_tau_*.csv) and overlay both
 # for selected timesteps.
 #
 # IMPORTANT (Fluidum export conventions):
@@ -48,7 +48,7 @@ const OUTDIR = "plots_compare_ideal_fluidum_vs_FV"
 const R_PLOT_MAX = 20
 
 # Grid matching for overlays.
-# To compare point-by-point, resample BOTH datasets onto a shared r-grid.
+# To compare point-by-point, resample both datasets onto a shared r-grid.
 # Recommended default: use dataset B's grid (often coarser / smaller rmax).
 const MATCH_GRID = :B   # :A | :B
 
@@ -495,7 +495,7 @@ function main()
             # Resample both datasets to the same r-grid (same N and rmax).
             rC, yA, yB = _resample_pair(rA, yA, rB, yB)
 
-            # Apply requested scaling ONLY for dataset B density
+            # Apply requested scaling only for dataset B density
             if sym == :n
                 yB = yB .* (rC .* s.τB)
             end

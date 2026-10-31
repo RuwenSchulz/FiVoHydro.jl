@@ -4,7 +4,7 @@ Every equation the two 1+1D solvers integrate, one term at a time: what it is, w
 code, how to switch it off, and which gate checks it. The 2+1D twin is [`EQUATIONS2D.md`](EQUATIONS2D.md);
 the front door is [`README.md`](README.md).
 
-> ⚠ Paths beginning `Julia/Projects/…` or `Tex/…` name the **private research repository** this
+> Paths beginning `Julia/Projects/…` or `Tex/…` name the **private research repository** this
 > package is developed in. They are cited for provenance — so a number can be traced to the script
 > that produced it — and are not links you can follow from a clone of this package.
 
@@ -40,11 +40,11 @@ In radial symmetry every tensor is diagonal in the triad $(l, \hat\phi, \hat\eta
 independent channels, $\pi_\phi$ and $\pi_\eta = \tau^2\pi^{\eta\eta}$, with $\pi_l = -\pi_\phi - \pi_\eta$. Three kinds of
 term vanish **identically** here and are carried only by the 2+1D solver: any vorticity coupling (a radial flow has
 none), and the Δ-projector on $D\pi$ in these channels (they are orthogonal to the $(\tau, r)$ plane the flow lives in).
-The switches for them are accepted in 1+1D and do nothing (`src/terms.jl`, "RADIAL SYMMETRY").
+The switches for them are accepted in 1+1D and do nothing (`src/terms.jl`, "Radial symmetry").
 
 **The ∂_τ history.** $\partial_\tau u^r$, $\partial_\tau\alpha$ and $\partial_\tau T$ are differenced against the
-previous step (`work.y_prev`, `alpha_prev`, `T_prev`), NaN-seeded, and dropped on the first step. ⚠ Until
-2026-09-11 `y_prev` was copied at the START of the relaxation, where it holds the last RK stage, not the previous
+previous step (`work.y_prev`, `alpha_prev`, `T_prev`), NaN-seeded, and dropped on the first step. Until
+2026-09-11 `y_prev` was copied at the start of the relaxation, where it holds the last RK stage, not the previous
 step: $\partial_\tau u^r$ came out at about 4% of its value (§8).
 
 ---
@@ -99,7 +99,7 @@ under which the first term keeps its sign and the second flips.
 Coefficients: $\eta = (\eta/s)\,s\,\hbar c$, $\tau_\pi = \eta/(C_s T s)$ (`eta_over_s`, `tauShear_coeff` $= C_s$); every
 second-order coefficient is a factor times its relaxation time (`deltaShear_factor` × τ_π, …).
 
-> ⚠ **Defaults differ between the two entry points.** `build_model_1d` defaults to δ_ππ = 4/3 τ_π and C_s = 0.2, the
+> **Defaults differ between the two entry points.** `build_model_1d` defaults to δ_ππ = 4/3 τ_π and C_s = 0.2, the
 > same as the 2+1D solver. The production driver `run_sim_ideal_diff_visc` defaults to δ_ππ = 0 and C_s = 1, and its
 > production callers pass 4/3 and 0.2 explicitly.
 
@@ -152,15 +152,15 @@ $(\nu\cdot\nabla u)^r = \nu^r(\partial_r u^r + v\partial_\tau u^r)$, $h = mK_3/K
 | $-\delta_{nn}\theta\nu$, $-\lambda_{nn}\sigma_l\nu$ | ″ | `deltaN_factor`, `lambda_NN_factor` | — |
 
 `hq_consistent_extras` is **the same function** the charm IS2 solver adds to its matrix source (§5). It returns
-$s^r$ with the source on the LEFT, $\tau_n\Delta D\nu + \nu + \kappa\nabla\alpha + s = 0$, and the relaxation, which
+$s^r$ with the source on the left, $\tau_n\Delta D\nu + \nu + \kappa\nabla\alpha + s = 0$, and the relaxation, which
 integrates the right-hand side, **subtracts** it. The switched path splits the shipped expression into its five
-terms, and T2 checks that the pieces sum to it (3e-15). ⚠ In radial Milne the $\nu\cdot\nabla u$ term and the flat part of $\theta$ are
+terms, and T2 checks that the pieces sum to it (3e-15). In radial Milne the $\nu\cdot\nabla u$ term and the flat part of $\theta$ are
 numerically equal. The shipped `2·∂_r u^r·h` is both of them, and the split separates them.
 
 **Physics checks** built into the gates:
 - T4. On an ideal fluid Euler gives $a = -\nabla^{\langle r\rangle}T/T$, and $n + T\partial_T n = nh/T$, so the
   pressure-gradient and inertial terms cancel **as a pair**. That is the hidden justification of the shipped
-  $\nabla\alpha$-only drive. Measured: each term alone moves ν by 16–18× the $\nabla\alpha$-driven current, while the
+  $\nabla\alpha$-only drive. Each term alone moves ν by 16–18× the $\nabla\alpha$-driven current, while the
   pair moves it by $7\cdot10^{-2}$ (Nr = 120) → $6\cdot10^{-3}$ (Nr = 480) away from the axis.
 - T3. `terms = :homogeneous` with `consistent_fm = true` reproduces `consistent_fm = false` bit for bit. The shipped row
   *is* the homogeneous-medium reduction.
@@ -204,7 +204,7 @@ $\partial n/\partial T = (n/T)(3 + zK_1/K_2)$, $\tau_M = (D_s z/2)K_4/K_3$, $\et
 
 Two systems, **not** superposable:
 
-* `consistent_m2 = false` — the SHIPPED rows (`_second_moment_eigen_rhs!`, the inverse of Fluidum's
+* `consistent_m2 = false` — the shipped rows (`_second_moment_eigen_rhs!`, the inverse of Fluidum's
   `HQ_const_BG_2nd_moment` matrix), with its $\sigma_{(\nu)}$ drive of the opposite sign (gate M3,
   `Tex/MaxEntHydro/diag_fivo_m2_gates.jl`). Not switchable term by term.
 * `consistent_m2 = true` — the covariant reduction in the transported triad (`hq_consistent_m2_rhs`,
@@ -270,11 +270,11 @@ grid in use and does not. **The onset is measured, not derived.** On the O+O bul
 
 **Refining the grid makes it worse** — an instability of the scheme, not a discretisation error, and it
 does not converge away. A 5× smaller Δτ changes nothing (43 vs 43 sign changes, amplitudes within
-10%), so no timestep rule can catch it and none was added. Measured here too: at Nr = 1000
-(dr = 0.0065 fm) the solve CRAWLS — τ = 0.61 in 22 min against τ = 6.0 in 50 min at Nr = 500. The
+10%), so no timestep rule can catch it and none was added. It shows here too: at Nr = 1000
+(dr = 0.0065 fm) the solve crawls — τ = 0.61 in 22 min against τ = 6.0 in 50 min at Nr = 500. The
 09-11 acausal-Gubser entry below is the same phenomenon: its runaway also grew with resolution.
 
-> ⚠ **Corrected 2026-09-14.** The first version of this entry also cited the 09-08 note "at
+> **Corrected 2026-09-14.** The first version of this entry also cited the 09-08 note "at
 > nr=1000–2000 the solve CFL-CRAWLS rather than failing" as a second sighting **in FiVo**. That was
 > wrong twice over: the line is about **Fluidum's** MIS solve, and about the longer **Pb+Pb** `t1`,
 > not O+O — see `Projects/AttractorPaper1/Code/momentum_thermalization/fluidum_oo/README.md`, which
@@ -283,7 +283,7 @@ does not converge away. A 5× smaller Δτ changes nothing (43 vs 43 sign change
 
 **The cross-code referee says the corrections went the right way.** `diag_bulk_backend_comparison.jl` puts
 both codes' splines on one 261×225 lattice and measures inside Σ_fo (32 522 cells). Measured 2026-09-08
-against the PRE-fix FiVo, and again 2026-09-14 against the fixed one: **T max 1.04 % → 0.29 %, T p95
+against the pre-fix FiVo, and again 2026-09-14 against the fixed one: **T max 1.04 % → 0.29 %, T p95
 0.83 % → 0.14 %, |Δu^r| max 0.0519 → 0.0092** — 3.6–5.9× better agreement between two independent codes,
 with central T matching to four digits at τ₀.
 
@@ -292,7 +292,7 @@ with central T matching to four digits at τ₀.
 `∂_τu^r` **inside `A_t`**: in `one_d_viscous_matrix_derived` (`Fluidum.jl/src/Matrix/viscous_generated.jl`)
 entry (5,2) — the Π row against the `∂_τu^r` column — is `ζ u^r/u^τ = ζv`, precisely the quantity
 `relax_dissipative!` reaches back a step for. Entry (5,5) is `τ_B u^τ` and the two shear rows carry
-`−2u^r η/(3R²u^τ)`. Solving for all five `∂_τφ` together makes the term implicit. **Measured:**
+`−2u^r η/(3R²u^τ)`. Solving for all five `∂_τφ` together makes the term implicit.
 Fluidum's O+O bulk is grid-converged at 600/900/1200/1500 points over `rmax = 6.5` — dr down to
 **0.0043 fm, 3× finer than where FiVo rings** — all reaching τ = 6 with `T(r)` and `ν^r(r)`
 overlaying, and its stored O+O bulk passes the ringing gate (worst 2 sign changes, |d²T| decaying
@@ -300,15 +300,15 @@ overlaying, and its stored O+O bulk passes the ringing gate (worst 2 sign change
 filter is a stopgap that is measured to work. Neither code dominates: in the **charm current**
 Fluidum's explicit Tsit5 on the coupled IS matrix overshoots by 3.6× at τ₀ and ~70× by τ = 4, where
 FiVo's operator-split exact exponential relaxation is unconditionally stable. Each is stiff where
-the other is not. ⚠ The 2+1D cross-code gate (15/15) compares terms at a point and would not have
+the other is not. The 2+1D cross-code gate (15/15) compares terms at a point and would not have
 caught this: it is blind to long-time stability on a fine grid. `dtau_u_smooth_len` (fm, default 0.0 = off = every result before this date, bit for
-bit) band-limits ∂_τu^r at a fixed PHYSICAL length before use, so the term is grid-convergent. The
+bit) band-limits ∂_τu^r at a fixed physical length before use, so the term is grid-convergent. The
 check that it removes the artefact and not physics: the limited dr = 0.013 run agrees with the
-INDEPENDENT stable dr = 0.026 run to 1e-3 relative in T inside the fireball and to 0.08% in max|Π|,
+independent stable dr = 0.026 run to 1e-3 relative in T inside the fireball and to 0.08% in max|Π|,
 while the raw dr = 0.013 run additionally carries a 4% inflated max|π^r_r|. O+O production sets
 0.10 fm (`OO_BG_DTAUUSMOOTH`). `diag.dtau_ur_q_max` reports whether ∂_τu^r is grid-scale at all —
-measured 2.36 (dr=0.013, rings hard), 2.16 (dr=0.026, rings mildly), 0.014 (limited); it says IN THE
-BAND, not how bad. run1d_gates 9/9 with the change.
+measured 2.36 (dr=0.013, rings hard), 2.16 (dr=0.026, rings mildly), 0.014 (limited); it says in the
+band, not how bad. run1d_gates 9/9 with the change.
 
 *Not established here:* whether the Pb+Pb bulk (`bulk_background{solver=fivo}`, Nr=800, rmax=20 ⇒
 dr = 0.025 fm) is affected. It sits just on the stable side of the O+O measurement, but that was
@@ -352,7 +352,7 @@ Earlier corrections (τ_n short by $g_{hq}$, the ∂_τα history, the α floor,
 
 ## 9. Time integration and the operator split
 
-⚠ §9–§11 were added on 2026-09-14, after §8; the corrections log stays **§8** because six files across the
+§9–§11 were added on 2026-09-14, after §8; the corrections log stays **§8** because six files across the
 repository cite it by that number.
 
 **Bulk solver** (`src/timestepper.jl`, `src/api1d.jl`):
@@ -362,7 +362,7 @@ repository cite it by that number.
 | advection | SSPRK2 (Heun) on the conserved set, with MOOD; `integrator = :ssprk3` is third order for smooth ideal flow and runs without MOOD |
 | step | $\Delta\tau = \min\big(\mathrm{CFL}\,dr/a_{\max},\ \mathrm{CFL}_\tau\,\tau\big)$, defaults 0.2 and 0.05, then capped by the parabolic limit `diff_dt_coeff` $dr^2/\kappa_{\rm eff}$ and by `shear_dt_coeff`$\,\tau_\pi$, `bulk_dt_coeff`$\,\tau_\Pi$ when those sectors are on (`compute_dt_from_work`, `main.jl`) |
 | relaxation | once per accepted step, on the updated state at $\tau + \Delta$ (`relax_dissipative!`), between two rounds of floors/admissibility — first order in $\Delta\tau$ |
-| $\partial_\tau$ history | $u^r$, $\alpha$, $T$ of the previous **step** (`work.y_prev`, `alpha_prev`, `T_prev`), NaN-seeded and dropped on step one; `reset_history = false` continues a run. ⚠ this is the history that was being read at the wrong point until 2026-09-11 (§8), and the one `dtau_u_smooth_len` band-limits since 2026-09-13 |
+| $\partial_\tau$ history | $u^r$, $\alpha$, $T$ of the previous **step** (`work.y_prev`, `alpha_prev`, `T_prev`), NaN-seeded and dropped on step one; `reset_history = false` continues a run. This is the history that was being read at the wrong point until 2026-09-11 (§8), and the one `dtau_u_smooth_len` band-limits since 2026-09-13 |
 | failure handling | stage → BC → $\tilde D$ positivity → floors → θ-admissibility → $S$–$E$ bound → MOOD (first order locally, up to `max_stage_retries` = 3) → halve $\Delta\tau$ (up to 24 times) |
 
 Order: 2.00 on ideal Bjorken (SSPRK2), 2.99 with SSPRK3 (gate A1); 1.8 on viscous Gubser in $T$ (A4).
@@ -439,7 +439,7 @@ $N_r$ = 200, −18.7 % at 400) is a stencil defect, not truncation.
 $T$ recovers its **design order**. Cell 1's own order goes 1.24 → 1.86, and $\bar\pi$'s there stops
 stagnating and converges at ≈ 2.
 
-⚠ **The three changes act together.** Enabling the reconstruction *alone* makes cell 1 **worse**
+**The three changes act together.** Enabling the reconstruction *alone* makes cell 1 **worse**
 (−18.7 % → −38 %), because a second-order face flux then feeds a cell whose momentum is still being
 zeroed. An earlier pass measured exactly that combination, found it traded $T$ for $\bar\pi$, and
 rejected it — correctly, for that combination.
@@ -468,7 +468,7 @@ the *face* radius instead of the two cell centres.
   (`src2d/rhs2d.jl`: "no special first-physical-cell treatment").
 - **Every pre-2026-09-15 number**, via `FIVO_AXIS_CELL_EXACT=0`, bit for bit.
 
-⚠ **This moves 1-D results.** A Woods–Saxon fireball barely notices (it is flat at the axis:
+**This moves 1-D results.** A Woods–Saxon fireball barely notices (it is flat at the axis:
 self-convergence 9.74e-4 → 9.41e-4 at $N_r$ = 200), but anything with structure near $r = 0$ moves.
 
 ---

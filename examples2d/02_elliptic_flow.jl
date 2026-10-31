@@ -2,29 +2,29 @@
 #=
 02 — elliptic flow: the reason to run 2+1D at all.
 
-An almond-shaped fireball converts its SPATIAL eccentricity ε₂ into a MOMENTUM anisotropy, because
+An almond-shaped fireball converts its spatial eccentricity ε₂ into a momentum anisotropy, because
 the pressure gradient is steeper along the short axis. In 1+1D this number does not exist. Here it
 is built from an analytic elliptic initial condition and measured as a function of the dissipative
 sectors, which is the comparison the coefficients are actually tuned against.
 
-WHAT TO COPY FROM THIS FILE
+What to copy from this file:
   * a hand-built (non-axisymmetric) IC, and the `finalize_ic!` that makes it admissible;
-  * the energy-weighted momentum anisotropy, restricted to cells ABOVE freeze-out;
-  * the sector ladder — ideal / +shear / +shear+bulk — run from ONE initial condition.
+  * the energy-weighted momentum anisotropy, restricted to cells above freeze-out;
+  * the sector ladder — ideal / +shear / +shear+bulk — run from one initial condition.
 
-⚠ THE REPO'S OWN INITIAL CONDITIONS ARE AZIMUTHALLY SYMMETRIC BY CONSTRUCTION. `data/initial_
+The repo's own initial conditions are azimuthally symmetric by construction. `data/initial_
 profiles_physical.csv` is r,T,α on 1002 radial points because the IC builder φ-averages every binary
-collision upstream of FiVo (TWOD_PROGRAM.md §0). Running those in 2+1D is a VALIDATION exercise —
+collision upstream of FiVo (TWOD_PROGRAM.md §0). Running those in 2+1D is a validation exercise —
 the 2-D answer must reproduce the 1-D one — and produces no elliptic flow at all. Any ε₂ here comes
 from the analytic deformation below, not from the data.
 
-⚠ MEASURE THE RESPONSE, NOT THE ANISOTROPY. ε₂ → anisotropy is the transfer function; quoting the
+Measure the response, not the anisotropy. ε₂ → anisotropy is the transfer function; quoting the
 output alone hides whether a change moved the medium or moved the initial condition. The ε₂ = 0
 control run is printed first for exactly that reason: it must return identically zero.
 =#
 ENV["GKSwstype"] = "100"
 using Printf, Plots
-# Figure style, shared by every example in BOTH packages (2026-09-14). dpi 200 and the larger
+# Figure style, shared by every example in both packages (2026-09-14). dpi 200 and the larger
 # fonts are for the GitHub READMEs: they render an image at container width (~900 px), so a
 # 1700-px-wide figure is downscaled and 8 pt tick labels turn to mush. Keep the two packages
 # identical — a reader comparing FiVo and Fluidum plots should not be reading two house styles.
@@ -32,12 +32,12 @@ gr(); default(; fontfamily = "sans-serif", framestyle = :box, grid = false, dpi 
                titlefontsize = 11, guidefontsize = 10, tickfontsize = 9, legendfontsize = 8,
                foreground_color_legend = nothing, background_color_legend = RGBA(1,1,1,0.75),
                left_margin = 9Plots.mm, bottom_margin = 6Plots.mm, right_margin = 3Plots.mm,
-               colorbar_titlefontsize = 8,   # ⚠ at 10 pt the colorbar TITLE overlaps its own
+               colorbar_titlefontsize = 8,   # at 10 pt the colorbar title overlaps its own
                                              # tick labels on every map panel (measured on ex10)
                top_margin = 2Plots.mm)
-# ⚠ the margins are NOT cosmetic. Raising the font sizes above without them silently DROPS the axis
+# The margins are not cosmetic. Raising the font sizes above without them silently drops the axis
 # labels and clips the y-label off the left edge — GR gives the axis whatever space is left after the
-# panel, and at dpi 200 with 10 pt guides there is none. Measured on ex01: "τ [fm/c]" vanished from
+# panel, and at dpi 200 with 10 pt guides there is none. On ex01, "τ [fm/c]" vanished from
 # all three panels and reappeared only once the margins were set.
 
 const _ROOT = normpath(joinpath(@__DIR__, ".."))
@@ -51,7 +51,7 @@ const T_FO = 0.1565            # freeze-out temperature: below it nothing reache
 
 """Run one sector setting on an ε₂-deformed production profile.
 
-The deformation is AREA PRESERVING (`a·b = 1`), so the three ε₂ values are the same fireball
+The deformation is area preserving (`a·b = 1`), so the three ε₂ values are the same fireball
 squeezed, not three fireballs of different size — otherwise the comparison would be confounded by
 the total entropy."""
 function run_case(N, eps2; shear, bulk, diff, tauf = TAUF)
@@ -69,7 +69,7 @@ function run_case(N, eps2; shear, bulk, diff, tauf = TAUF)
         r = hypot(g.xC[ix]/a, g.yC[iy]/b)
         H.set_cell!(U, H.lin(g, ix, iy), Float64(itpT(r)), Float64(itpF(r)), 0.0, 0.0, TAU0, m)
     end
-    H.finalize_ic!(U, g, m; τ0 = TAU0)          # ⚠ never skip this on a hand-built IC
+    H.finalize_ic!(U, g, m; τ0 = TAU0)          # never skip this on a hand-built IC
 
     τs = Float64[]; an = Float64[]
     anisotropy(wk, Uu) = begin
@@ -89,7 +89,7 @@ function run_case(N, eps2; shear, bulk, diff, tauf = TAUF)
 end
 
 const N = 150
-println("\n  ε₂ = 0 CONTROL — an axisymmetric IC must give identically zero anisotropy:")
+println("\n  ε₂ = 0 control — an axisymmetric IC must give identically zero anisotropy:")
 _, a0, _ = run_case(N, 0.0; shear = true, bulk = true, diff = true, tauf = 4.0)
 @printf("    anisotropy = %+.3e   (%s)\n", a0[end], abs(a0[end]) < 1e-12 ? "OK" : "SUSPECT")
 
@@ -108,8 +108,8 @@ end
 savefig(plt, joinpath(FIG, "ex02_elliptic_flow.png"))
 println("\n  -> ", joinpath(FIG, "ex02_elliptic_flow.png"))
 println("""
-  READING IT
-    Shear viscosity REDUCES the anisotropy — it resists the differential expansion that builds it,
+  Reading it
+    Shear viscosity reduces the anisotropy — it resists the differential expansion that builds it,
     which is the whole reason v₂ constrains η/s. Bulk viscosity reduces it further and more weakly.
     The build-up is steepest in the first ~3 fm/c and then saturates: by the time the medium is
     dilute the pressure gradients that drive it are gone. Nothing here is a v₂: turning this into

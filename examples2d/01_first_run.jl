@@ -3,19 +3,19 @@
 01 — the minimal correct 2+1D run, and the check to do before any other.
 
 Everything here is the API you will copy: grid, model, state, initial condition, driver, readout.
-The physics is deliberately trivial — a transversely UNIFORM state, which must evolve as Bjorken —
+The physics is deliberately trivial — a transversely uniform state, which must evolve as Bjorken —
 because that is the one configuration where 2+1D has a closed-form answer, so it separates "the
 solver works" from "my initial condition is what I think it is".
 
-⚠ THE ORDER MATTERS.  `set_cell!` writes primitives into conserved variables cell by cell; it does
-NOT apply floors, and a profile with a vacuum tail starts below the energy floor in its outer cells.
+The order matters.  `set_cell!` writes primitives into conserved variables cell by cell; it does
+not apply floors, and a profile with a vacuum tail starts below the energy floor in its outer cells.
 `finalize_ic!` is what makes the IC admissible, and skipping it is the single most common way to get
 a run that dies in the first few steps.  `initialize_uniform!` calls it for you; a hand-built IC
 must call it itself, as example 02 does.
 =#
 ENV["GKSwstype"] = "100"
 using Printf, Plots
-# Figure style, shared by every example in BOTH packages (2026-09-14). dpi 200 and the larger
+# Figure style, shared by every example in both packages (2026-09-14). dpi 200 and the larger
 # fonts are for the GitHub READMEs: they render an image at container width (~900 px), so a
 # 1700-px-wide figure is downscaled and 8 pt tick labels turn to mush. Keep the two packages
 # identical — a reader comparing FiVo and Fluidum plots should not be reading two house styles.
@@ -23,12 +23,12 @@ gr(); default(; fontfamily = "sans-serif", framestyle = :box, grid = false, dpi 
                titlefontsize = 11, guidefontsize = 10, tickfontsize = 9, legendfontsize = 8,
                foreground_color_legend = nothing, background_color_legend = RGBA(1,1,1,0.75),
                left_margin = 9Plots.mm, bottom_margin = 6Plots.mm, right_margin = 3Plots.mm,
-               colorbar_titlefontsize = 8,   # ⚠ at 10 pt the colorbar TITLE overlaps its own
+               colorbar_titlefontsize = 8,   # at 10 pt the colorbar title overlaps its own
                                              # tick labels on every map panel (measured on ex10)
                top_margin = 2Plots.mm)
-# ⚠ the margins are NOT cosmetic. Raising the font sizes above without them silently DROPS the axis
+# The margins are not cosmetic. Raising the font sizes above without them silently drops the axis
 # labels and clips the y-label off the left edge — GR gives the axis whatever space is left after the
-# panel, and at dpi 200 with 10 pt guides there is none. Measured on ex01: "τ [fm/c]" vanished from
+# panel, and at dpi 200 with 10 pt guides there is none. On ex01, "τ [fm/c]" vanished from
 # all three panels and reappeared only once the margins were set.
 
 const _ROOT = normpath(joinpath(@__DIR__, ".."))
@@ -37,12 +37,12 @@ using .hydro; using .hydro2d; const H = hydro2d
 const FIG = joinpath(@__DIR__, "figures"); isdir(FIG) || mkpath(FIG)
 
 const T0, ALPHA0, TAU0, TAUF = 0.45, -3.0, 0.4, 8.0
-# α = μ/T is held FIXED in the reference: on a uniform state with no charge gradient the charge
+# α = μ/T is held fixed in the reference: on a uniform state with no charge gradient the charge
 # equation reduces to τn = const, and for the lattice-HRG list dln n/dα = 1 exactly, so α is
 # constant along the Bjorken solution. Gate Gk of the ladder is what establishes that identity.
 
 # ── the model ───────────────────────────────────────────────────────────────────────────────────
-# Every dissipative sector is OFF by default (`build_model_2d` reproduces the bare ideal scheme),
+# Every dissipative sector is off by default (`build_model_2d` reproduces the bare ideal scheme),
 # so each one has to be asked for explicitly along with its coefficients.  The layout shrinks with
 # the sectors: with `enable_shear=false` the four shear dofs are not in the state vector at all,
 # which is what lets the ideal gates run the bare scheme rather than a viscous one carrying zeros.
@@ -59,14 +59,14 @@ H.initialize_uniform!(U, g, m, TAU0; T0 = T0, alpha0 = ALPHA0)
 # gradient, so the 2+1D solver must integrate exactly this:
 #     De = −(e + P + Π + π^η_η)/τ ,   τ_π Dπ^η_η = −π^η_η − 4η/(3τ) − δ_ππ π^η_η/τ ,
 #     τ_Π DΠ  = −Π − ζ/τ
-# ⚠ FiVo runs DNMR, not plain Israel–Stewart: `deltaShear_factor = 4/3` puts a −δ_ππ π θ term in
+# FiVo runs DNMR, not plain Israel–Stewart: `deltaShear_factor = 4/3` puts a −δ_ππ π θ term in
 # the shear equation.  Leave it out of the reference and the comparison is 10 % off — that term is
 # also the whole reason a Fluidum-vs-FiVo comparison must be run with δ_ππ = 0 to be like-for-like
 # (Julia/Projects/FiVoFluidumComparison/COMPARISON_2P1D.md §3).
 function bjorken_reference(tau0, tau1, T0, alpha0, m; nsub = 20_000)
     eos = m.eos
     # RK4, not Euler: at this resolution the reference must be far more accurate than the solver,
-    # otherwise the comparison measures the REFERENCE's truncation error. (Euler at nsub = 40_000
+    # otherwise the comparison measures the reference's truncation error. (Euler at nsub = 40_000
     # is already 8e-3 off in pi^eta_eta, which is the same size as the solver's own error.)
     function rhs(tau, y)
         T, pieta, Pi = y
@@ -122,15 +122,15 @@ umx = maximum(hypot(res.work.ux[H.lin(g,ix,iy)], res.work.uy[H.lin(g,ix,iy)])
 
 # ── why the agreement is 1e-3 and not 1e-13 ─────────────────────────────────────────────────────
 # The advection is SSPRK2 and converges at second order (gate G0 of the ladder measures exactly
-# 2.00). The DISSIPATIVE sectors are not advanced by the same integrator: they are relaxed by an
-# operator split, once per accepted step, so the whole scheme is FIRST order in the step size
+# 2.00). The dissipative sectors are not advanced by the same integrator: they are relaxed by an
+# operator split, once per accepted step, so the whole scheme is first order in the step size
 # whenever shear, bulk or diffusion is on. That is what the ladder below shows, and it is the reason
 # a viscous run needs a smaller CFL than an ideal one for the same accuracy.
 println("\n  operator-splitting order — the step size is set by CFLτ here, since a uniform")
 println("  state has no transverse signal at all:")
-# ⚠ JULIA SOFT SCOPE. `prev = e` inside a TOP-LEVEL `for` creates a new local every iteration, so
+# Julia soft scope. `prev = e` inside a top-level `for` creates a new local every iteration, so
 # reading `prev` from the previous one throws (or, in a PASS/FAIL gate, silently reports PASS —
-# that is trap #1 in the project notes). Put the loop in a function, as here.
+# a trap that has bitten this repository more than once). Put the loop in a function, as here.
 function splitting_ladder(g, m, ic, Tr)
     @printf("    %8s %14s %12s %8s\n", "CFLτ", "T(τ_f)", "|ΔT|/T", "steps")
     prev = NaN
@@ -145,7 +145,7 @@ function splitting_ladder(g, m, ic, Tr)
 end
 splitting_ladder(g, m, ic, Tr)
 println("    the ratio approaches 2 — first order, as the splitting requires. The coarsest rung is")
-println("    not asymptotic yet, which is exactly why a convergence claim needs THREE points.")
+println("    not asymptotic yet, which is exactly why a convergence claim needs three points.")
 
 plt = plot(layout = (1,3), size = (1150, 440), legend = :topright)
 plot!(plt[1], τs, Ts; label = "solver", xlabel = "τ  [fm/c]", ylabel = "T  [GeV]", title = "temperature")

@@ -3,17 +3,17 @@
 11 — the swirl showcase: a violently fluctuating event with an initial rotation, every transport
      sector on, run as long as the fluid lasts, rendered for the eye.
 
-Example 10 is the same idea on a REAL MC-Glauber event. This one asks a different question: what
-does the medium do when you hand it far more structure than a real event carries, AND spin it? The
+Example 10 is the same idea on a real MC-Glauber event. This one asks a different question: what
+does the medium do when you hand it far more structure than a real event carries, and spin it? The
 initial condition is deliberately extreme — twice the hot spots of example 04, a stronger
 modulation, and a rigid-body swirl laid on top — so that the vortical and dissipative physics is
 large enough to watch rather than to measure.
 
-⚠ THIS IS A PICTURE, NOT A MEASUREMENT. The IC is synthetic and tuned for visual drama; no number
+This is a picture, not a measurement. The IC is synthetic and tuned for visual drama; no number
 here belongs in a paper. The validated configurations are examples 04 (fluctuating), 07 (a real
 event) and 10 (the showcase), and the gates are ../test/run2d_gates.jl.
 
-THE TRAP THIS FILE INHERITS — and it is measured, not folklore. Example 04's header records what
+The trap this file inherits — and it is measured, not folklore. Example 04's header records what
 happens if you build T(x,y) from a bare sum of Gaussians: max|u| = 14–78 (v > 0.99) and 4e4–3e6
 primitive-recovery failures, against 8e3 for a whole gate on a real event. Switching diffusion off
 or clipping the domain changed nothing; only the profile did. So the IC here is built the way 04
@@ -24,16 +24,16 @@ earned:
 The CSV carries a taper, an edge and a matched α(r) that the solver's floors and vacuum cut were
 tuned against. A hand-built profile has to earn those; inheriting them is the cheap way.
 
-⚠ `pi_clip_factor = 1.0` IS REQUIRED on a lumpy event (example 04, added 2026-09-10). Without it a
+`pi_clip_factor = 1.0` is required on a lumpy event (example 04, added 2026-09-10). Without it a
 run like this stops partway: the shear grows past |π| ~ P in a hot spot and the state stops being
 invertible. It is what gate G9 uses, and TWOD_PROGRAM.md §6j measured it inert on smooth ICs.
 
-⚠ THE SWIRL IS AN INITIAL CONDITION, NOT A CONSERVED SPIN. Milne coordinates with boost invariance
+The swirl is an initial condition, not a conserved spin. Milne coordinates with boost invariance
 carry no angular-momentum conservation law for the transverse plane — the swirl is free to decay,
 and it does. What survives is the vorticity it seeds in the lumps, which is the point.
 
-⚠ AT c_M = 0 THE CHARM SECOND MOMENT IS PASSIVE: `m2_vorticity = true` moves π_Q and Π_Q and
-NOTHING else — T, u^i and ν^i are bit-identical to a run with it off (example 08 measures exactly
+At c_M = 0 the charm second moment is passive: `m2_vorticity = true` moves π_Q and Π_Q and
+nothing else — T, u^i and ν^i are bit-identical to a run with it off (example 08 measures exactly
 that). Read the π_Q panel for the vorticity coupling, not the fireball ones.
 
 Knobs, all ENV-overridable, all recorded in the filename so no two renders collide:
@@ -46,7 +46,7 @@ The committed defaults run in a few minutes. `EX11_SWIRL=0` turns the rotation o
 ENV["GKSwstype"] = "100"
 using Printf, Statistics, Random, Plots
 
-# Figure style, shared by every example in BOTH packages (2026-09-14). See example 10's header for
+# Figure style, shared by every example in both packages (2026-09-14). See example 10's header for
 # why the margins are not cosmetic.
 gr(); default(; fontfamily = "sans-serif", framestyle = :box, grid = false, dpi = 200, lw = 2.2,
                titlefontsize = 11, guidefontsize = 10, tickfontsize = 9, legendfontsize = 8,
@@ -74,9 +74,9 @@ const SEED   = parse(Int,     get(ENV, "EX11_SEED",   "20260915"))
 const NSRC   = parse(Int,     get(ENV, "EX11_NSRC",   "50"))     # 2x example 04
 const LBOX   = 16.0
 const T_FO   = 0.1565
-const T_VAC  = 0.100      # the fade threshold for rendering, NOT a physics cut
+const T_VAC  = 0.100      # the fade threshold for rendering, not a physics cut
 const R_SW   = 6.0        # radius at which the swirl reaches its nominal strength
-# ⚠ the box is ±16 fm but the FLUID never reaches the corners. Plotting the full box leaves each
+# The box is ±16 fm but the fluid never reaches the corners. Plotting the full box leaves each
 # panel small inside a white frame, so the renders crop to where the matter is; the colour fade
 # already marks the vacuum. Measured on this event: T > T_VAC stays inside ±13 fm to the last frame.
 const LPLOT  = parse(Float64, get(ENV, "EX11_LPLOT", "13.0"))
@@ -93,7 +93,7 @@ function lumpy(seed, nsrc; R = 5.5, w = 0.75)
     (x, y) -> sum(a*exp(-((x - cx)^2 + (y - cy)^2)/(2w^2)) for (cx, cy, a) in src)
 end
 
-# ⚠ a STRONGER modulation than example 04's (0.40 + 0.60·… against 0.55 + 0.45·…). The mean is
+# A stronger modulation than example 04's (0.40 + 0.60·… against 0.55 + 0.45·…). The mean is
 # still ≈ 1 by construction, so the event carries the production profile's total energy; what
 # changes is the contrast between hot spot and valley. Pushed much past this the run needs the
 # clip to work hard and the picture stops being physics.
@@ -131,7 +131,7 @@ m = H.build_model_2d(; eos = H.LatticeHRGEOS(),
                        enable_bulk  = true, zeta_over_s = 0.10, tauPi_coeff    = 15.0,
                        enable_diff  = true, kappa_coeff = 0.1163, tauN_coeff   = 1.0,
                        consistent_fm = true, consistent_m2 = true,
-                       pi_clip_factor = 1.0,            # ⚠ REQUIRED on a lumpy event, see header
+                       pi_clip_factor = 1.0,            # required on a lumpy event, see header
                        terms = (m2_vorticity = true,))  # passive at c_M = 0 — read the π_Q panel
 H.show_equations(m)
 
@@ -143,9 +143,9 @@ for ix in 1:g.Nxtot, iy in 1:g.Nytot
 end
 H.finalize_ic!(U, g, m; τ0 = TAU0)
 
-# ⚠ ω IS NOT ∂_x u^y − ∂_y u^x. The transverse vorticity of a boost-invariant flow carries the
+# ω is not ∂_x u^y − ∂_y u^x. The transverse vorticity of a boost-invariant flow carries the
 # acceleration terms too, ω^{xy} = ½(∂_xu^y − ∂_yu^x + u^x a^y − u^y a^x), and a^i needs ∂_τu^i.
-# So it is built from CONSECUTIVE dumps, exactly as example 08 does — this is that file's helper,
+# So it is built from consecutive dumps, exactly as example 08 does — this is that file's helper,
 # copied rather than re-derived so the two examples cannot drift apart.
 function kinematic_norms(fa, fb, τ, dτ, dx, dy)
     nx, ny = size(fa.T)
@@ -180,8 +180,8 @@ wall = time() - t0
 @printf("\n  solve: ok=%s  τ_end = %.3f  steps = %d  primfail = %d  max|u| = %.3f  dQ = %.2e  (%.0f s)\n",
         res.ok, res.τ, res.nsteps, res.nprimfail, res.maxu, res.dQ, wall)
 res.ok || @warn "the solve did not complete — the animation below stops where it stopped"
-# ⚠ THE SOLVER CAN EMIT A DUPLICATE FINAL DUMP (the last scheduled one and the end-of-run one
-# coincide). ω and σ come from CONSECUTIVE dumps, so a zero interval divides by zero and NaNs the
+# The solver can emit a duplicate final dump (the last scheduled one and the end-of-run one
+# coincide). ω and σ come from consecutive dumps, so a zero interval divides by zero and NaNs the
 # whole frame — example 08 hit exactly this. Drop the duplicate explicitly.
 keep = [k for k in 1:length(τs)-1 if τs[k+1] - τs[k] > 1e-12]
 dx = frames[1].x[2] - frames[1].x[1]
@@ -198,7 +198,7 @@ nF = length(τs)
 @printf("  %d frames collected, τ = %.2f … %.2f\n", nF, first(τs), last(τs))
 
 # ── rendering ───────────────────────────────────────────────────────────────────────────────────
-# ⚠ the colour scale is FIXED across frames and taken from cells that HOLD FLUID. Per-frame
+# The colour scale is fixed across frames and taken from cells that hold fluid. Per-frame
 # rescaling makes a cooling fireball look static; including the vacuum floor flattens every frame
 # to one colour. Both learned in Projects/FiVoFluidumComparison/animate_fluctuating_fields.jl.
 const BG = RGB(1.0, 1.0, 1.0)
@@ -213,9 +213,9 @@ function faded(Z, T, cmap, lo, hi)
     img
 end
 
-# ⚠ the quantile is NOT always p99.5. Smooth fields (T, n·τ) frame well at p99.5; |ω|/|σ| and |π_Q|
+# The quantile is not always p99.5. Smooth fields (T, n·τ) frame well at p99.5; |ω|/|σ| and |π_Q|
 # span orders of magnitude with a filamentary tail that carries the top percentile, and at p99.5
-# those panels render BLACK — the fireball crushed into the bottom 1 % of the map. Example 10's
+# those panels render black — the fireball crushed into the bottom 1 % of the map. Example 10's
 # header measures this.
 function scale(zs, q)
     v = filter(isfinite, reduce(vcat, [vec(zs[k][Ts[k] .> T_VAC]) for k in 1:nF]))
@@ -229,7 +229,7 @@ function panel(Z, T, cmap, hi, label, title; lo = 0.0)
              xlabel = "x  [fm]", ylabel = "y  [fm]",
              title = isempty(label) ? title : "$title\n$label",
              titlefontsize = 10, framestyle = :box, legend = false)
-    # ⚠ NO `colorbar_title`: GR puts it on top of the colorbar's own tick labels when those are
+    # No `colorbar_title`: GR puts it on top of the colorbar's own tick labels when those are
     # long. The quantity goes in the panel title instead (measured on example 10).
     scatter!(p, [NaN], [NaN]; zcolor = [lo], c = cmap, clims = (lo, hi), ms = 0,
              colorbar = true, label = "")
@@ -278,18 +278,18 @@ end
 
 @printf("""
 
-  READING IT
-    T        the medium. The swirl is an INITIAL CONDITION, not a conserved spin — Milne with boost
+  Reading it
+    T        the medium. The swirl is an initial condition, not a conserved spin — Milne with boost
              invariance has no transverse angular-momentum law — so watch it decay while the lumps
              it stirred keep turning.
-    n·τ      the charm density with Bjorken dilution divided out, so what moves is REDISTRIBUTION
+    n·τ      the charm density with Bjorken dilution divided out, so what moves is redistribution
              rather than expansion. The lumps survive here longest.
-    |ω|/|σ|  where the flow swirls rather than shears. ⚠ the OUTER EDGE is the most vortical part
+    |ω|/|σ|  where the flow swirls rather than shears. The outer edge is the most vortical part
              of the box on these events, and that is measured (example 08, EX08_DIAG=1), not a
              rendering artefact.
-    |π_Q|    the charm shear stress, and the ONLY panel the vorticity coupling moves: at c_M = 0
+    |π_Q|    the charm shear stress, and the only panel the vorticity coupling moves: at c_M = 0
              the second moment is passive, so T, u^i and ν^i are bit-identical with it off.
 
-  ⚠ This is a picture. The IC is synthetic and tuned for drama; no number here belongs in a paper.
+  This is a picture. The IC is synthetic and tuned for drama; no number here belongs in a paper.
   The validated runs are examples 04, 07 and 10, and the gates are ../test/run2d_gates.jl.
 """)

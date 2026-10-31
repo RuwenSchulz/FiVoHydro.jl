@@ -8,7 +8,7 @@
 # stored shear makes π^{τr} collinear with u, so the flow direction is fixed by
 # S_r alone; in 2-D with π^{xy} ≠ 0 the momentum is tilted away from the flow and
 # the direction is a genuine unknown. The `shear tilts the flow` testset below
-# MEASURES that tilt, so the hard case is provably exercised rather than assumed.
+# measures that tilt, so the hard case is provably exercised rather than assumed.
 #
 # Run: julia --project=Julia/FiVoHydro.jl Julia/FiVoHydro.jl/test/test_primrec2d.jl
 # ==============================================================================
@@ -203,7 +203,7 @@ end
         end
         @printf("  K₂: max rel diff vs SpecialFunctions over x ∈ [0.1, 1e4] = %.2e\n", worst)
         @test worst < 5e-15
-        # the asymptotic regime (vacuum, floors) is the SAME code path, bit for bit
+        # the asymptotic regime (vacuum, floors) is the same code path, bit for bit
         @test all(safe_besselk2x_2d(x) == safe_besselkx(2, x) for x in (1e4, 3.7e5, 1.5e20))
         @test safe_besselk2x_2d(0.0) == 0.0 && safe_besselk2x_2d(NaN) == 0.0
 

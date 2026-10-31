@@ -173,7 +173,7 @@ end
 
     cs2 = dP / de
 
-    # No clamp, no fallback. Only WARN / THROW.
+    # No clamp, no fallback. Only warn / throw.
     bad = (!isfinite(cs2) || !isfinite(dP) || !isfinite(de) || de == 0.0)
 
     if bad
@@ -278,7 +278,7 @@ end
 # Wraps any base EOS with a per-cell additive (ΔP, Δn, Δe) from the soft-pion
 # subtract-and-replace sector, precomputed by the coupled driver from the local chiral
 # field σ (held frozen during a hydro sub-step — operator splitting). Constructed cheaply
-# per cell, so it is thread-safe. With zero deltas it reduces EXACTLY to the base EOS, so
+# per cell, so it is thread-safe. With zero deltas it reduces exactly to the base EOS, so
 # default behaviour of every production run is untouched (this is a new type + new methods
 # only; nothing dispatches here unless a ChiralModifiedEOS is explicitly passed). cs² and
 # hq_mass are inherited from the base: the soft-pion shift is small and localized below

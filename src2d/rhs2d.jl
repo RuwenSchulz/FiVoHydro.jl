@@ -7,7 +7,7 @@
 #   apply BCs -> cons->prim everywhere -> MUSCL reconstruct -> HLLE fluxes
 #             -> geometric sources -> assemble dU
 #
-# UNSPLIT: the x- and y-flux divergences are summed into one dU per RK stage.
+# Unsplit: the x- and y-flux divergences are summed into one dU per RK stage.
 #
 # Differences from 1-D, all of them simplifications except the second direction:
 #   * the flux divergence is `(Fx[i] - Fx[i-Nytot])/dx + (Fy[i] - Fy[i-1])/dy`,
@@ -21,7 +21,7 @@
 
 Spatial 3-divergence `∇·v = ∂_x v^x + ∂_y v^y` on cell centres, from
 face-averaged velocities. This is the quantity the advected dissipative scalars
-need: they are transported as SCALARS, so writing `∂_τ q + ∇·(qv) = q ∇·v`
+need: they are transported as scalars, so writing `∂_τ q + ∇·(qv) = q ∇·v`
 recovers `∂_τ q + v·∇q = 0`. In 1-D the same object is `theta - 1/τ`
 (`src/rhs.jl`, `divrv`); here there is no `1/τ` piece to remove because `θ`'s
 Bjorken part is not folded into the Cartesian divergence.
@@ -47,11 +47,11 @@ end
 
 Apply boundary conditions and recover primitives on every cell into `work`.
 
-Split out of `rhs_2d!` so the operator-split relaxation can run on CURRENT
+Split out of `rhs_2d!` so the operator-split relaxation can run on current
 primitives. The 1-D solver relaxes using whatever `work` was left by the last
 `rhs!` of the RK step — i.e. the primitives of the intermediate stage, not of the
 accepted state. That is an O(Δτ) staleness inside an already first-order
-splitting, but the shear NS target depends on velocity GRADIENTS, so it is worth
+splitting, but the shear NS target depends on velocity gradients, so it is worth
 one extra recovery sweep per step to remove it here.
 """
 function update_primitives_2d!(U::AbstractMatrix, g::Grid2D, τ::Float64,
@@ -87,7 +87,7 @@ function _primitive_pass!(U::AbstractMatrix, g::Grid2D, τ::Float64,
                 ux0 = work.x0_ux[i], uy0 = work.x0_uy[i])
 
             if !ok
-                # PRR_VACUUM is an EXPECTED branch, not a failure: outside the
+                # PRR_VACUUM is an expected branch, not a failure: outside the
                 # fireball there is no state to recover. Counting it as primfail
                 # made a first realistic run look like a 1.5-3% failure rate when
                 # every flagged cell was simply vacuum (measured: T_max over
@@ -128,7 +128,7 @@ function _primitive_pass!(U::AbstractMatrix, g::Grid2D, τ::Float64,
             work.vxC[i] = ux*invuτ
             work.vyC[i] = uy*invuτ
 
-            # Warm start for the next step. On FAILURE store NaN, not the
+            # Warm start for the next step. On failure store NaN, not the
             # fallback state: the fallback is T_MIN, and log(T_MIN) is a perfectly
             # finite number, so `cons_to_prim_2d!` would accept it as a guess and
             # skip `seed_from_conserved_2d` — starting the next Newton 37 e-folds
@@ -251,7 +251,7 @@ end
 """
     _floor_prim_2d!(Uc, col, L, Emin) -> PrimIdealVisc2D
 
-Write a valid VACUUM state into column `col` and return its primitives: matter at
+Write a valid vacuum state into column `col` and return its primitives: matter at
 the energy floor, at rest, with no charge and no dissipative fields. Needed
 because `eos_Pne` underflows to `e = 0` at `T_MIN`, so the ordinary forward map
 rejects the state and the caller would otherwise have no flux to build.
@@ -271,7 +271,7 @@ end
 # Face loop for one direction.
 #
 # Face `i` in direction `dir` separates cell `i` from cell `i + stride`. The
-# reconstructed primitives supply (T, μ, u^x, u^y); the DISSIPATIVE dofs are taken
+# reconstructed primitives supply (T, μ, u^x, u^y); the dissipative dofs are taken
 # cell-centered, not reconstructed — the same choice the 1-D solver makes
 # (src/rhs.jl uses `phys_from_stored(U[L.iNur, i])` directly at faces).
 #
@@ -340,9 +340,9 @@ function _faces_2d!(Fh::AbstractMatrix, ULp::AbstractMatrix, URp::AbstractMatrix
                                               nuxR, nuyR, PiR, pixxR, pixyR, piyyR, pietaR,
                                               τ, eos, L)
                 if !(okL && okR)
-                    # ---- FLUID / VACUUM FACE ----
-                    # `continue` here leaves the flux at zero, which is a PERFECTLY
-                    # REFLECTING WALL: the fireball pours energy into its outermost
+                    # ---- Fluid / vacuum face ----
+                    # `continue` here leaves the flux at zero, which is a perfectly
+                    # reflecting wall: the fireball pours energy into its outermost
                     # cell and none can leave. Measured on the production IC at
                     # tau=8, that cell held E = 18.4 against 1.4 in its neighbour —
                     # a 20x pile-up in one cell, and the origin of the temperature
@@ -350,7 +350,7 @@ function _faces_2d!(Fh::AbstractMatrix, ULp::AbstractMatrix, URp::AbstractMatrix
                     #
                     # The failure is only that `eos_Pne` underflows to e = 0 at
                     # T_MIN, so `prim_to_cons_2d!` rejects the state. Give the
-                    # vacuum side an explicit FLOOR state instead and let HLLE run
+                    # vacuum side an explicit floor state instead and let HLLE run
                     # normally: it then supplies its own upwinding and dissipation,
                     # and the vacuum side contributes nothing. (Substituting the
                     # fluid side's own flux instead — a one-sided flux with no

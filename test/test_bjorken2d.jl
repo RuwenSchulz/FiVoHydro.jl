@@ -2,18 +2,18 @@
 # test/test_bjorken2d.jl — gate G0.
 #
 # A transversely uniform state in 2+1D Milne is Bjorken flow. It exercises
-# exactly the pieces that are NEW relative to the 1-D solver's Bjorken test:
+# exactly the pieces that are new relative to the 1-D solver's Bjorken test:
 # the two-direction unsplit flux divergence must cancel to round-off, and the
 # Cartesian geometric source must reproduce the analytic dilution.
 #
-# EXACT REFERENCE (no integrator, no fit). Ideal Bjorken conserves
+# Exact reference (no integrator, no fit). Ideal Bjorken conserves
 #
 #       τ n = const        (charge)
 #       τ s = const        (entropy, ideal flow)
 #
 # so at any τ the state solves n(T,μ) = n₀τ₀/τ and s(T,μ) = s₀τ₀/τ. That is two
 # algebraic equations for (T, μ) — solved here by an independently written 2-D
-# Newton, NOT by the solver's own primitive recovery.
+# Newton, not by the solver's own primitive recovery.
 #
 # What each check catches:
 #   * τJ^τ exactly constant  -> the transverse fluxes cancel and the charge
@@ -38,12 +38,12 @@ const H = hydro2d
 # ------------------------------------------------------------------------------
 # Analytic reference.
 #
-# CAREFUL — the entropy that is conserved here is NOT `eos_entropy`. The
-# production EOS carries charm as a pure TRACER: measured, `LatticeHRGEOS` has
-# `dP/dmu = 0` EXACTLY while `n != 0`, so charm contributes nothing to P or e.
+# Careful — the entropy that is conserved here is not `eos_entropy`. The
+# production EOS carries charm as a pure tracer: measured, `LatticeHRGEOS` has
+# `dP/dmu = 0` exactly while `n != 0`, so charm contributes nothing to P or e.
 # `eos_entropy(T,mu,n,e,P) = (e+P-mu*n)/T` therefore subtracts a term the pressure
-# never contained, and `tau*s` built from it is NOT an invariant of the ideal
-# Bjorken ODE. Using it puts a dt-INDEPENDENT floor of 3e-4 on this gate — which
+# never contained, and `tau*s` built from it is not an invariant of the ideal
+# Bjorken ODE. Using it puts a dt-independent floor of 3e-4 on this gate — which
 # is how the convergence test below caught the mistake.
 #
 # The correct statement: the EOS satisfies the Euler relation `e = T dP/dT - P`
@@ -154,7 +154,7 @@ end
     @testset "convergence order of the geometric source" begin
         # Halving CFLτ must reduce the error like the integrator's order. This is
         # what separates "the source is present" from "the source is integrated
-        # correctly" — a wrong source coefficient converges to the WRONG answer at
+        # correctly" — a wrong source coefficient converges to the wrong answer at
         # full order, so the order test is run together with the absolute test above.
         for (integ, expect) in ((:ssprk2, 2.0), (:ssprk3, 3.0))
             errs = Float64[]

@@ -43,7 +43,7 @@ const _TCONS_CHECK_COUNTER = Ref(0)
     # physical dissipatives from U
     Π   = (L.hasPi    ? phys_from_stored(U[L.iPi,i])    : 0.0)
     πr  = (L.hasPiR   ? phys_from_stored(U[L.iPiR,i])   : 0.0)   # assumed π̂_rr
-    # piEta does NOT mix into ττ/τr for a pure boost in r, so not used here.
+    # piEta does not mix into ττ/τr for a pure boost in r, so not used here.
 
     Sr_expected = (e + P + Π) * (uτ*ur) + (uτ*ur) * πr
     E_expected  = (e + P + Π) * (uτ^2)  - (P + Π) + (ur^2) * πr

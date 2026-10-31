@@ -16,7 +16,7 @@
 # - Keyword arguments must be passed as --key=value (no spaces).
 #
 # Notes:
-# - This does NOT time-step.
+# - This does not time-step.
 # - It uses the same initialize!/primitive-recovery path as the solver.
 
 include(joinpath(@__DIR__, "..", "main.jl"))

@@ -12,16 +12,16 @@
 #
 # Each stage is followed by `sanitize_stage_2d!` (floors -> S-E bound -> nu bound
 # -> BCs), in the same order src/timestepper.jl applies them. Without it the
-# solver fails on the FIRST step of the production IC, whose tapered vacuum tail
+# solver fails on the first step of the production IC, whose tapered vacuum tail
 # sits at the energy floor.
 #
 # MOOD: if a stage still leaves inadmissible cells after sanitising, they are
 # flagged, the mask is grown by one cell so the whole stencil that touched them is
-# covered, and the stage is REDONE with piecewise-constant reconstruction there.
+# covered, and the stage is redone with piecewise-constant reconstruction there.
 # Only if that also fails does the step halve. Same escalation as
 # src/timestepper.jl (mark_bad! -> expand_bad! -> retry with force_first_order).
 #
-# ⚠ THAT PARAGRAPH WAS FALSE UNTIL 2026-09-08. `state_ok_2d` tested exactly the
+# That paragraph was false until 2026-09-08. `state_ok_2d` tested exactly the
 # invariants `sanitize_stage_2d!` imposes, so it could not fail and none of the
 # escalation ever ran. `cell_admissible_2d` (src2d/floors2d.jl) is now the
 # predicate, and the block above it carries the measurement.
@@ -82,7 +82,7 @@ function step_ssprk2_2d!(U::AbstractMatrix, g::Grid2D, τ::Float64, Δτ::Float6
     for _ in 0:max_halve
         copyto!(work.U2, U)                       # keep the entry state
 
-        # `τ` is the RHS evaluation time; `τ + Δ` is the time the OUTPUT state
+        # `τ` is the RHS evaluation time; `τ + Δ` is the time the output state
         # lives at, and it is the latter that the sanitiser and the admissibility
         # test must use (`J^τ = U[iDtau]/τ`, and the shear τ² factor). Stage 1 used
         # to be sanitised at `τ` — TWOD_PROGRAM.md D11, cosmetic at ≤ CFLτ = 5 %,

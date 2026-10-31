@@ -41,22 +41,22 @@ end
 #
 #     D_eff = κ (u^τ)² / (∂n/∂α)                                   (dfDeff)
 #
-# and the Von-Neumann limit is dt ≤ C dr²/D_eff, NOT dt ≤ C dr²/(κ(u^τ)²).
+# and the Von-Neumann limit is dt ≤ C dr²/D_eff, not dt ≤ C dr²/(κ(u^τ)²).
 # For a Boltzmann gas n ∝ e^α so ∂n/∂α = n and D_eff = (DsT/T)ħc(u^τ)², i.e. the
 # bare-κ form is too permissive by 1/n — a factor ~80 at τ₀ that grows past 1000
 # as the fireball cools.  See main.jl `compute_dt_from_work`.
 #
-# A plain central difference on n is NOT good enough here.  n is exponential in α, so
+# A plain central difference on n is not good enough here.  n is exponential in α, so
 #   (a) an absolute step loses accuracy as α grows, and
 #   (b) around α ≳ 700 the shifted evaluations overflow while n itself is still finite,
 #       making the difference collapse to 0 or NaN.
 # A zero/NaN return would make the caller fall back to the bare κ — silently restoring
-# the very instability this function exists to prevent.  So we differentiate the LOG
+# the very instability this function exists to prevent.  So we differentiate the log
 # instead: dn/dα = n · dln(n)/dα, with a fixed absolute step in α (the natural variable
 # of the exponential).  This is exact to O(h²) for any n ∝ e^{cα}, is insensitive to the
 # magnitude of n, and degrades gracefully.  We return 0.0 only when the EOS genuinely has
 # no α-response (e.g. inside LatticeHRGEOS's z-clamp, where ∂n/∂α really is 0); the caller
-# must treat 0.0 as "unknown" and FAIL SAFE, not as "use the bare κ".
+# must treat 0.0 as "unknown" and fail safe, not as "use the bare κ".
 @inline function diff_dn_dalpha(T::Float64, α::Float64, model::IdealDiffViscModel;
                                 h::Float64=1e-4)
     T0 = max(T, T_EOS_MIN)
@@ -95,19 +95,19 @@ end
     b5 = b3 + 8.0 / z * b4
     ex = exp(clamp(α - z, -700.0, 700.0))
 
-    # 2026-09-02: `eos.g_hq *` ADDED. tau_n = D_s I_31/(T P_0) is a RATIO of
-    # equilibrium moments, so the degeneracy MUST cancel: tau_n = D_s z K3/K2,
+    # 2026-09-02: `eos.g_hq *` added. tau_n = D_s I_31/(T P_0) is a ratio of
+    # equilibrium moments, so the degeneracy must cancel: tau_n = D_s z K3/K2,
     # independent of g_hq. `norm` below carries `eos.g_hq`, so `tauq` has to as
-    # well. Without it tau_n came out a factor g_hq = 6 too SMALL (measured
+    # well. Without it tau_n came out a factor g_hq = 6 too small (measured
     # exactly 6.0000 at every T) and the diffusion signal speed sqrt(D_s/tau_n)
-    # went SUPERLUMINAL above T = 0.4924 GeV -- inside the production IC, which
+    # went superluminal above T = 0.4924 GeV -- inside the production IC, which
     # peaks at T_max = 0.5814.
     #
-    # This is the SAME defect `main2.jl::diff_tauN_bg` (39da649) and `main2IS2.jl`
+    # This is the same defect `main2.jl::diff_tauN_bg` (39da649) and `main2IS2.jl`
     # (c4fe4a0) were fixed for on 2026-07-16/21; this module and its 2-D copy
     # `src2d/transport2d.jl` were missed in that pass and are fixed here. Note the
-    # GENERIC method below never had it -- it builds the bare ratio directly -- so
-    # until now the two methods of this function disagreed by 6x depending on the
+    # generic method below never had it -- it builds the bare ratio directly -- so
+    # before this fix the two methods of this function disagreed by 6x depending on the
     # EOS type passed in. Found by gate Gk (`test_charge_dispersion2d.jl`), which
     # checks tau_n against the closed form instead of against a copy of itself;
     # see TWOD_PROGRAM.md D8 / 6aa.
@@ -127,16 +127,16 @@ end
     z = m / Tm
     z <= 0 && return 0.0
 
-    # 2026-09-08: the old asymptotic here was DIMENSIONALLY WRONG. It returned
-    # `(DsT/48) m^2/Tm^2`, which is DIMENSIONLESS, where tau_n is a GeV^-1. The
+    # 2026-09-08: the old asymptotic here was dimensionally wrong. It returned
+    # `(DsT/48) m^2/Tm^2`, which is dimensionless, where tau_n is a GeV^-1. The
     # correct large-z limit follows from the identity below:
     #
     #     2K1 - 3K3 + K5 = 48 K3 / z^2      (exact, from K_{n+1} = K_{n-1} + 2n/z K_n)
     #
-    # so the branch below is IDENTICALLY `tau_n = DsT z K3/K2 / Tm` at every z --
+    # so the branch below is identically `tau_n = DsT z K3/K2 / Tm` at every z --
     # the same closed form gate Gk checks against -- and its large-z limit is
     # `DsT m/Tm^2`, not `(DsT/48) m^2/Tm^2`. The two differ by a constant factor
-    # m/48 = 0.031 for m = 1.5 GeV, and MEASURED across the branch point tau_n
+    # m/48 = 0.031 for m = 1.5 GeV, and measured across the branch point tau_n
     # fell 40.03 fm -> 1.20 fm, a 33x discontinuity at z = 50 (T = 30 MeV).
     #
     # Nothing shipped was affected: z > 50 means T < m/50 = 0.030 GeV, below the
@@ -145,7 +145,7 @@ end
     # still earns its place -- it is the cancellation-free form.
     #
     # `2K1 - 3K3 + K5` loses ~log10(z^2) digits to cancellation, so evaluating
-    # K3/K2 directly is also STRICTLY more accurate; the crossover is kept at
+    # K3/K2 directly is also strictly more accurate; the crossover is kept at
     # z = 50 only so the well-tested path below is untouched in the physical range.
     if z > 50.0
         K2a = SpecialFunctions.besselkx(2, z)
@@ -385,13 +385,13 @@ function smooth_field_centered!(U, idx::Int, worktmp::Vector{Float64}, grid, eps
 end
 
 # ------------------------------------------------------------
-# Band-limit a cell-centred vector at a fixed PHYSICAL length.
+# Band-limit a cell-centred vector at a fixed physical length.
 #
 # n passes of the binomial [1,2,1]/4 stencil, which is `smooth_field_centered!`
 # at eps = 1/4.  The transfer function of one pass is cos²(k dr/2), so n passes
 # give cos^{2n}(k dr/2) ≈ exp(-n k² dr²/4): a Gaussian of width σ² = n dr²/2.
 # Asking for a cutoff `len` therefore costs n = 2 (len/dr)² passes, and because n
-# scales with (len/dr)² the SAME PHYSICAL wavelengths are removed on any grid —
+# scales with (len/dr)² the same physical wavelengths are removed on any grid —
 # which is the whole point, see `relax_dissipative!`.  Refining dr costs more
 # passes, not a different answer.  Capped at 256 passes so a silly `len` on a fine
 # grid degrades to "very smooth" rather than to a stall.
@@ -545,24 +545,24 @@ function relax_dissipative!(U, grid, τ, Δ, model::IdealDiffViscModel, work::Wo
     L = model.layout
     Ntot = size(U,2)
 
-    # ∂_τ u^r = (u^r − u^r_prev)/Δ needs the rapidity of the PREVIOUS STEP in y_prev.
-    # 🔴 2026-09-11: until today y_prev was copied from work.y HERE, at entry. But
-    # work.y at entry holds the primitives of the last RK STAGE (rhs! rewrites it
+    # ∂_τ u^r = (u^r − u^r_prev)/Δ needs the rapidity of the previous step in y_prev.
+    # Fixed 2026-09-11: before that, y_prev was copied from work.y here, at entry. But
+    # work.y at entry holds the primitives of the last RK stage (rhs! rewrites it
     # every stage, at τ+Δ), not of the previous step: measured on a flowing fireball,
     # |y_prev − y_new| = 3e-4 against |y_old − y_new| = 7e-3, i.e. ∂_τu^r came out at
     # ~4 % of its value. Everything built from it was short: θ_full's ∂_τu^τ, the NS
     # targets through θ_full (Π_NS = −ζθ, σ^φ_φ, σ^η_η), the charge projector term
     # τ_n v Dy ν, and σ_ll. The same trap alpha_prev fell into (see below) — the fix
-    # is the same: store the history at the END of this routine. NaN-seeded
+    # is the same: store the history at the end of this routine. NaN-seeded
     # (make_work), so the ∂_τ pieces are dropped on the first step, as in 2-D.
     # Gate: test/test_gubser_viscous1d.jl (viscous Gubser vs its semi-analytic ODE).
     if HYDRO_LEGACY_DTAU_UR[]
         copyto!(work.y_prev, work.y)
     end
-    # NB: work.alpha_prev is intentionally NOT refreshed here. It must hold the PREVIOUS timestep's α
+    # NB: work.alpha_prev is intentionally not refreshed here. It must hold the previous timestep's α
     # so the covariant drive's temporal piece ∂τα = (α − α_prev)/Δ is nonzero. Copying it at entry
     # (as was done) made α_prev ≡ α ⇒ ∂τα ≡ 0 ⇒ ν^r ≈2× under-driven vs Fluidum. It is now stored at
-    # the END of the charm-diffusion block below.
+    # the end of the charm-diffusion block below.
 
     if !( (model.enable_diff && L.hasNur) || 
           (model.enable_shear && (L.hasPiR || L.hasPiEta)) || 
@@ -646,10 +646,10 @@ function relax_dissipative!(U, grid, τ, Δ, model::IdealDiffViscModel, work::Wo
     # ------------------------------------------------------------------------------
     # ∂_τ u^r, built once and band-limited.
     #
-    # 🔴 2026-09-13.  The 09-11 fix above put ∂_τ u^r back at full strength (it had been
-    # evaluated at ~4 % of its value).  That is the RIGHT derivative, and the closed-form
-    # gates agree — but at full strength it makes this operator-split scheme SHORT-
-    # WAVELENGTH UNSTABLE, and the O+O background ran straight into it.
+    # 2026-09-13.  The 09-11 fix above put ∂_τ u^r back at full strength (it had been
+    # evaluated at ~4 % of its value).  That is the right derivative, and the closed-form
+    # gates agree — but at full strength it makes this operator-split scheme short-
+    # wavelength unstable, and the O+O background ran straight into it.
     #
     # The mechanism.  ∂_τ u^r enters θ_full, hence Π_NS = −ζ θ_full and the shear target.
     # Π feeds back into the momentum equation, so linearising a mode e^{ikr} gives
@@ -658,57 +658,57 @@ function relax_dissipative!(U, grid, τ, Δ, model::IdealDiffViscModel, work::Wo
     #
     # and the viscous damping −ζk² picks up the factor (e+P)²/[(e+P)² + k²ζ²v²].  Above
     # k ≈ (e+P)/(ζ v) the k² damping is gone: short wavelengths stop being damped and the
-    # −ikδP term acquires a real, driving piece.  That is the STRUCTURE, and it is why a
-    # short-wavelength mode is the one that goes.  It is NOT a usable threshold: taken
+    # −ikδP term acquires a real, driving piece.  That is the structure, and it is why a
+    # short-wavelength mode is the one that goes.  It is not a usable threshold: taken
     # literally it puts ζ|v|/(e+P) at 0.4–0.9 fm on this background (measured), which would
     # make every grid anyone runs unstable, and that is false.  The real onset is set by the
     # scheme's own numerical dissipation competing with the drive, which this estimate omits.
-    # So the onset here is MEASURED, not predicted.
+    # So the onset here is measured, not predicted.
     #
-    # MEASURED 2026-09-13 on the O+O bulk, τ ∈ [3.4, 4.7], sign changes of ∂_r T over
+    # Measured 2026-09-13 on the O+O bulk, τ ∈ [3.4, 4.7], sign changes of ∂_r T over
     # r ∈ [1, 4.2] fm and max |second difference of T| (early → late):
     #
-    #     dr = 0.0260 fm, raw       0–10 sign changes   |d²T| 4.8e-5 → 1.2e-5   DECAYING
-    #     dr = 0.0130 fm, raw       0–41 sign changes   |d²T| 6.9e-5 → 2.6e-4   GROWING
-    #     dr = 0.0130 fm, limited   0– 6 sign changes   |d²T| 1.2e-5 → 3.1e-6   DECAYING
+    #     dr = 0.0260 fm, raw       0–10 sign changes   |d²T| 4.8e-5 → 1.2e-5   decaying
+    #     dr = 0.0130 fm, raw       0–41 sign changes   |d²T| 6.9e-5 → 2.6e-4   growing
+    #     dr = 0.0130 fm, limited   0– 6 sign changes   |d²T| 1.2e-5 → 3.1e-6   decaying
     #
-    # Onset is therefore between dr = 0.026 and 0.013 fm on THIS background; it is not a
+    # Onset is therefore between dr = 0.026 and 0.013 fm on this background; it is not a
     # number this code can derive, so a producer on a new grid must measure it.  Refining
-    # the grid makes it WORSE, which is the signature: an instability of the scheme, not a
-    # discretisation error, and it does not converge away.  MEASURED here too: at Nr = 1000
-    # (dr = 0.0065 fm) the solve CRAWLS — τ = 0.61 in 22 min, against τ = 6.0 in 50 min at
-    # Nr = 500.  ⚠ 2026-09-14: an earlier draft of this note cited the 09-08 "at nr=1000–2000
-    # the solve CFL-CRAWLS" line as a second sighting.  IT IS NOT OURS — that line is about
-    # FLUIDUM's MIS solve, and about the longer Pb+Pb t1 rather than O+O
+    # the grid makes it worse, which is the signature: an instability of the scheme, not a
+    # discretisation error, and it does not converge away.  Measured here too: at Nr = 1000
+    # (dr = 0.0065 fm) the solve crawls — τ = 0.61 in 22 min, against τ = 6.0 in 50 min at
+    # Nr = 500.  Correction 2026-09-14: an earlier draft of this note cited the 09-08 "at nr=1000–2000
+    # the solve CFL-crawls" line as a second sighting.  It is not ours — that line is about
+    # Fluidum's MIS solve, and about the longer Pb+Pb t1 rather than O+O
     # (Projects/AttractorPaper1/Code/momentum_thermalization/fluidum_oo/README.md).  Cutting Δ by 5× changes
-    # NOTHING (43 vs 43 sign changes, amplitudes within 10 %), so no timestep rule can
+    # nothing (43 vs 43 sign changes, amplitudes within 10 %), so no timestep rule can
     # catch it and none is added here.
     #
     # The cure is to stop the term acting below the scale where the split scheme means
-    # anything.  `dtau_u_smooth_len` band-limits ∂_τ u^r at a fixed PHYSICAL length before
+    # anything.  `dtau_u_smooth_len` band-limits ∂_τ u^r at a fixed physical length before
     # it is used, so the term is grid-convergent: refining dr costs more filter passes and
     # returns the same answer.  θ_full varies on ~1 fm, so removing content under ~0.1 fm
     # takes nothing physical with it — and the check is that the limited dr = 0.013 run
-    # agrees with the INDEPENDENT stable dr = 0.026 run to 1e-3 relative in T inside the
+    # agrees with the independent stable dr = 0.026 run to 1e-3 relative in T inside the
     # fireball, while the raw dr = 0.013 run carries a 4 % inflated π^r_r on top of that.
     # Default 0.0 = off = bit-identical to 09-11..09-13.
     #
-    # FLUIDUM DOES NOT HAVE THIS, and the reason is structural, not luck: it writes the system
+    # Fluidum does not have this, and the reason is structural, not luck: it writes the system
     # quasilinearly, A_t ∂_τφ + A_x ∂_xφ + src = 0 for φ = (T, u^r, π^φ_φ, π^η_η, Π), and puts the
-    # coefficient of ∂_τu^r INSIDE A_t — in `one_d_viscous_matrix_derived`
+    # coefficient of ∂_τu^r inside A_t — in `one_d_viscous_matrix_derived`
     # (Fluidum.jl/src/Matrix/viscous_generated.jl) entry (5,2), the Π row against the ∂_τu^r column,
     # is ζ u^r/u^τ = ζv, exactly the quantity this routine reaches back a step for; (5,5) is τ_B u^τ
     # and the two shear rows carry −2u^r η/(3R²u^τ).  Solving for all five ∂_τφ together makes the
-    # term implicit.  Measured: Fluidum's O+O bulk is grid-converged at 600/900/1200/1500 points
+    # term implicit.  Fluidum's O+O bulk is measured to be grid-converged at 600/900/1200/1500 points
     # over rmax = 6.5 (dr down to 0.0043 fm, 3× finer than where this code rings) — all reach τ = 6
-    # and T(r), ν^r(r) overlay.  **That, not this filter, is the real fix here**; the band limit is a
-    # stopgap that is measured to work.  (Fluidum is not uniformly better: in the CHARM CURRENT its
+    # and T(r), ν^r(r) overlay.  That, not this filter, is the real fix here; the band limit is a
+    # stopgap that is measured to work.  (Fluidum is not uniformly better: in the charm current its
     # explicit Tsit5 on the coupled IS matrix overshoots by 3.6× at τ₀ and ~70× by τ=4, where FiVo's
     # operator-split exact exponential relaxation is unconditionally stable.  Each code is stiff
     # where the other is not.)
     #
     # `gridscale_ratio` reports whether ∂_τ u^r is grid-scale, so a configuration can no
-    # longer walk into this in silence.  It says IN THE BAND, not how bad: measured q_max
+    # longer walk into this in silence.  It says in the band, not how bad: measured q_max
     # 2.36 (dr=0.013, rings hard), 2.16 (dr=0.026, rings mildly), 0.014 (limited).
     # Gates: test/run1d_gates.jl (9/9 with this change), test/test_gubser_viscous1d.jl.
     @inbounds for i in 1:Ntot
@@ -726,7 +726,7 @@ function relax_dissipative!(U, grid, τ, Δ, model::IdealDiffViscModel, work::Wo
                 DTAU_UR_WARNED[] = true
                 @warn """∂_τ u^r has gone grid-scale — the short-wavelength instability \
                          described in relax_dissipative! (src/dissipation.jl).  The profile \
-                         will ring and REFINING THE GRID WILL MAKE IT WORSE.  Set \
+                         will ring and refining the grid will make it worse.  Set \
                          `dtau_u_smooth_len` (fm) to band-limit the term, or coarsen dr.""" τ=τ Δ=Δ q=q threshold=DTAU_UR_GRIDSCALE_Q dr=grid.dr dtau_u_smooth_len=model.dtau_u_smooth_len
             end
         end
@@ -804,7 +804,7 @@ function relax_dissipative!(U, grid, τ, Δ, model::IdealDiffViscModel, work::Wo
 
             # Shear rate along the boosted radial direction l = (u^r, u^τ), used in
             # the ν⋅σ coupling:  σ_ll = D_l u^r / u^τ − θ/3 = ∂_r u^r + v ∂_τ u^r − θ/3.
-            # 🔴 2026-09-11: the v ∂_τ u^r piece was missing (σ_ll read ∂_r u^r − θ/3).
+            # Fixed 2026-09-11: the v ∂_τ u^r piece was missing (σ_ll read ∂_r u^r − θ/3).
             # Only `lambda_NN_factor` reads it, which defaults to 0 and no caller sets.
             durdr = work.dvdr[i]
             σr = durdr + v * durdτ - θ_full / 3
@@ -830,9 +830,9 @@ function relax_dissipative!(U, grid, τ, Δ, model::IdealDiffViscModel, work::Wo
             λNN = model.lambda_NN_factor * τn
 
             # Navier–Stokes target.
-            # :alpha -> thermodynamic driving with the FULL covariant projector:
+            # :alpha -> thermodynamic driving with the full covariant projector:
             #            ν_NS = -κ ∇^⟨r⟩α = -κ [uτ² ∂rα + u^r u^τ ∂τα]
-            #          The temporal piece is part of Fluidum's covariant gradient and is NOT
+            #          The temporal piece is part of Fluidum's covariant gradient and is not
             #          negligible on a cooling background (∂τα ~ m|Ṫ|/T² ~ O(1)/fm); without it the
             #          FiVo first-order current is ≈2× under-driven vs Fluidum's IS2 charm (Pb+Pb
             #          hydro-comparison). Restores the BIGRUN-2 Fluidum↔FiVo agreement (3–10%).
@@ -851,26 +851,26 @@ function relax_dissipative!(U, grid, τ, Δ, model::IdealDiffViscModel, work::Wo
                 dn_corr = dn_dr - dn_dT_alpha * dT_dr
                 -D * (uτ^2) * dn_corr
             end
-            # THE CONSISTENT FIRST MOMENT (consistent_fm, 2026-09-11) — the five full-∇P
-            # sources of src/hq_consistent_firstmoment.jl, the SAME function the O+O charm
-            # IS2 production closure adds to its src[2]. It returns s SOURCE-ON-THE-LHS
-            # (τ_n Δ Dν + ν + κ∇^⟨r⟩α + s = 0), and this update integrates the RIGHT-hand
-            # side, so s is SUBTRACTED — the sign the 2-D solver had wrong for two days
+            # The consistent first moment (consistent_fm, 2026-09-11) — the five full-∇P
+            # sources of src/hq_consistent_firstmoment.jl, the same function the O+O charm
+            # IS2 production closure adds to its src[2]. It returns s source-on-the-LHS
+            # (τ_n Δ Dν + ν + κ∇^⟨r⟩α + s = 0), and this update integrates the right-hand
+            # side, so s is subtracted — the sign the 2-D solver had wrong for two days
             # (EQUATIONS2D.md §10). Gate X1 (test/test_diffusion_mode.jl) checks the sign
             # on a solve against a closed-form referee; T2/T3 (test_terms1d.jl) the pieces.
             # Explicit in ν (the ν-proportional terms read ν at the start of the step),
             # as in 2-D. h, h′ and ∂n/∂T are the closed forms; τ_n is this solver's bare
             # chain, so τ_n T/D_s == h (tauN_coeff ≠ 1 is refused by build_model_1d).
-            # ⚠ WAIT FOR THE ∂_τ HISTORY. On a history-less step (the first of a run,
+            # Wait for the ∂_τ history. On a history-less step (the first of a run,
             # T_prev/y_prev NaN) ∂_τT and ∂_τu^r are unknown. Dropping them there — what
-            # `kinematics_2d` does for the MEDIUM — is wrong for THESE sources: the
-            # pressure-gradient and inertial terms cancel by Euler only as a PAIR, and
+            # `kinematics_2d` does for the medium — is wrong for these sources: the
+            # pressure-gradient and inertial terms cancel by Euler only as a pair, and
             # ∇T is available while a = u^τ∂_τu^r + … is not, so the first step would
             # push an uncancelled ∇T drive into ν for one step. Skipping the sources on
             # that step is the same remedy as the 2-D second moment's "wait for the
-            # history" (2026-09-09). MEASURED, the kick is small — one step is short
+            # history" (2026-09-09). Measured, the kick is small — one step is short
             # against τ_n (test_terms1d.jl T4: the pair's residual 1.44 → 1.43 of the
-            # ∇α-driven max|ν|); that residual is the AXIS CELL's O(dr) mismatch between
+            # ∇α-driven max|ν|); that residual is the axis cell's O(dr) mismatch between
             # the solver's acceleration and ∇T, which halves with each refinement.
             if model.consistent_fm && isfinite(work.T_prev[i]) && isfinite(work.y_prev[i])
                 Tp = work.T_prev[i]
@@ -955,7 +955,7 @@ function relax_dissipative!(U, grid, τ, Δ, model::IdealDiffViscModel, work::Wo
             end
         end
 
-        # Persist this step's (smoothed) α so the NEXT step's covariant drive has a true
+        # Persist this step's (smoothed) α so the next step's covariant drive has a true
         # temporal piece ∂τα = (α − α_prev)/Δ (restores ~Fluidum-level ν^r; see entry note).
         copyto!(work.alpha_prev, work.alpha)
         # … and T, for the consistent first moment's ∂_τT, on the same schedule.
@@ -1071,10 +1071,10 @@ function relax_dissipative!(U, grid, τ, Δ, model::IdealDiffViscModel, work::Wo
                 Πold = work.visc_tmp1[i]
                 A = safe_div((τΠ * uτ), Δ)
 
-                # Bulk/shear coupling, DNMR's "+λ_Ππ π^{μν}σ_μν" (mostly-MINUS metric),
-                # which in THIS code's mostly-PLUS convention (π_NS = −2ησ) reads
+                # Bulk/shear coupling, DNMR's "+λ_Ππ π^{μν}σ_μν" (mostly-minus metric),
+                # which in this code's mostly-plus convention (π_NS = −2ησ) reads
                 #     τ_Π DΠ + Π = −ζθ − δ_ΠΠ Πθ − λ_Ππ π:σ .
-                # 🔴 2026-09-11: this was `+ λΠπ πσ` — DNMR's sign copied without the
+                # Fixed 2026-09-11: this was `+ λΠπ πσ` — DNMR's sign copied without the
                 # convention change, so a positive λ_Ππ pushed Π the wrong way. Referee:
                 # the 0+1D Bjorken reduction, dΠ/dτ ⊃ +λ_Ππ φ/(τ τ_Π) with φ = −τ²π^{ηη}
                 # (Jaiswal–Ryblewski–Strickland); here π:σ = −φ/τ on Bjorken, so −λπ:σ
@@ -1138,11 +1138,11 @@ function relax_dissipative!(U, grid, τ, Δ, model::IdealDiffViscModel, work::Wo
                 Πphys = (model.enable_bulk && L.hasPi) ? phys_from_stored(U[L.iPi,i]) : 0.0
 
                 # Second-order couplings, DNMR's "−τ_ππ π^{⟨μ}_λσ^{ν⟩λ} + λ_πΠ Π σ^{μν}"
-                # (mostly-MINUS). In this code's mostly-PLUS convention (π_NS = −2ησ)
+                # (mostly-minus). In this code's mostly-plus convention (π_NS = −2ησ)
                 # the first keeps its sign and the second flips:
                 #     … = −2ησ − δ_ππ θ π − τ_ππ (π_i σ_i − π:σ/3) − λ_πΠ Π σ_i ,
                 # for the diagonal orthonormal channels i ∈ {φ, η} evolved here.
-                # 🔴 2026-09-11, two defects fixed (both factors default 0 and no caller
+                # 2026-09-11, two defects fixed (both factors default 0 and no caller
                 # sets them — nothing shipped moves):
                 #   * τ_ππ carried only π_iσ_i: the −π:σ/3 trace of the ⟨⟩ projection was
                 #     missing, which on Bjorken doubles the term (−(2/3) vs −(1/3) τ_ππ φ/τ);
@@ -1277,7 +1277,7 @@ function relax_dissipative!(U, grid, τ, Δ, model::IdealDiffViscModel, work::Wo
         end
     end
 
-    # Persist this step's rapidity for the NEXT step's ∂_τ u^r (see the entry note).
+    # Persist this step's rapidity for the next step's ∂_τ u^r (see the entry note).
     HYDRO_LEGACY_DTAU_UR[] || copyto!(work.y_prev, work.y)
     return nothing
 end

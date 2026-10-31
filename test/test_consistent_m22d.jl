@@ -1,38 +1,38 @@
 
 # ==============================================================================
-# test/test_consistent_m22d.jl — gate Gm2: the 2+1D consistent SECOND moment.
+# test/test_consistent_m22d.jl — gate Gm2: the 2+1D consistent second moment.
 #
 #   julia --project=Julia/FiVoHydro.jl Julia/FiVoHydro.jl/test/test_consistent_m22d.jl
 #
-# `src2d/hq_consistent_m2_2d.jl` is a RE-DERIVATION, not a port. The 1-D file
-# (src/hq_consistent_m2.jl) evolves THREE SCALARS on a parallel-transported triad
+# `src2d/hq_consistent_m2_2d.jl` is a re-derivation, not a port. The 1-D file
+# (src/hq_consistent_m2.jl) evolves three scalars on a parallel-transported triad
 # that exists only in azimuthal symmetry; here the same covariant equation must be
-# carried as a TENSOR. Retyping the 1-D reduced form with x for r is meaningless,
+# carried as a tensor. Retyping the 1-D reduced form with x for r is meaningless,
 # so the gate that matters is the reduction: in the axisymmetric limit the tensor
 # assembly must reproduce the 1-D scalar system.
 #
-# The 2-D FIRST moment took two wrong versions before it passed the analogous
+# The 2-D first moment took two wrong versions before it passed the analogous
 # gate (Gc1 in test_consistent_fm2d.jl), and both were smooth and plausible.
 # Nothing here is assumed to be right because it "looks like" the 1-D file.
 #
-# Gm1  the 1-D LIMIT. u^y = 0, ∂_y = 0, the flow radial on the +x axis. The
+# Gm1  the 1-D limit. u^y = 0, ∂_y = 0, the flow radial on the +x axis. The
 #      transverse block then decomposes as π^{xx} → p_l, π^{yy} → p_φ, and the
 #      trace channel is a scalar in both. Required to reproduce
 #      `hq_consistent_m2_rhs` to round-off.
-# Gm2  ROTATIONAL COVARIANCE. The traceless block is a rank-2 transverse tensor,
+# Gm2  rotational covariance. The traceless block is a rank-2 transverse tensor,
 #      so rotating the state by φ must rotate the answer by the same angle:
 #      π' = R π Rᵀ. This catches an x/y transposition, a scalar used where a
 #      vector belongs, and a missing symmetrisation — none of which the 1-D limit
-#      can see, because it has ONE transverse direction. (Writing this gate is
-#      what caught `sigma_nu_2d` being handed the SCALAR a·ν in both slots.)
-# Gm3  TRACELESSNESS is preserved: the assembled traceless sources must have zero
+#      can see, because it has one transverse direction. (Writing this gate is
+#      what caught `sigma_nu_2d` being handed the scalar a·ν in both slots.)
+# Gm3  tracelessness is preserved: the assembled traceless sources must have zero
 #      transverse trace against the projector, so the constraint the solver
 #      restores each step is not being fought by the RHS.
-# Gm4  the BJORKEN limit: at rest with no transverse gradients x and y are
+# Gm4  the Bjorken limit: at rest with no transverse gradients x and y are
 #      equivalent, so dpxx == dpyy exactly and dpxy == 0 exactly. (The block is
-#      NOT zero — σ^{xx} = σ^{yy} = −θ/3 there — and expecting zero was this
+#      not zero — σ^{xx} = σ^{yy} = −θ/3 there — and expecting zero was this
 #      gate's own first error.)
-# Gm5  the flag is INERT when off and NOT inert when on, on a real 2-D solve.
+# Gm5  the flag is inert when off and not inert when on, on a real 2-D solve.
 # ==============================================================================
 
 using Printf
@@ -66,10 +66,10 @@ radial flow has ∂_y u^y = u^r/r and ∂_y ν^y = ν^r/r, which is how the 1-D
 `u^r/r` and `ν^r/r` enter. With those two substitutions the two charts describe
 the same state.
 
-⚠ THE FIELD CORRESPONDENCE IS A PROJECTION, NOT A RELABELLING. The 1-D scalars
-live on the ORTHONORMAL triad; the 2-D fields are CONTRAVARIANT components. Only
+The field correspondence is a projection, not a relabelling. The 1-D scalars
+live on the orthonormal triad; the 2-D fields are contravariant components. Only
 the φ̂ and η̂ channels coincide with π^{yy} and π^η_η, because φ̂ and η̂ are unit
-coordinate directions. The l̂ channel does NOT:
+coordinate directions. The l̂ channel does not:
 
     p_l = l_μ l_ν π^{μν}   with  l^μ = (u^r, u^τ, 0, 0),  l_μ = (−u^r, u^τ, 0, 0)
         = (u^r)² π^{ττ} − 2 u^r u^τ π^{τx} + (u^τ)² π^{xx}
@@ -111,7 +111,7 @@ function twod_in_1d_limit(; τ, r, ur, T, dtT, drT, drur, dtur,
     dtντ = (ur/uτ)*dtν + ν*dtur/uτ^3
     θν = dtντ + dxνx + dyνy + ντ/τ
     # π^η_η by tracelessness, from the transverse block
-    # Invert the projection for the INPUT too: on the axis (u^y = 0) the algebra
+    # Invert the projection for the input too: on the axis (u^y = 0) the algebra
     # collapses to p_l = π^{xx}/(u^τ)², so seeding the 1-D p_l means π^{xx} = p_l (u^τ)².
     pxx_in = p_l * uτ^2
     peta, _ = H2.project_shear_traceless_2d(ux, uy, uτ, pxx_in, 0.0, p_φ, 0.0)
@@ -160,20 +160,20 @@ function gate_Gm1()
                                  dtα=p.dtα, drα=p.drα, dtν=p.dtν, drν=p.drν)
         # got = (dpxx, dpxy, dpyy, dPiQ) ↔ ref = (dp_l, dp_φ, dPiQ)
         uτp = sqrt(1 + p.ur^2)
-        # ⚠ CORRECTED 2026-09-10 — the RATE of p_l is NOT the projection of the rate.
+        # Corrected 2026-09-10 — the rate of p_l is not the projection of the rate.
         # This read `project_l(p.ur, 0.0, uτp, got[1], got[2], got[3])`, i.e.
         # l_μl_ν ∂_τπ^{μν} with l held fixed; but l = (u^r, u^τ) moves with the flow,
-        # and ∂_τ(l l π) − l l ∂_τπ is EXACTLY the projector term
+        # and ∂_τ(l l π) − l l ∂_τπ is exactly the projector term
         # τ_M(u^i c^j + u^j c^i) of the covariant Δ^{ij}_{αβ}Dπ^{αβ}. The 2-D rows
         # lacked that term and the frozen map agreed with them at 1e-15; with the
         # moving map the old rows were off by 1.6e-4 .. 3.4e-3 at these four states.
         # On the axis (u^y = 0) the projection collapses to p_l = π^{xx}/(u^τ)²
         # (independent of π^{xy}), so its derivative along the trajectory is exact:
         #     dp_l/dτ = ∂_τπ^{xx}/(u^τ)² − 2 π^{xx} u^r ∂_τu^r/(u^τ)⁴ .
-        # And the two sides must describe the SAME state. The 1-D reference is handed
+        # And the two sides must describe the same state. The 1-D reference is handed
         # ∂_r p_l = 0; with π^{xx} = p_l (u^τ)² that state has
         #     ∂_x π^{xx} = 2 π^{xx} u^r ∂_r u^r/(u^τ)²  ≠ 0 ,
-        # while the 2-D source returns the rate WITHOUT advection (the solver upwinds
+        # while the 2-D source returns the rate without advection (the solver upwinds
         # u^k∂_kπ separately, `relax_advect_m2`). So the 2-D rate for that state is
         # the source plus its advection −(u^x/u^τ)∂_xπ^{xx}. Without this the frozen
         # map and the missing projector happened to cancel; with the projector in
@@ -240,7 +240,7 @@ function gate_Gm2()
         S2 = [s2[1] s2[2]; s2[2] s2[3]]
         expect = R*S0*R'
         d = maximum(abs.(S2 .- expect)) / max(maximum(abs.(S0)), 1e-300)
-        dtr = abs(s2[4] - s0[4]) / max(abs(s0[4]), 1e-300)   # the trace is a SCALAR
+        dtr = abs(s2[4] - s0[4]) / max(abs(s0[4]), 1e-300)   # the trace is a scalar
         worst = max(worst, d, dtr)
         @printf("  φ=%+5.2f  tensor dev = %.3e   trace dev = %.3e\n", φ, d, dtr)
     end
@@ -271,7 +271,7 @@ function gate_Gm3()
     resid = abs(tr_new)
     scale = max(abs(s[1]), abs(s[2]), abs(s[3]), 1e-300)
     @printf("  |projected trace of the source| / |source| = %.3e\n", resid/scale)
-    # This is REPORTED, not gated to round-off: the sources need not be exactly
+    # This is reported, not gated to round-off: the sources need not be exactly
     # traceless term by term — the solver restores the constraint each step by
     # correcting pieta. What matters is that it is not O(1).
     @test resid/scale < 10.0
@@ -293,11 +293,11 @@ function gate_Gm4()
                                    θ, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
                                    1.0, 0.7, 0.4, 2.2, -1.0, 0.25, 0.24, 1.5)
     @printf("  (dpxx, dpxy, dpyy) = (%.6e, %.3e, %.6e)   dPiQ = %+.6e\n", s[1], s[2], s[3], s[4])
-    # ⚠ The transverse block is NOT zero, and expecting it to be was this gate's
-    # own error. For Bjorken σ^{xx} = σ^{yy} = −θ/3 ≠ 0 (only the FULL σ^{μν} is
+    # The transverse block is not zero, and expecting it to be was this gate's
+    # own error. For Bjorken σ^{xx} = σ^{yy} = −θ/3 ≠ 0 (only the full σ^{μν} is
     # traceless, via σ^η_η = u^τ/τ − θ/3 = +2θ/3), so the (ii) term 2η̄σ^{ij}
     # legitimately drives it. The 1-D file does the same thing in its own chart.
-    # What Bjorken DOES fix is the symmetry: x and y are equivalent, so
+    # What Bjorken does fix is the symmetry: x and y are equivalent, so
     #   dpxx == dpyy exactly, and dpxy == 0 exactly.
     @test isapprox(s[1], s[3]; rtol = 1e-14)
     @test abs(s[2]) < 1e-14 * max(abs(s[1]), 1.0)
@@ -333,7 +333,7 @@ end
 
 function main()
     println("="^78)
-    println("Gate Gm2 — the 2+1D consistent SECOND moment")
+    println("Gate Gm2 — the 2+1D consistent second moment")
     println("="^78)
     @testset "consistent second moment (2-D)" begin
         gate_Gm1(); gate_Gm2(); gate_Gm3(); gate_Gm4(); gate_Gm5()

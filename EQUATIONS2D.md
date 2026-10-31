@@ -5,7 +5,7 @@ what it is, where it lives in the code, how to switch it off, and which gate che
 the reference; the chronological build log with every wrong turn is `TWOD_PROGRAM.md`, and the
 front door is `README2D.md`.
 
-> ⚠ Paths beginning `Julia/Projects/…` or `Tex/…` name the **private research repository** this
+> Paths beginning `Julia/Projects/…` or `Tex/…` name the **private research repository** this
 > package is developed in. They are cited for provenance — so a number can be traced to the script
 > that produced it — and are not links you can follow from a clone of this package.
 
@@ -131,7 +131,7 @@ $$
 Coefficients: $\eta = (\eta/s)\,s\,\hbar c$, $\;\tau_\pi = \eta/(C_s\,T\,s)$ (`eta_over_s`, `tauShear_coeff` $= C_s$),
 $\;\delta_{\pi\pi} = $ `deltaShear_factor` $\times\,\tau_\pi$.
 
-> ⚠ **`deltaShear_factor` defaults to 4/3 here and in `build_model_1d`, but to 0 in `main.jl`'s legacy
+> **`deltaShear_factor` defaults to 4/3 here and in `build_model_1d`, but to 0 in `main.jl`'s legacy
 > `run_sim_ideal_diff_visc`**, and Fluidum has no
 > such term at all (`TWOD_PROGRAM.md` D16). Set it explicitly when comparing codes.
 
@@ -405,7 +405,7 @@ with the vorticity coupling on, and with both (`gate_2p1d_m2_newterms.jl` M1-M3)
 
 **2026-09-10 — the consistent first moment had the wrong sign.**
 `consistent_fm_source_2d` returns $s^i$ source-on-the-LHS and the relaxation *added* it to the
-right-hand target, from 2026-09-08 until today. So every consistent term entered with the wrong sign.
+right-hand target, from 2026-09-08 until 2026-09-10. So every consistent term entered with the wrong sign.
 On a uniform Bjorken state the current *grew* ($\tau\nu$: 1.00 → 1.63 over $\tau = 0.4 \to 1.2$) where
 it must dilute (→ 0.24). Every gate that checks $s^i$ at a fixed state passed, because the value was
 right. New gate **Gc7** evolves the state, and fails on the old code. The at-rest referee

@@ -6,7 +6,7 @@ The same referees the validation ladder uses (test/analytic_referees.jl; gates A
 test/run1d_gates.jl), plotted instead of asserted:
 
   (a) ideal Bjorken: the error in T against the step, for both integrators — slopes 2 and 3;
-  (b) viscous Bjorken with shear AND bulk AND the λ couplings: the shear-pressure difference
+  (b) viscous Bjorken with shear and bulk and the λ couplings: the shear-pressure difference
       φ = −π^η_η and the bulk pressure Π against the 0+1D DNMR ODEs;
   (c) viscous Gubser flow: T and π̄ = π^η_η/(e+P) against the semi-analytic solution, at three
       resolutions;
@@ -18,7 +18,7 @@ Run:  julia -t auto --project=Julia/FiVoHydro.jl Julia/FiVoHydro.jl/examples1d/0
 ENV["GKSwstype"] = "100"
 using Printf, Plots
 using SpecialFunctions: besselj0, besselj1
-# Figure style, shared by every example in BOTH packages (2026-09-14). dpi 200 and the larger
+# Figure style, shared by every example in both packages (2026-09-14). dpi 200 and the larger
 # fonts are for the GitHub READMEs: they render an image at container width (~900 px), so a
 # 1700-px-wide figure is downscaled and 8 pt tick labels turn to mush. Keep the two packages
 # identical — a reader comparing FiVo and Fluidum plots should not be reading two house styles.
@@ -26,12 +26,12 @@ gr(); default(; fontfamily = "sans-serif", framestyle = :box, grid = false, dpi 
                titlefontsize = 11, guidefontsize = 10, tickfontsize = 9, legendfontsize = 8,
                foreground_color_legend = nothing, background_color_legend = RGBA(1,1,1,0.75),
                left_margin = 9Plots.mm, bottom_margin = 6Plots.mm, right_margin = 3Plots.mm,
-               colorbar_titlefontsize = 8,   # ⚠ at 10 pt the colorbar TITLE overlaps its own
+               colorbar_titlefontsize = 8,   # at 10 pt the colorbar title overlaps its own
                                              # tick labels on every map panel (measured on ex10)
                top_margin = 2Plots.mm)
-# ⚠ the margins are NOT cosmetic. Raising the font sizes above without them silently DROPS the axis
+# The margins are not cosmetic. Raising the font sizes above without them silently drops the axis
 # labels and clips the y-label off the left edge — GR gives the axis whatever space is left after the
-# panel, and at dpi 200 with 10 pt guides there is none. Measured on ex01: "τ [fm/c]" vanished from
+# panel, and at dpi 200 with 10 pt guides there is none. On ex01, "τ [fm/c]" vanished from
 # all three panels and reappeared only once the margins were set.
 
 const _ROOT = normpath(joinpath(@__DIR__, ".."))
@@ -94,11 +94,11 @@ function panel_c()
     rr = range(0, 4; length = 200)
     plot!(pT, rr, [Th(gubser_rho(2.0, r))/2 for r in rr]; c = :black, label = "semi-analytic")
     plot!(pp, rr, [pb(gubser_rho(2.0, r)) for r in rr]; c = :black, label = "semi-analytic")
-    # ⚠ READ THE INSET, NOT THE FIRST DOT. Cell 1 sits at r = dr/2, so it is a DIFFERENT PHYSICAL
-    # POINT at every resolution — it chases the axis as the grid refines, and no sequence of such
-    # points measures convergence. The inset does the honest test at a FIXED radius.
-    # 🔑 The first cell used to sit visibly off the curve here, and that WAS a real defect, repaired
-    # 2026-09-15 (EQUATIONS1D §10b): three places treated the cell as if it were AT r = 0
+    # Read the inset, not the first dot. Cell 1 sits at r = dr/2, so it is a different physical
+    # point at every resolution — it chases the axis as the grid refines, and no sequence of such
+    # points measures convergence. The inset does the honest test at a fixed radius.
+    # The first cell used to sit visibly off the curve here, and that was a real defect, repaired
+    # 2026-09-15 (EQUATIONS1D §10b): three places treated the cell as if it were at r = 0
     # — apply_bc! zeroed its conserved S_r, rhs! zeroed its u^r, and the axis face ran first order —
     # while u^r(dr/2) = dr/2 exactly on Gubser. Repairing all three took L2(T) at Nr = 800 from
     # 2.614e-04 to 2.780e-05 and the order in T from 1.77 to 2.12. `FIVO_AXIS_CELL_EXACT=0` puts the
@@ -127,8 +127,8 @@ function panel_c()
     end
     # the inset says what the eye cannot read off the first cell: at a fixed radius this converges.
     plot!(pT; legend = :topright)
-    # ⚠ the inset goes BOTTOM-LEFT: top-right is the legend, and an inset placed there overlaps it
-    # and clips its own title (measured 2026-09-15). bbox() is (x, y, w, h) from the TOP-left of the
+    # the inset goes bottom-left: top-right is the legend, and an inset placed there overlaps it
+    # and clips its own title (measured 2026-09-15). bbox() is (x, y, w, h) from the top-left of the
     # panel, so y = 0.60 puts it in the lower half.
     plot!(pT, collect(Ns), 100 .* errT; inset = (1, bbox(0.13, 0.60, 0.33, 0.30)), subplot = 2,
           xscale = :log10, yscale = :log10, m = :circle, ms = 3, lw = 1.6, c = :black, label = "",
@@ -153,7 +153,7 @@ function panel_d()
         tt = range(τ0, τ1; length = 200)
         plot!(pA, tt, tt .* Ar.(tt) ./ (τ0*ε*n0); c, label = "referee, $lbl")
         plot!(pB, tt, Br.(tt); c, label = "referee, $lbl")
-        # Each sample is its own pair of solves ending EXACTLY at τ: perturbed and unperturbed
+        # Each sample is its own pair of solves ending exactly at τ: perturbed and unperturbed
         # runs take slightly different steps (the diffusion step cap depends on n), so their
         # dumps would not land at the same τ — and one step of background evolution is far
         # larger than an ε = 1e-3 mode. (Gate X1 compares at the final time for the same reason.)

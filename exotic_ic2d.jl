@@ -10,7 +10,7 @@
 #   smooth          the reference, an ordinary Woods-Saxon-ish blob
 #   noise_10/30/60  multiplicative white noise on T at 10 / 30 / 60%, correlated
 #                   over ~0.5 fm -- local fluctuations at the sub-nucleon scale
-#   noise_cell      the same at 30% but correlated over ONE CELL, i.e. grid-scale
+#   noise_cell      the same at 30% but correlated over one cell, i.e. grid-scale
 #                   structure the scheme cannot resolve by construction
 #   hotspots        five sharp Gaussians (sigma = 0.4 fm) at 3x the ambient T
 #   ring            a hollow donut: cold centre, hot shell at r = 5 fm
@@ -114,7 +114,7 @@ function run_case(case; N = 220, box = 16.0, τf = 8.0, clip = 1.0, Piclip = -1.
         A
     end
     H.rhs_2d!(wk.k, U, g, 0.4, m, wk); T0 = snap(0.4)
-    # Sample along the way and keep the WORST value. Reading only the final state
+    # Sample along the way and keep the worst value. Reading only the final state
     # is vacuous for these cases: most have no cell above T_fo left at tau = 8, so
     # max|u| comes back 0.00 and min(P+Pi) comes back +Inf -- a "pass" with nothing
     # in it. The stress happens early, when the sharp structure is still there.
@@ -153,7 +153,7 @@ function run_case(case; N = 220, box = 16.0, τf = 8.0, clip = 1.0, Piclip = -1.
     dQ = abs(sum(U[L.iDtau,i] for i in idx) - Q0)/abs(Q0)
     verdict = (maxu < 3 && dQ < 1e-2 && minP > 0 && nhot_peak > 100) ? "OK" :
               nhot_peak <= 100 ? "(no fireball to test)" : "*** INADMISSIBLE ***"
-    @printf("  %-11s %5.1fs | T0 max %.3f | hot cells %6d | pf %7d | WORST over the run: max|u| %6.2f  min(P+Pi) %+9.1e  max|pi|/P %7.3f | dQ %8.1e | %s\n",
+    @printf("  %-11s %5.1fs | T0 max %.3f | hot cells %6d | pf %7d | worst over the run: max|u| %6.2f  min(P+Pi) %+9.1e  max|pi|/P %7.3f | dQ %8.1e | %s\n",
             case, el, maximum(T0), nhot_peak, pf, maxu, minP, mpi, dQ, verdict)
     return (; case, ok, T0, T1 = snap(τ), maxu, dQ, minP, mpi, pf, el, nbad)
 end
@@ -164,9 +164,9 @@ function main()
     println("### exotic initial conditions — does it run, and does it stay admissible?")
     rs = [run_case(c) for c in cases]
     # The two that came back inadmissible do so through min(P+Pi) < 0, i.e. the
-    # BULK pressure -- and `Pi_clip_factor` is off by default, exactly as
+    # bulk pressure -- and `Pi_clip_factor` is off by default, exactly as
     # `pi_clip_factor` was before G9. Does turning it on rescue them?
-    println("\n### the two inadmissible cases, with the BULK regulator on")
+    println("\n### the two inadmissible cases, with the bulk regulator on")
     for c in ("noise_60", "hotspots")
         run_case(c; Piclip = 1.0)
     end

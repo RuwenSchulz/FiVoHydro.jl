@@ -6,18 +6,18 @@
 # and the 1-D charm IS2 solver (main2IS2.jl, `run_static_IS2_test`).
 #
 # T1  the register: every `Terms` field listed once, in order; defaults.
-# T2  the switched arithmetic IS the shipped arithmetic. `hq_consistent_extras` and
+# T2  the switched arithmetic is the shipped arithmetic. `hq_consistent_extras` and
 #     `hq_consistent_m2_rhs` keep the shipped expression as their all-on fast path
 #     and a term-by-term path otherwise; the one-term-at-a-time pieces must sum to
 #     the all-on value (1e-13) at random states, each piece must be nonzero, and
 #     m2_vorticity / m2_projector must be inert (they vanish in radial symmetry).
-# T3  on a SOLVE: `terms = :homogeneous` with consistent_fm = true reproduces
+# T3  on a solve: `terms = :homogeneous` with consistent_fm = true reproduces
 #     consistent_fm = false — bit for bit in the bulk solver, to round-off in IS2 —
 #     and in IS2 `nu_gradalpha = false` removes the drive (the current never builds).
-# T4  the physics of the consistent first moment: on an IDEAL fluid, Euler makes the
+# T4  the physics of the consistent first moment: on an ideal fluid, Euler makes the
 #     pressure-gradient and inertial terms cancel, (τ_n n/T)(∇⊥T + T a) = 0 — the
 #     hidden justification of the shipped ∇α-only drive (src/hq_consistent_firstmoment.jl
-#     header). Carried TOGETHER they must barely move ν; either ALONE must move it a lot.
+#     header). Carried together they must barely move ν; either alone must move it a lot.
 # T5  refusals: a named term in a disabled sector, an unknown name, consistent_m2 in
 #     the bulk solver, tauN_coeff ≠ 1 with consistent_fm.
 #
@@ -156,7 +156,7 @@ function gate_T4()
     _, fg = fireball_1d(; gT...)
     _, fa = fireball_1d(; acc...)
     sc = maximum(abs, f0.nur)
-    # Away from the axis. The AXIS CELL (r = dr/2) carries an O(dr) mismatch between the
+    # Away from the axis. The axis cell (r = dr/2) carries an O(dr) mismatch between the
     # solver's acceleration (its momentum update at the reflecting axis) and the ∇T
     # difference: measured 1.43 / 0.69 / 0.34 of max|ν| at Nr = 120/240/480 — a value
     # that vanishes with dr, not a failure of the cancellation. Off the axis the pair
@@ -165,7 +165,7 @@ function gate_T4()
     dboth = maximum(abs, (fb.nur .- f0.nur)[sel])/sc
     daxis = abs(fb.nur[1] - f0.nur[1])/sc
     dg = maximum(abs, fg.nur .- f0.nur)/sc; da = maximum(abs, fa.nur .- f0.nur)/sc
-    @printf("  ν moved (rel. to max|ν| of the ∇α drive alone) by: ∇T alone %.2f, a alone %.2f, BOTH %.2e (r > 0.5 fm)\n",
+    @printf("  ν moved (rel. to max|ν| of the ∇α drive alone) by: ∇T alone %.2f, a alone %.2f, both %.2e (r > 0.5 fm)\n",
             dg, da, dboth)
     @printf("  (the axis cell r = dr/2: %.2f — an O(dr) value, halves with each refinement)\n", daxis)
     @test dg > 0.3 && da > 0.3

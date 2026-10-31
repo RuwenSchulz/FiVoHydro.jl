@@ -1,8 +1,8 @@
 # ==============================================================================
-# test/test_bjorken_bulk2d.jl — GATE G0b: NONLINEAR BULK against a semi-analytic
+# test/test_bjorken_bulk2d.jl — gate G0b: nonlinear bulk against a semi-analytic
 # reference.
 #
-# The bulk sector's only quantitative check was the sound gate, which is LINEAR:
+# The bulk sector's only quantitative check was the sound gate, which is linear:
 # a 1e-4 perturbation about a uniform background. Gubser cannot help — it is
 # conformal, so zeta = 0 there. Nothing tested the bulk relaxation in a regime
 # where Pi is a finite fraction of P and the background is evolving.
@@ -17,12 +17,12 @@
 # term - read off dissipation2d.jl rather than assumed). Integrated by RK4 to a
 # tolerance far below the solver's, that is an independent reference.
 #
-# WHAT THIS TESTS AND WHAT IT DOES NOT
+# What this tests and what it does not
 #
-# The reference calls the solver's OWN `bulk_coeffs_2d` for zeta and tau_Pi, so
-# this gate is NOT a check on those formulas — gate Gs already pins zeta's
+# The reference calls the solver's own `bulk_coeffs_2d` for zeta and tau_Pi, so
+# this gate is not a check on those formulas — gate Gs already pins zeta's
 # magnitude and its Lorentzian temperature dependence against sound attenuation
-# to ~1%. What this adds is the NONLINEAR dynamics those coefficients drive: the
+# to ~1%. What this adds is the nonlinear dynamics those coefficients drive: the
 # implicit relaxation update, its coupling back into the energy equation, and the
 # resulting entropy production, at |Pi|/P up to tens of percent.
 #
@@ -126,13 +126,13 @@ end
                 ζs, r.T, Te, dT, r.Π, Πe, dΠ, abs(r.Π)/r.P, r.Tspread)
         @test r.Tspread < 1e-12          # Bjorken must stay transversally uniform
         @test dT < 1e-3
-        # sub-percent at the PRODUCTION timestep (measured 0.52 / 0.75 / 0.16 %);
+        # sub-percent at the production timestep (measured 0.52 / 0.75 / 0.16 %);
         # the CFL scan below shows it is the timestep and converges away.
         @test dΠ < 1e-2
         @test abs(r.Π)/r.P > 0.05        # the test must actually be in a bulk regime
     end
 
-    # CONVERGENCE: the residual must be the solver's timestep, not a modelling gap
+    # Convergence: the residual must be the solver's timestep, not a modelling gap
     println("  --- convergence in CFL at zeta/s = 0.15 ---")
     ee, Πe, Te = bjorken_bulk_exact(run_solver(0.15, 6.0; CFL = 0.15).m, 6.0)
     prev = 0.0; prevP = 0.0; lastP = 0.0

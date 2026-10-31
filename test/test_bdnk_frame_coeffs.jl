@@ -2,21 +2,21 @@
 # test_bdnk_frame_coeffs.jl — the BDNK general-frame coefficients of the charm current.
 # Run as an isolated subprocess from runtests.jl. Exits 0 on pass, 1 on failure.
 #
-# WHY THIS EXISTS (2026-08-29). `FiVoBenchmark/CAUSAL_HYDRO_AUDIT.md` finding B-4 records
-# that BOTH shipped BDNK backgrounds have ∂_rT = 0 AND u^r = 0. Those two conditions kill
+# Why this exists (2026-08-29). `FiVoBenchmark/CAUSAL_HYDRO_AUDIT.md` finding B-4 records
+# that both shipped BDNK backgrounds have ∂_rT = 0 and u^r = 0. Those two conditions kill
 # the Soret term *and* the acceleration term identically, so no existing gate can see either
 # coefficient. G5 below reproduces that blindness explicitly, which is the point: the gate is
 # only worth anything on a background carrying both gradients.
 #
 # The physics, verified symbolically in `Julia/tools/derive_bdnk_frame_coeffs.wl` (19/19):
 #   the Chapman–Enskog vector source is  k^<μ>( ∇_μα + (E/T)[∇_μ lnT ∓ u̇_μ] ),
-#   i.e. the acceleration carries the SAME moment weight E/T as the temperature gradient.
+#   i.e. the acceleration carries the same moment weight E/T as the temperature gradient.
 #   Hence  σ_T = κ_n z K₃/K₂ = n τ_n   and   σ_a = -σ_T = -n τ_n,
 #   the second being the terminal-velocity lag −n τ_n a^r that `AttractorHydro`
 #   App. app:overdamped derives independently from the Smoluchowski limit.
 #
 # Gate flags live inside a function on purpose: `ok = false` inside a top-level `for` makes a
-# NEW LOCAL and the gate then prints its failures and reports PASS (project notes; bitten twice).
+# new local and the gate then prints its failures and reports PASS (a known Julia soft-scope trap; it has bitten twice).
 
 include(joinpath(@__DIR__, "..", "main2.jl"))
 using .hydro_current
@@ -37,7 +37,7 @@ function run_gate()
     println("="^70)
 
     # ---------------------------------------------------------------- G1
-    # σ_T = n τ_n : ties two INDEPENDENTLY CODED shipped functions.
+    # σ_T = n τ_n : ties two independently coded shipped functions.
     # diff_sigmaT_bg builds κ·z·K₃/K₂ directly; diff_tauN_bg builds
     # (DsT/48)(z³/T)(2K₁−3K₃+K₅)/K₂, which equals D_s z K₃/K₂ only through the
     # LatticeHRG degeneracy identity 2K₁−3K₃+K₅ = (48/z³)(4K₂ + K₁z).
@@ -73,9 +73,9 @@ function run_gate()
     end
 
     # ---------------------------------------------------------------- A1/A2
-    # THE TWO INVARIANT ANCHORS. Everything above is a relation between coefficients; these two
+    # The two invariant anchors. Everything above is a relation between coefficients; these two
     # pin the coefficients themselves to physics, in a form that no transcription, signature or
-    # unit convention can rotate. The repo carried THREE readings of κ_n (D_s n/T, D_s n,
+    # unit convention can rotate. The repo carried three readings of κ_n (D_s n/T, D_s n,
     # D_s P₀/T) and two overall sign conventions for the σ terms; A1 and A2 decide between them
     # by measurement instead of by reading. Adopt whichever convention passes them.
     #
@@ -83,7 +83,7 @@ function run_gate()
     #             This is what fixes κ_n = D_s n (and kills the D_s n/T reading, which is
     #             2.0-6.3x too large over T = 0.5 -> 0.16 GeV).
     #   A2  The lag.  Uniform n and T, flowing and accelerating  ⇒  ν^r = -n τ_n a^r  exactly.
-    #             The tracer drifts BEHIND the accelerating fluid at the terminal velocity where
+    #             The tracer drifts behind the accelerating fluid at the terminal velocity where
     #             drag balances inertia. This is what fixes σ_a, sign and magnitude, and it is
     #             the same statement AttractorHydro App. app:overdamped reaches independently.
     let worst = 0.0
@@ -114,7 +114,7 @@ function run_gate()
     # ---------------------------------------------------------------- G3/G4
     # The hydrostatic null. Static (∂_τ = 0), α = const, u^r = sinh θ(r), and T chosen so
     # the Tolman combination vanishes:  (u^τ)² ∂_r lnT = -u^r ∂_r u^r  ⇒  T = T₀/cosh θ.
-    # A medium in hydrostatic equilibrium carries NO diffusion current, at any flow velocity.
+    # A medium in hydrostatic equilibrium carries no diffusion current, at any flow velocity.
     # This is the constitutive-relation twin of ConventionNote's equilibrium null.
     #
     # ν^r is the shipped constitutive relation, eq:milne_bdnk_current with ∂_τ = 0:
@@ -146,13 +146,13 @@ function run_gate()
                 "max |∂_r lnT| = $(round(dTmax, digits=4)) fm⁻¹  (both nonzero — this is the point)")
         rel = worst/max(scale, eps())
         rel < 1e-12 ? pass("G4  hydrostatic null: ν^r ≡ 0 at α = const   max|ν^r|/scale = $rel") :
-                      fail("G4  hydrostatic null VIOLATED: max|ν^r|/scale = $rel " *
+                      fail("G4  hydrostatic null violated: max|ν^r|/scale = $rel " *
                            "(a medium in equilibrium is carrying a diffusion current)")
     end
 
     # ---------------------------------------------------------------- G5
     # The blindness proof. On the two shipped BDNK backgrounds (u^r = 0, ∂_rT = 0) the
-    # Soret and acceleration terms vanish identically, so ANY value of σ_a passes. This is
+    # Soret and acceleration terms vanish identically, so any value of σ_a passes. This is
     # why B-4 could not see it, and why G4 must be run on a flowing, non-isothermal cell.
     let θ = 0.0, dθ = 0.0
         ν, κ, σT, σa, T, uτ = nu_r(θ, dθ, T0, n0)

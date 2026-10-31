@@ -1,37 +1,37 @@
 # ==============================================================================
-# test/test_gubser2d.jl — GATE G1: GUBSER FLOW, the analytic 2-D acceptance test.
+# test/test_gubser2d.jl — gate G1: Gubser flow, the analytic 2-D acceptance test.
 #
 # The original ladder (TWOD_PROGRAM.md §6) had "G2 | Gubser ideal + viscous |
 # analytic". The implemented ladder renumbered around it and it was never
-# written, which left the 2-D solver with NO comparison against an exact
+# written, which left the 2-D solver with no comparison against an exact
 # solution: G0 is Bjorken (transversally uniform, so it exercises none of the
 # 2-D machinery), and every other gate compares against the 1-D solver, against
 # itself at another resolution, or against a physical expectation.
 #
 # Gubser flow is the standard acceptance test for a 2+1D relativistic hydro code:
-# an exact solution of IDEAL CONFORMAL hydrodynamics in Milne coordinates with
+# an exact solution of ideal conformal hydrodynamics in Milne coordinates with
 # non-trivial radial flow. It is azimuthally symmetric, which is a feature here —
 # the solver is given no hint of that, so the run tests
 #
-#   (a) accuracy against truth, and its CONVERGENCE ORDER;
+#   (a) accuracy against truth, and its convergence order;
 #   (b) that a Cartesian (x,y) discretisation does not manufacture azimuthal
 #       structure out of a radially symmetric solution.
 #
 # ---------------------------------------------------------------------------
-# THE REFERENCE IS VALIDATED, NOT ASSUMED
+# The reference is validated, not assumed
 #
 # Two preliminaries run before the solver is touched at all, because a gate that
 # compares a solver against an unchecked formula tests neither:
 #
 #   1. the EOS actually used is conformal to a measured tolerance (the light
-#      sector is a_SB T^4 but `ConformalHQEOS` carries a MASSIVE heavy-quark
+#      sector is a_SB T^4 but `ConformalHQEOS` carries a massive heavy-quark
 #      Boltzmann sector on top, which is not conformal — it is suppressed here
 #      by the tracer fugacity, and the residual e/(3P) - 1 is measured);
 #   2. the analytic solution satisfies ideal conformal hydrodynamics, checked by
 #      finite-differencing the entropy current: for ideal flow d_mu (s u^mu) = 0
 #      exactly, which in Milne with s ~ T^3 is
 #          (1/tau) d_tau (tau s u^tau) + (1/r) d_r (r s u^r) = 0.
-#      This validates gubser_temperature and gubser_ur TOGETHER.
+#      This validates gubser_temperature and gubser_ur together.
 #
 # Run: julia -t auto --project=Julia/FiVoHydro.jl Julia/FiVoHydro.jl/test/test_gubser2d.jl
 # ==============================================================================
@@ -74,7 +74,7 @@ function conformality_residual()
 end
 
 # ------------------------------------------------------------------ preliminary 2
-"""FD residual of d_mu(s u^mu) = 0 on the ANALYTIC solution, relative to the size
+"""FD residual of d_mu(s u^mu) = 0 on the analytic solution, relative to the size
 of the individual terms. s ~ T^3 for a conformal fluid (any constant cancels)."""
 function analytic_entropy_residual()
     h = 1e-4
@@ -148,7 +148,7 @@ function run_gubser(N, τf)
     L2T = sqrt(sT/sTa); L2U = sqrt(sU/max(sUa, 1e-30))
 
     # ---- azimuthal symmetry: the solution is radially symmetric, so x<->y and
-    # the spread of T around a ring are both properties the SCHEME must preserve
+    # the spread of T around a ring are both properties the scheme must preserve
     asym = 0.0
     for k in 0:(g.Nx-1), l in 0:(g.Ny-1)
         i = H.lin(g, ng+1+k, ng+1+l); j = H.lin(g, ng+1+l, ng+1+k)
@@ -156,7 +156,7 @@ function run_gubser(N, τf)
         a = exp(wk.yT[i]); b = exp(wk.yT[j])
         asym = max(asym, abs(a-b)/max(a, b))
     end
-    # Grid imprinting: the spread AT FIXED RADIUS of T normalised by the analytic
+    # Grid imprinting: the spread at fixed radius of T normalised by the analytic
     # T at that cell's own radius. Normalising is the whole point — binning raw T
     # by radius measures the genuine radial variation of T across the bin width,
     # which does not converge and is not an error. (First version of this gate did
@@ -175,10 +175,10 @@ function run_gubser(N, τf)
         ringspread = max(ringspread, maximum(v) - minimum(v))
     end
 
-    # ENTROPY. tau * int_{r<=RCMP} s u^tau is NOT conserved: Gubser flow expands,
+    # Entropy. tau * int_{r<=RCMP} s u^tau is not conserved: Gubser flow expands,
     # so entropy legitimately leaves the fixed disc, and the drift converges to a
     # physical -11.6%, not to zero. The meaningful statement is the error against
-    # the ANALYTIC entropy in the same disc at the same tau.
+    # the analytic entropy in the same disc at the same tau.
     Sana = 0.0
     for ix in (ng+1):(ng+g.Nx), iy in (ng+1):(ng+g.Ny)
         r = hypot(g.xC[ix], g.yC[iy]); r <= RCMP || continue
@@ -217,7 +217,7 @@ end
     @test rs[end].L2T < 5e-3
     @test rs[end].L2U < 5e-2
 
-    # CONVERGENCE ORDER. MUSCL + SSPRK2 is formally 2nd order on smooth data;
+    # Convergence order. MUSCL + SSPRK2 is formally 2nd order on smooth data;
     # limiters clip extrema so the measured order is typically 1.5-2.
     oT = [log2(rs[k].L2T/rs[k+1].L2T) for k in 1:2]
     oU = [log2(rs[k].L2U/rs[k+1].L2U) for k in 1:2]
@@ -225,20 +225,20 @@ end
     @test oT[2] > 1.3
     @test oU[2] > 1.3
 
-    # AZIMUTHAL SYMMETRY. x<->y must be at round-off: the grid and the solution
+    # Azimuthal symmetry. x<->y must be at round-off: the grid and the solution
     # are both symmetric under that exchange, so anything else is the scheme.
     for r in rs
         @test r.asym < 1e-12
     end
-    # Grid imprinting must CONVERGE AWAY, not merely be small.
+    # Grid imprinting must converge away, not merely be small.
     @printf("  ring spread of T/T_analytic: %.3e -> %.3e -> %.3e (must converge)\n",
             rs[1].ringspread, rs[2].ringspread, rs[3].ringspread)
     @test rs[3].ringspread < rs[1].ringspread
     @test rs[3].ringspread < 5e-3
 
-    # ENTROPY. The drift out of the fixed disc is physical (~-11.6%, and the same
+    # Entropy. The drift out of the fixed disc is physical (~-11.6%, and the same
     # at every resolution, which is how you can tell). The error against the
-    # analytic disc entropy is what must vanish, and it must CONVERGE.
+    # analytic disc entropy is what must vanish, and it must converge.
     @printf("  entropy: physical outflow %+.3f (resolution-independent) | error vs analytic %+.3e -> %+.3e -> %+.3e\n",
             rs[3].dS, rs[1].eS, rs[2].eS, rs[3].eS)
     @test abs(rs[3].eS) < abs(rs[1].eS)

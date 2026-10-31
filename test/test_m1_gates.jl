@@ -2,16 +2,16 @@
 # ═════════════════════════════════════════════════════════════════════════════════════════════════
 # test_m1_gates.jl — the validation ladder for main2M1.jl, in order.
 #
-# Steps 1-4 use SYNTHETIC backgrounds built from closures (M1Background's spline fields are `Any` and
+# Steps 1-4 use synthetic backgrounds built from closures (M1Background's spline fields are `Any` and
 # only ever called as spl(r, τ)), so they need no data products and test the formulation alone.
 # Step 5 runs on the shipped LP1 background and step 6 turns the regulators off — except there are no
 # regulators to turn off, which is the point of the exercise.
 #
-#   G1  static uniform background, no gradient  ⇒  NOTHING moves (the fixed point)
+#   G1  static uniform background, no gradient  ⇒  nothing moves (the fixed point)
 #   G2  charm number is conserved to round-off
 #   G3  the Navier-Stokes limit reproduces D_s = D_sT/T
 #   G4  the boosted IC is recovered exactly: (n, ν^r) in ⇒ (n, ν^r) out
-#   G5  the production LP1 background runs, with NO cell ever leaving the realizability cone
+#   G5  the production LP1 background runs, with no cell ever leaving the realizability cone
 #   G6  strong-gradient stress test: |w| stays inside the cone with no clamp anywhere
 #
 # Run: julia --project=Julia/FiVoHydro.jl Julia/FiVoHydro.jl/test/test_m1_gates.jl   (also run by test/runtests.jl)
@@ -82,7 +82,7 @@ end
 
 # ── G3 : the Navier-Stokes limit ────────────────────────────────────────────────────────────────
 # A wide blob on a static uniform bath spreads diffusively: in the 2-D transverse plane
-# ⟨r²⟩ = ⟨r²⟩₀ + 4 D_s Δτ.  This is the one gate that checks the SOURCE normalisation against the
+# ⟨r²⟩ = ⟨r²⟩₀ + 4 D_s Δτ.  This is the one gate that checks the source normalisation against the
 # transport coefficient the rest of the pipeline is calibrated to.
 let
     σ = 5.0; DsT = 0.1163
@@ -92,7 +92,7 @@ let
     res = solve_M1(grid, [-grid.r[i]^2/(2σ^2) for i in 1:400], zeros(400), 2.0, 10.0, bg;
                    CFL = 0.25, save_dt = 2.0, DsT = DsT, log_every = 0)
     r = res["r_grid"]; n = res["Ntau"]; τ = res["t_grid"]
-    # ⚠ MEASURE D AFTER THE TRANSIENT.  The current starts at zero and builds up on
+    # Measure D after the transient.  The current starts at zero and builds up on
     # τ_rel = h/(η_D M) ≈ 0.6 fm/c here; including that in the fit biases D low by ~τ_rel/Δτ, which
     # is most of the discrepancy the first version of this gate reported.
     println()
@@ -110,7 +110,7 @@ end
 
 # ── G4 : the IC round trip ──────────────────────────────────────────────────────────────────────
 # The boosted-Jüttner IC is built from (n, ν^r) and the recovery must return them.  Run zero steps by
-# asking for τf = τ0 + one CFL step and reading the FIRST snapshot.  A flowing background is used on
+# asking for τf = τ0 + one CFL step and reading the first snapshot.  A flowing background is used on
 # purpose: this is where the Milne↔LRF boost composition of eq:boostsubs can go wrong silently.
 let
     grid = M1Grid1D(200, 20.0)
@@ -128,12 +128,12 @@ let
                    DsT = 0.1163, log_every = 0)
     νout = res["nur"][:, 1]
     core = 5:180
-    # ⚠ SCALE THE RESIDUAL BY THE PROFILE, NOT POINTWISE.  wtgt vanishes at r = 0 and r ≥ 12, so a
+    # Scale the residual by the profile, not pointwise.  wtgt vanishes at r = 0 and r ≥ 12, so a
     # pointwise relative error divides round-off by zero and reports nonsense — it did (6.5), while
     # the absolute residual was 6e-12.
     scale = maximum(abs, νr0[core])
     dev = maximum(abs.(νout[core] .- νr0[core]))/scale
-    @printf("\nG4  ν^r round trip on a FLOWING background: max rel dev = %.2e\n", dev)
+    @printf("\nG4  ν^r round trip on a flowing background: max rel dev = %.2e\n", dev)
     check("G4 the boosted IC returns its own (n, ν^r)", dev < 1e-8, @sprintf("max rel dev %.2e", dev))
 end
 
@@ -161,7 +161,7 @@ let
 end
 
 # ── G6 : strong-gradient stress test ────────────────────────────────────────────────────────────
-# A sharp edge on a WEAKLY coupled charm sector is the configuration that makes IS2 leave the cone
+# A sharp edge on a weakly coupled charm sector is the configuration that makes IS2 leave the cone
 # and forces the vacuum ramp.  There is no ramp, no α clamp and no ν bound in this module, so if the
 # formulation needs one it will show up here.
 let

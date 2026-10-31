@@ -2,8 +2,8 @@
 # test/test_shear2d_algebra.jl
 #
 # Gate G1(algebra): the 2+1D shear closure in src2d/shear2d.jl is a genuine
-# symmetric / traceless / u-orthogonal tensor, and it REDUCES TO THE 1-D
-# PRODUCTION PARAMETRISATION in the azimuthally symmetric limit.
+# symmetric / traceless / u-orthogonal tensor, and it reduces to the 1-D
+# production parametrisation in the azimuthally symmetric limit.
 #
 # Every check is against an independently written expression — the metric
 # contractions here are spelled out explicitly rather than reusing the closure,
@@ -24,7 +24,7 @@ include(joinpath(_ROOT, "src", "utils.jl"))
 include(joinpath(_ROOT, "src2d", "shear2d.jl"))
 
 # ------------------------------------------------------------------------------
-# Independent metric machinery — deliberately NOT sharing code with shear2d.jl.
+# Independent metric machinery — deliberately not sharing code with shear2d.jl.
 # Coordinates (τ, x, y, η); g = diag(-1, 1, 1, τ²).
 # ------------------------------------------------------------------------------
 
@@ -44,7 +44,7 @@ end
 
 uvec(ux, uy) = [sqrt(1 + ux^2 + uy^2), ux, uy, 0.0]
 
-"""Random constraint-SATISFYING state: pick the transverse block freely, then let
+"""Random constraint-satisfying state: pick the transverse block freely, then let
 the projection fix pieta. Returns (ux, uy, uτ, pixx, pixy, piyy, pieta)."""
 function random_projected_state(rng; umax = 2.0, pscale = 0.3)
     ux = umax*(2rand(rng) - 1)
@@ -153,12 +153,12 @@ const NTRIAL = 2000
     end
 
     @testset "reduces to the 1-D production parametrisation (src/shear_tensor.jl)" begin
-        # The 1-D code stores piR, piEta as the LOCAL-REST-FRAME diagonal, boosted:
+        # The 1-D code stores piR, piEta as the local-rest-frame diagonal, boosted:
         #     Π^{ττ} = (u^r)² piR,  Π^{τr} = u^τu^r piR,  Π^{rr} = (u^τ)² piR
         #     π^φ_φ  = piPhi = -(piR + piEta),  π^η_η = piEta
         # So in the u^y = 0, π^{xy} = 0 limit the correspondence is
         #     pixx = (u^τ)² piR,   piyy = piPhi,   pieta = piEta
-        # and our projection must RETURN piEta on its own.
+        # and our projection must return piEta on its own.
         worst_tt = 0.0; worst_tx = 0.0; worst_eta = 0.0
         for _ in 1:NTRIAL
             τ  = 0.4 + 12*rand(RNG)

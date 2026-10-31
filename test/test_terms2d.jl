@@ -6,37 +6,37 @@
 #
 # A switch that exists but does nothing is worse than no switch: an attribution
 # study then reports "this term does not matter" about a term it never removed.
-# So every switch is tested for being WIRED (turning it off moves the answer), for
-# being CLEAN (it removes exactly one term — the per-term differences add up to
-# the whole), and for being REFUSED where it cannot act.
+# So every switch is tested for being wired (turning it off moves the answer), for
+# being clean (it removes exactly one term — the per-term differences add up to
+# the whole), and for being refused where it cannot act.
 #
 # Gt1  bookkeeping: `TERMS_2D` lists every `Terms2D` field exactly once, in order,
 #      and the defaults are the shipped equations (all on, vorticity off).
 # Gt2  first moment: each `fm_*` / `nu_gradalpha` switch removes a nonzero piece, and
 #      the pieces sum to the whole source (the row is linear in them).
 # Gt3  second moment: the same, channel by channel (xx, xy, yy and the trace).
-# Gt4  the VORTICITY coupling 2τ_M π_Q^{λ⟨μ}ω_λ^{ν⟩}, which neither 2-D code carried
+# Gt4  the vorticity coupling 2τ_M π_Q^{λ⟨μ}ω_λ^{ν⟩}, which neither 2-D code carried
 #      before 2026-09-10:
 #        a  it vanishes identically in the axisymmetric (1-D) limit — which is why
 #           every 1-D-limit gate was blind to its absence;
 #        b  σ-coupling + ω-coupling == the full contraction π^{λ⟨μ}∇⊥_λu^{ν⟩}, built
 #           here by brute-force 3×3 index algebra with the metric. This ties the
-#           new term's SIGN and normalisation to the σ coupling, which gate Gm1
+#           new term's sign and normalisation to the σ coupling, which gate Gm1
 #           already holds to the 1-D reduction at 1e-15;
 #        c  rotational covariance (a rank-2 transverse tensor: X' = R X Rᵀ);
 #        d  it is Δ-traceless (the τ-row from orthogonality closes the trace).
 # Gt5  refusal: a switch in a disabled sector, and an unknown name, are errors.
-# Gt6  on a SOLVE: default `terms` is bit-identical to no `terms` at all, and every
+# Gt6  on a solve: default `terms` is bit-identical to no `terms` at all, and every
 #      first-moment switch moves the evolved current.
 # Gt7  the shared interface (src/terms.jl, 2026-09-11): presets, `without` by
 #      ingredient, the sector rule (implicit changes in an off sector are reset,
-#      explicit ones refused), and on a SOLVE: `terms = :homogeneous` with
+#      explicit ones refused), and on a solve: `terms = :homogeneous` with
 #      consistent_fm = true reproduces consistent_fm = false exactly — the
-#      shipped row IS the homogeneous-medium reduction.
-# Gt8  the MEDIUM vorticity coupling 2τ_π π^{λ⟨i}ω_λ^{j⟩} (terms.shear_vorticity):
+#      shipped row is the homogeneous-medium reduction.
+# Gt8  the medium vorticity coupling 2τ_π π^{λ⟨i}ω_λ^{j⟩} (terms.shear_vorticity):
 #      inert on an axisymmetric solve (radial flow has no vorticity), acts on a
 #      rotating one, and — the physical content of an antisymmetric coupling —
-#      leaves π:π unchanged to first order (it only ROTATES π).
+#      leaves π:π unchanged to first order (it only rotates π).
 # ==============================================================================
 
 using Printf
@@ -431,7 +431,7 @@ function gate_Gt8()
     db = maximum(abs, pis(S1) .- pis(S0)) / maximum(abs, pis(S0))
     @printf("  (b) swirling fireball:          switch moves π by %.2e of max|π|  (%.0f× (a))\n", db, db/da)
     @test db > 100*da
-    # (c) the coupling only ROTATES π: its contraction with π vanishes identically,
+    # (c) the coupling only rotates π: its contraction with π vanishes identically,
     #     π_{ij} X^{ij} = 0 for X = 2π^{λ⟨i}ω_λ^{j⟩} (π symmetric, ω antisymmetric) —
     #     checked at random states with the metric (π_{ij} = g g π^{ij}, τ-rows by
     #     orthogonality), so the coupling cannot heat or cool the stress.

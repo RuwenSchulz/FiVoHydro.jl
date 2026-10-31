@@ -8,30 +8,30 @@
 # case with the azimuthally symmetric parametrisation (piR, piEta).
 #
 # ------------------------------------------------------------------------------
-# CONVENTIONS
+# Conventions
 # ------------------------------------------------------------------------------
 # Metric g_{μν} = diag(-1, 1, 1, τ²);  u^μ = (u^τ, u^x, u^y, 0);  ∂_η = 0.
 # Lowered velocity: u_τ = -u^τ, u_x = u^x, u_y = u^y.
 #
 # Boost invariance forces π^{τη} = π^{xη} = π^{yη} = 0 (odd under η → -η), so the
 # potentially non-zero components are ττ, τx, τy, xx, xy, yy, ηη: seven, cut by
-# three orthogonality relations and one trace condition to THREE independent dofs.
+# three orthogonality relations and one trace condition to three independent dofs.
 # Fluidum's 2+1D state (Matrix/2d_viscous_fugacity.jl) uses the same count with
 # the choice (π^{yy}, π^{zz}, π^{xy}).
 #
-# STORED DOFS (four, one redundant — see TWOD_PROGRAM.md §2 for why):
+# Stored dofs (four, one redundant — see TWOD_PROGRAM.md §2 for why):
 #     pixx  = π^{xx}
 #     pixy  = π^{xy}
 #     piyy  = π^{yy}
-#     pieta = π^η_η = τ² π^{ηη}     (MIXED component, τ-independent in dimension —
+#     pieta = π^η_η = τ² π^{ηη}     (mixed component, τ-independent in dimension —
 #                                    the same storage convention as the 1-D code's
 #                                    piEta_phys, src/shear_tensor.jl)
 #
-# ORTHOGONALITY (u_μ π^{μν} = 0) is enforced EXACTLY by construction: the τ-row is
+# Orthogonality (u_μ π^{μν} = 0) is enforced exactly by construction: the τ-row is
 # always *derived* from the transverse block, never stored. The ν=η relation is
 # satisfied identically because every η-mixed component vanishes.
 #
-# TRACELESSNESS is the one constraint carried numerically. It is monitored by
+# Tracelessness is the one constraint carried numerically. It is monitored by
 # `shear_constraint_residual_2d` and restored by `project_shear_traceless_2d`,
 # which corrects `pieta` alone — leaving the transverse block untouched and hence
 # preserving x↔y symmetry exactly. That matters: gate G4 measures x↔y asymmetry on
@@ -54,7 +54,7 @@ The τ-row is derived from orthogonality `u_μ π^{μν} = 0`:
 
 `π^{ηη} = pieta / τ²` follows the stored mixed-component convention.
 
-Note `π^{ττ}` is taken from ORTHOGONALITY, not from the trace. The two agree only
+Note `π^{ττ}` is taken from orthogonality, not from the trace. The two agree only
 when the traceless constraint holds; their difference is exactly what
 `shear_constraint_residual_2d` reports.
 """
@@ -110,21 +110,21 @@ Restore tracelessness by correcting `pieta` alone:
 Returns the corrected value and the size of the correction (= the residual `R`
 that was present). The transverse block is untouched, so x↔y symmetry is exact.
 
-⚠ CORRECTED 2026-09-08. This used to claim `π^{ττ}_orth` is a convex-weighted
+Corrected 2026-09-08. This used to claim `π^{ττ}_orth` is a convex-weighted
 combination of the transverse block with weights `(u^iu^j)/(u^τ)² < 1`, hence that
-the projection "cannot amplify". That is FALSE. The individual weights are each
+the projection "cannot amplify". That is false. The individual weights are each
 below 1, but they do not sum to 1 — the cross term is counted twice, and
 
     Σ|weights| = (|u^x| + |u^y|)² / (u^τ)² = (|u^x| + |u^y|)² / (1 + (u^x)² + (u^y)²)
 
-crosses 1 at `u^x = u^y = 1/√2` (|v| ≈ 0.707) and tends to 2 as |u| → ∞. MEASURED
+crosses 1 at `u^x = u^y = 1/√2` (|v| ≈ 0.707) and tends to 2 as |u| → ∞. Measured
 `|π^{ττ}|/max|π^{ij}|` on an aligned-sign block: 0.086 at u = (0.2, 0.1), 1.33 at
 (1,1), 1.78 at (2,2), 1.96 at (5,5).
 
 The sharp statement is `|π^{ττ}_orth| ≤ 2 max|π^{ij}|`, so the projection is
-BOUNDED but not non-amplifying, and the bound is approached only at ultra-
+bounded but not non-amplifying, and the bound is approached only at ultra-
 relativistic transverse flow. The reason to correct `pieta` rather than eliminate
-`π^{xx}` is UNAFFECTED and is the x↔y symmetry argument above — eliminating
+`π^{xx}` is unaffected and is the x↔y symmetry argument above — eliminating
 `π^{xx}` carries a `1/(1 + (u^y)²)` denominator which is perfectly safe, but
 singles out one transverse axis, which gate G4 could not then measure honestly.
 """
@@ -149,7 +149,7 @@ The alternative 3-dof closure, eliminating `π^{xx}` from trace + orthogonality:
     π^{xx} = [ 2u^xu^y π^{xy} + (u^y)² π^{yy} - (u^τ)²(π^{yy} + pieta) ] / (1 + (u^y)²)
 
 using `(u^x)² - (u^τ)² = -(1 + (u^y)²)`. This is Fluidum's parametrisation (which
-stores yy, zz, xy). Not used by the solver — kept as an INDEPENDENT check: applied
+stores yy, zz, xy). Not used by the solver — kept as an independent check: applied
 to a constraint-satisfying state it must return the stored `π^{xx}` to round-off.
 Exercised by `test_shear2d_algebra.jl`.
 

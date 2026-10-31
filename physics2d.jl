@@ -13,18 +13,18 @@
 #   S(tau)      total entropy, tau * int s u^tau dx dy, s = (e+P)/T
 #   N_c(tau)    charm number, tau * int D_tau
 #
-# THREE OF THESE ARE CORRECTNESS TESTS, not just outputs:
+# Three of these are correctness tests, not just outputs:
 #
-#   * S(tau) must be NON-DECREASING. The second law is not imposed anywhere in
+#   * S(tau) must be non-decreasing. The second law is not imposed anywhere in
 #     the scheme — Israel-Stewart guarantees it in the continuum, a discretisation
-#     need not. Entropy going DOWN would be a hard failure.
-#   * the IDEAL run must conserve S exactly (up to outflow), so the ideal-vs-
+#     need not. Entropy going down would be a hard failure.
+#   * the ideal run must conserve S exactly (up to outflow), so the ideal-vs-
 #     viscous pair separates numerical entropy production from physical.
 #   * N_c must be conserved: charm is a tracer with no source.
 #
 # and one is a physics prediction with a known sign:
 #
-#   * v2 must INCREASE from central to peripheral, following eps2.
+#   * v2 must increase from central to peripheral, following eps2.
 #
 # Writes plots2d/physics_*.png|pdf and a table to stdout.
 # ==============================================================================
@@ -71,14 +71,14 @@ function evolve(tag; N = 300, box = 18.0, ideal = false, clip = 1.0)
         su=0.0; sE=0.0; area=0.0; Stot=0.0; Ntot=0.0
         ec=0.0; es=0.0; er=0.0
         # eps_p, the standard momentum anisotropy from the stress tensor over the
-        # WHOLE fireball. The T_fo-restricted v2 below stops being a measurement
+        # whole fireball. The T_fo-restricted v2 below stops being a measurement
         # once the fireball is nearly gone: at tau = 8 the 30-40% class has 15 fm^2
         # above T_fo, a handful of cells, and v2 there read 0.95.
         pxx=0.0; pyy=0.0; pxy=0.0
         for (k, i) in enumerate(idx)
             T = exp(wk.yT[i]); e = wk.e[i]; P = wk.P[i]
             ux = wk.ux[i]; uy = wk.uy[i]; uτ = sqrt(1+ux*ux+uy*uy)
-            Ntot += U[L.iDtau, i]      # D_tau = tau J^tau ALREADY carries the tau
+            Ntot += U[L.iDtau, i]      # D_tau = tau J^tau already carries the tau
             # entropy: s = (e+P)/T for the light sector (charm is a tracer and
             # must not enter; the -mu n/T piece belongs to the HQ sector alone).
             T > 1e-3 && (Stot += (e + P)/T * uτ)
@@ -112,7 +112,7 @@ function evolve(tag; N = 300, box = 18.0, ideal = false, clip = 1.0)
         push!(uT, sE>0 ? su/sE : 0.0)
         push!(Afo, area*dA)
         push!(Sτ, τ*Stot*dA)
-        # NOT tau*Ntot: `iDtau` IS tau*J^tau, so an extra factor makes the "drift"
+        # Not tau*Ntot: `iDtau` is tau*J^tau, so an extra factor makes the "drift"
         # come out at exactly tau_f/tau_0 - 1 = 24.0, which is what the first
         # version of this script reported as a charm-conservation failure.
         push!(Nc, Ntot*dA)
@@ -145,7 +145,7 @@ function main()
     evs  = [evolve(t) for t in ("20-30_ev01", "20-30_ev02")]
     println("### ideal controls (entropy must be conserved, not produced)")
     ideals = [evolve(t; ideal = true) for t in ("00-05", "30-40")]
-    println("### is the IDEAL entropy loss numerical or outflow? resolution scan")
+    println("### is the ideal entropy loss numerical or outflow? resolution scan")
     idres = [evolve("00-05"; ideal = true, N = n) for n in (150, 225)]
 
     lbl(r) = r.tag == "00-05" ? "0-5%" : r.tag == "20-30" ? "20-30%" :
@@ -227,7 +227,7 @@ function main()
                 lbl(r), r.ideal ? "ideal" : "viscous", (r.S[end]-r.S[1])/r.S[1],
                 kmono === nothing ? "never" : @sprintf("%.1f", TAUS[kmono+1]))
     end
-    println("  ideal 0-5%% entropy loss vs resolution (numerical would SHRINK with N):")
+    println("  ideal 0-5%% entropy loss vs resolution (numerical would shrink with N):")
     for r in vcat(idres, [ideals[1]])
         @printf("    N=%3d  dS/S = %+.5f\n", r.N, (r.S[end]-r.S[1])/r.S[1])
     end

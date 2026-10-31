@@ -1,6 +1,6 @@
 # FiVo 2+1D — build programme
 
-> ⚠ Paths beginning `Julia/Projects/…` or `Tex/…` name the **private research repository** this
+> Paths beginning `Julia/Projects/…` or `Tex/…` name the **private research repository** this
 > package is developed in. They are cited for provenance — so a number can be traced to the script
 > that produced it — and are not links you can follow from a clone of this package.
 
@@ -132,7 +132,7 @@ constraint is already satisfied).
 ## 3. The charge sector
 
 `u_μ ν^μ = 0` ⇒ `ν^τ = (u^x ν^x + u^y ν^y) / u^τ`, so `J^τ = n u^τ + (u^x ν^x + u^y ν^y)/u^τ`.
-The 1-D code's `D = n u^τ + v ν^r` (`src/primrec.jl:773`) is the `u^y = 0` case. ✓
+The 1-D code's `D = n u^τ + v ν^r` (`src/primrec.jl:773`) is the `u^y = 0` case.
 
 Open item (**D2**): the 1-D relaxation carries a covariant NS drive with a temporal piece,
 `∇^⟨r⟩α = u_τ² ∂_r α + u^r u^τ ∂_τ α` (`src/dissipation.jl`, `work.alpha_prev`). The comment there
@@ -189,7 +189,7 @@ their shapes unchanged. This is the single biggest reason the port is tractable.
 |---|---|---|
 | G0 | Bjorken — uniform transverse, ideal and viscous | exact; error at round-off |
 | G1 | Constraint residual `R` on every gate | at round-off, non-drifting |
-| G2 | Gubser ideal + viscous | analytic. Note Gubser is *also* azimuthally symmetric — tests the 2-D machinery, not azimuthal structure. **IDEAL Gubser IMPLEMENTED as G1 (§6k), 2nd order, 13/13. VISCOUS Gubser still open** — it needs the semi-analytic de Sitter ODE solution, which is not written. |
+| G2 | Gubser ideal + viscous | analytic. Note Gubser is *also* azimuthally symmetric — tests the 2-D machinery, not azimuthal structure. **Ideal Gubser implemented as G1 (§6k), 2nd order, 13/13. Viscous Gubser still open** — it needs the semi-analytic de Sitter ODE solution, which is not written. |
 | G3 | flat-Minkowski limit vs `FiVo2DIdeal`: 2-D Riemann, cylindrical explosion, sound | matches the existing 42-PASS benchmark values |
 | **G4** | **reproduction gate** — 2-D run seeded from `data/initial_profiles_physical.csv` vs the 1+1D production run | radial profiles at truncation error; azimuthal variance at round-off; x↔y asymmetry at round-off |
 | G5 | conservation of `∫ τ dV` of `D` and `E` | at round-off over the full run |
@@ -229,7 +229,7 @@ Writing that out is what surfaced **D5** (above): the 1-D code's version of this
 The first realistic (elliptic, non-symmetric) run showed a **1.5-3% primfail rate** and three of five
 sector configurations **aborting** near τ ≈ 4.5. Two false leads before the real cause:
 
-1. "They must be vacuum cells" — every flagged cell read `T = T_MIN`. But that is the FALLBACK
+1. "They must be vacuum cells" — every flagged cell read `T = T_MIN`. But that is the fallback
    writing `T_MIN` after a failure, not the cause. Instrumented properly: `vacuum = 0`, so none of
    them took the vacuum branch. (The counter now separates the two, which is worth having anyway.)
 2. "The line search is failing" — true, but a symptom. Representative failure:
@@ -238,7 +238,7 @@ sector configurations **aborting** near τ ≈ 4.5. Two false leads before the r
    Fixed by always falling through to residual acceptance, as `src/primrec.jl` does — **and that
    alone changed nothing**, because the residual test rejected too.
 
-The actual cause: `tol_res = 1e-14` on the row-scaled max-norm sits AT the achievable floor. The
+The actual cause: `tol_res = 1e-14` on the row-scaled max-norm sits at the achievable floor. The
 Jacobian is finite-difference, relative accuracy ~1e-10 (h² truncation + eps/h roundoff at h=1e-6),
 so the residual bottoms out around 1e-14 and bounces. Set to **1e-12**.
 
@@ -260,12 +260,12 @@ Three distinct causes, each found by measurement rather than guessed:
 
 1. **No floors.** The production IC tapers T to `T_MIN = 1e-20`, so the outer grid starts below the
    energy floor. Ported `enforce_floors_2d!` + `enforce_S_energy_constraint_2d!` from `src/floors.jl`
-   (the S-bound rescales the VECTOR `(S^x,S^y)`, preserving direction — scaling components
+   (the S-bound rescales the vector `(S^x,S^y)`, preserving direction — scaling components
    separately would manufacture flow along an axis). After this the run completed with L2 = 2.0e-4.
-2. **A vacuum cut is needed, and the `1e6` multiplier does not transfer.** Cells in the box CORNERS
+2. **A vacuum cut is needed, and the `1e6` multiplier does not transfer.** Cells in the box corners
    (`r > rmax`, a region the 1-D radial grid does not have at all) sit at T ≈ 16-40 MeV, where
    `e(T)` falls five orders per 10 MeV and the lattice-HRG fit is a wild extrapolation. Added a
-   cut stated as a TEMPERATURE. First attempt applied the 1-D's near-vacuum `1e6×` factor to it,
+   cut stated as a temperature. First attempt applied the 1-D's near-vacuum `1e6×` factor to it,
    giving a blanking threshold of 0.74 that wiped out most of the fireball — caught immediately as
    **L2 = 0.32**. The factor is calibrated against the hard floor, not a physical energy.
 3. **Failures poisoned the warm-start cache.** On failure the code stored the fallback state
@@ -281,8 +281,8 @@ primfails fall 3760 → 564 → 24. Operating point 0.05, three times below free
 ### 6e. The transport convention was inverted — and the charge sector is still open
 
 **Fixed.** `main.jl` defaults to `advect_* = false, relax_advect_* = true`
-(main.jl:540-564): the dissipative dofs are transported by UPWINDING INSIDE the relaxation substep,
-not as passive scalars through the finite-volume flux. All three of my sectors had it backwards, and
+(main.jl:540-564): the dissipative dofs are transported by upwinding inside the relaxation substep,
+not as passive scalars through the finite-volume flux. All three 2-D sectors had it backwards, and
 the relaxation transport was never implemented. Correcting it improved charge conservation on the
 production IC by **128×** (dQ 1.14e-1 → 8.9e-4, and 3.6e-7 with all sectors on).
 
@@ -291,7 +291,7 @@ failures and an x↔y asymmetry of **1.0**, while shear and bulk were clean on t
 solver on that IC with diffusion is clean (charge conserved to 5e-16), so it was a 2-D defect.
 
 **Mechanism.** The failures sat at the fluid-vacuum interface. There the charge row
-`n u^τ + ν^τ = D` is nearly DEGENERATE: `n` depends exponentially on `φ`, so a tiny error in `D`
+`n u^τ + ν^τ = D` is nearly degenerate: `n` depends exponentially on `φ`, so a tiny error in `D`
 swings `φ` wildly, `α = μ/T` with it, and `ν_NS = -κ ∇α` feeds straight back into that same row.
 Measured in the tail: **|∇α| = 119 per fm** and **|ν|/n = 418**. Shear and bulk are immune because
 their targets are gradients of `u` and `T`, which stay smooth there.
@@ -314,11 +314,11 @@ held at zero; between lo and hi its NS drive ramps in linearly.
 3. causality clip `|ν| ≤ n u^τ` — no effect; reverted to the production default (off);
 4. **restricting the domain to the disc `r ≤ rmax`** — this made it *worse* (44.5k → 163k failures),
    and that is what cracked it: a hard vacuum wall is a sharp interface, so the problem could not be
-   "the corners" (which the disc removes) and had to be the INTERFACE. `r_domain` remains available
+   "the corners" (which the disc removes) and had to be the interface. `r_domain` remains available
    as a model option, defaulting to `Inf`.
 
 **D7 — CLOSED.** With all sectors at N=300 the shear field grew to `max|π^xy| = 1.0e+03` by τ=4
-and `max|u|` reached 4.3 (v = 0.97), while shear ALONE was clean to τ=8. Two independent causes,
+and `max|u|` reached 4.3 (v = 0.97), while shear alone was clean to τ=8. Two independent causes,
 both found by measurement:
 
 **(a) A charge-row failure discarded the converged hydro block.** The four residual rows are not
@@ -363,9 +363,9 @@ bound: `|ν_⊥| ≤ χ J^τ` guarantees solvability without needing the velocit
 **New gate G5** (`test_production_allsectors2d.jl`) runs the production IC with all four sectors to
 late time at two resolutions, asserting on exactly the quantities D6 and D7 moved. Nothing in the
 previous ladder covered this: every other gate runs either a controlled problem or a single sector,
-and both defects needed the real IC, sector interaction AND late time together.
+and both defects needed the real IC, sector interaction and late time together.
 
-⚠ **Observation, not a defect**: G5 measures `max|π|/P = 0.95`. A shear correction comparable to the
+**Observation, not a defect**: G5 measures `max|π|/P = 0.95`. A shear correction comparable to the
 pressure is the edge of applicability for viscous hydro. It is at the dilute edge rather than the
 core, but it is worth knowing before quoting anything from the outer region.
 
@@ -383,8 +383,8 @@ domain and reports both.
 
 ### The shear closure reduces exactly to the 1-D parametrisation
 
-`src/shear_tensor.jl` does NOT store `π^r_r`; despite the docstring, `piR_phys` is the
-LOCAL-REST-FRAME diagonal entry, boosted:
+`src/shear_tensor.jl` does not store `π^r_r`; despite the docstring, `piR_phys` is the
+local-rest-frame diagonal entry, boosted:
 `Π^{ττ} = (u^r)² piR`, `Π^{τr} = u^τu^r piR`, `Π^{rr} = (u^τ)² piR`. The 2-D closure written
 here reproduces that limit to 2e-16 without being told about it (`test_shear2d_algebra.jl`,
 "reduces to the 1-D production parametrisation"), and independently reconstructs `piEta` from
@@ -399,7 +399,7 @@ norm the charge equation is effectively unconstrained — μ carried errors up t
 the solve "converged". Residual and Jacobian rows are now equilibrated by per-equation scales.
 Measured effect: μ error **1.4e-8 -> 1.8e-13**.
 
-**D3 — does the 1-D production solver share this weakness? MEASURED: mechanism real, magnitude
+**D3 — does the 1-D production solver share this weakness? Measured: mechanism real, magnitude
 irrelevant. No published number is affected and no production file was changed.**
 
 Measured on the locus the production IC actually occupies (`data/initial_profiles_physical.csv`:
@@ -421,7 +421,7 @@ magnitude below any quoted number. Zero hard failures in all three regimes teste
 **Why the 1-D solver is safe, and it is partly luck:** its loop test is `nrm < tol` with
 `tol = 1e-15` **absolute**, which is unreachable once `E ~ 1e3`, so the iteration runs on until the
 line search stagnates — i.e. to full floating-point convergence. The loose acceptance gate only
-defines what it would *accept*, not what it produces. (My first measurement of this was circular —
+defines what it would *accept*, not what it produces. (The first measurement of this was circular —
 it seeded the Newton with the exact solution, giving `iters = 0` and proving nothing. The numbers
 above use perturbed seeds.)
 
@@ -429,7 +429,7 @@ Recorded permanently as `test/test_primrec2d_vs_1d.jl`, which also checks that t
 reproduces the 1-D conserved variables — measured **8.4e-16**, so the two solvers provably invert
 the same problem and the accuracy comparison is meaningful.
 
-**(2) Global convergence.** From a fixed seed (`u = 0`, `T = 0.15`) the Newton STALLED on
+**(2) Global convergence.** From a fixed seed (`u = 0`, `T = 0.15`) the Newton stalled on
 **0.95%** of physical-band states — every one of them fast-flow, `|u| ~ 1.5`, failing at
 `iters = 0`. The Jacobian at those solutions is well conditioned, so the failure was global, not
 local. Fixed with (a) a seed built from the conserved variables by the ideal closed form
@@ -444,7 +444,7 @@ before any grid work — it would have been indistinguishable from a physics bug
 
 `LatticeHRGEOS` returns `e` and `P` **exactly independent of μ** (12.947010000 / 3.2671369339 at
 both φ = -5 and φ = 0, T = 0.30). Only `n` responds. Two consequences:
-- the `(yT, u^x, u^y)` block DECOUPLES from φ — the Jacobian's φ column is non-zero only in the
+- the `(yT, u^x, u^y)` block decouples from φ — the Jacobian's φ column is non-zero only in the
   charge row, which is why the block-structure survives pivoting;
 - states with `φ ≳ 0` are outside what the EOS models (at φ = 4 the charm rest-mass energy is
   **127×** the total energy density). Production sits at `φ ≈ -4.25` (from
@@ -463,7 +463,7 @@ never contained. **It is not the thermodynamic entropy of this EOS**; the consis
 **3.0e-4** on gate G0 — which is exactly how the convergence test caught it (order 0.00 instead of
 2.00). The G0 reference now uses `s = (e+P)/T`; see the derivation in `test/test_bjorken2d.jl`.
 
-⚠ Note for elsewhere, **not measured and not acted on**: `eos_entropy` feeds `local_thermo`, and
+Note for elsewhere, **not measured and not acted on**: `eos_entropy` feeds `local_thermo`, and
 hence `viscosity(T, th, sh) = (η/s)·s`. The spurious `μn/T` term is ~1.4e-4 relative at the
 production operating point — far under the η/s uncertainty, so this is a remark, not a defect.
 Tracked as **D4**.
@@ -472,7 +472,7 @@ Tracked as **D4**.
 
 The ladder is green, and that is worth exactly as much as the gates cover. Three limits:
 
-**1. The dissipative sectors agree with the 1-D IN THE CORE; the edge is a different story.**
+**1. The dissipative sectors agree with the 1-D in the core; the edge is a different story.**
 **P6 CLOSED** by gate G7 (`test_dissipative_vs_1d.jl`): both solvers run the production IC with
 shear + bulk + diffusion at the Pb+Pb operating point, passed explicitly on both sides. Measured at
 N=200, relative L2 of (2-D − 1-D) per radial shell, scaled by the 1-D rms:
@@ -490,7 +490,7 @@ N=200, relative L2 of (2-D − 1-D) per radial shell, scaled by the 1-D rms:
 *(local T in those shells: 0.327, 0.308, 0.259, 0.191; freeze-out is 0.1565)*
 
 **The global L2 is misleading** — it is dominated by the outer shells, where the fields are small,
-the profile is steepest, and the 2-D carries guards the 1-D does not have AT ALL: the density-gated
+the profile is steepest, and the 2-D carries guards the 1-D does not have at all: the density-gated
 vacuum ramp on the charge sector, the bulk positivity guard, and `E_vac_cut`. Those were not
 optional; without them the 2-D solver does not run on this IC (§6d-§6e). A difference there is
 therefore expected, and a tight global bound would either fail or force the guards out.
@@ -498,7 +498,7 @@ therefore expected, and a tight global bound would either fail or force the guar
 **T agrees to 2.4e-03 even in the 6-8 shell**, so the bulk is sound everywhere — it is specifically
 the dissipative fields that degrade outward.
 
-⚠ **CONSEQUENCE FOR USE: do not quote the 2-D dissipative fields from the outer region
+**Consequence for use: do not quote the 2-D dissipative fields from the outer region
 (r ≳ 6 fm, T ≲ 0.19 GeV) without further work.** G7 guards the core at ~2× the measured values and
 guards T globally.
 
@@ -509,11 +509,11 @@ Tracked as **P7**.
 
 **3. Azimuthal structure is exercised but cannot be verified against anything.** No reference
 solution for a deformed IC exists in this repo — that is why the 2-D solver is being built. G6 checks
-the four things that ARE decidable: the ε₂=0 control gives identically zero anisotropy, the
+the four things that are decidable: the ε₂=0 control gives identically zero anisotropy, the
 anisotropy converges with resolution, reflection in x and y are exact, and conservation holds. It
 cannot check correctness.
 
-⚠ **Open observation (P8).** On a DEFORMED IC at N=300, reflection symmetry degrades to ~1.8e-3,
+**Open observation (P8).** On a deformed IC at N=300, reflection symmetry degrades to ~1.8e-3,
 while it is at round-off for the same deformation at N=200 and for ε₂=0 at N=300:
 
 | | refl_x | refl_y |
@@ -523,14 +523,14 @@ while it is at round-off for the same deformation at N=200 and for ε₂=0 at N=
 | ε₂=0.25, N=300 | 1.8e-03 | 3.4e-13 |
 | ε₂=0.25, N=200 | 1.5e-10 | 1.8e-10 |
 
-So it needs deformation AND high resolution together. The bulk observable is unaffected — the
+So it needs deformation and high resolution together. The bulk observable is unaffected — the
 anisotropy converges to 0.08% across N=100→300 — so this is likely a small number of cells, but it
 is a max-norm over cells and has not been localised. G6 therefore gates at N ≤ 200.
 
 ## 6g. F1 — the un-averaged IC, and the rest of the queue
 
 **F1 CLOSED.** `Julia/Projects/ALICE_IC_Creation/MCGCollisionDensity2D.jl` +
-`BuildIC2D.jl` keep the binary-collision midpoint VECTORS that
+`BuildIC2D.jl` keep the binary-collision midpoint vectors that
 `MCGCollisionDensity.jl` reduces to radii before depositing `azimuthal_gauss`. That
 one φ-average was where the azimuthal information died — upstream of every solver.
 
@@ -542,21 +542,21 @@ one φ-average was where the azimuthal information died — upstream of every so
 | ε₂ (participant-plane aligned) | **0.1054** |
 | ε₂ (`align_pp = false` control) | **0.0165** ≈ 0 |
 
-The control matters: averaging a centrality class WITHOUT rotating each event into
+The control matters: averaging a centrality class without rotating each event into
 its own participant plane washes the deformation straight back out. That it returns
 ε₂ ≈ 0 and reproduces the 1-D radial profile is what shows the deformation is real
 and not an artefact of the 2-D deposit.
 
-⚠ **The normalisation is INHERITED, not re-derived.** `TemperatureCalibration.jl`
+**The normalisation is inherited, not re-derived.** `TemperatureCalibration.jl`
 fixes T(r,τ₀) by MCG → Fluidum → Cooper-Frye tuned to ALICE N_π; redoing that in
 2-D needs a 2-D freeze-out surface, which does not exist (**P9**). `BuildIC2D.jl`
 instead uses the calibrated radial pair as a density → T map applied pointwise. It
 reproduces the 1-D charm count to 0.2% and the central temperature exactly, but
 **the pion yield of a 2-D run built this way has not been checked against ALICE.**
 
-🔑 A factor-2 bug was caught here by the N_charm cross-check: the first version
+A factor-2 bug was caught here by the N_charm cross-check: the first version
 hardcoded σ_NN and dσ/dy in **mb** where the pipeline works in **fm²**, and dropped
-the 0.8 shadowing. Both are now READ from `metadata_DensityHard.txt`, so they
+the 0.8 shadowing. Both are now read from `metadata_DensityHard.txt`, so they
 cannot drift from the 1-D build.
 
 ### First 2-D physics run (gate G8)
@@ -586,16 +586,16 @@ defining hydrodynamic response, resolution-stable to 1.2%.
   `τ_n v Dy` term is only **4.8e-4** — both swamped by the backward-Euler weight
   `A ≈ 80`. Real algebra, no production change warranted.
 - **D4 CLOSED, negligible where used.** The `eos_entropy` `-μn/T` term costs
-  **3.5e-3** on η along the production locus (my earlier estimate of 1.4e-4 was
-  25× too small — measured, not guessed). It reaches 17% only at high T AND high
+  **3.5e-3** on η along the production locus (the earlier estimate of 1.4e-4 was
+  25× too small — measured, not guessed). It reaches 17% only at high T and high
   charm fugacity, which production does not visit. η/s uncertainty is O(50%).
 
 ## 6h. The un-averaged IC, second pass — and a measured trade-off
 
-**T and the charm density now carry DIFFERENT geometries.** The first version of
+**T and the charm density now carry different geometries.** The first version of
 `BuildIC2D.jl` derived T from the collision density, which slaved the two profiles
-together. But hard processes scale with BINARY COLLISIONS and the soft entropy that
-sets T scales with PARTICIPANTS, and the 1-D pipeline already keeps them distinct
+together. But hard processes scale with binary collisions and the soft entropy that
+sets T scales with participants, and the 1-D pipeline already keeps them distinct
 (`nhard_profile.txt` from N_coll, `T_profile.txt` from MCG's entropy background).
 `mcg_fields_grid` now returns both fields from the same events with the same
 per-event Ψ₂ rotation:
@@ -607,12 +607,12 @@ per-event Ψ₂ rotation:
 | N_charm vs the 1-D build | 24.09 vs 24.04 (**ratio 1.0023**) |
 | T_max vs the 1-D central T | 0.5814 vs 0.5814 |
 
-α then follows from BOTH: writing `n = A(T)·exp(φ)`, the 1-D triple
+α then follows from both: writing `n = A(T)·exp(φ)`, the 1-D triple
 (T, alpha, n_hard) tabulates `A(T)` — verified, `n_EOS(T, α·T)` matches
 `nhard_profile.txt` to ~1% through the fireball — and
 `φ(x,y) = ln(n_hard(x,y)/A(T(x,y)))`.
 
-🔑 **Two bugs caught by cross-checks, neither visible in the fields themselves:**
+**Two bugs caught by cross-checks, neither visible in the fields themselves:**
 1. σ_NN and dσ/dy hardcoded in **mb** where the pipeline works in **fm²**, plus the
    0.8 shadowing dropped: N_charm 7.8× wrong. Now read from
    `metadata_DensityHard.txt`, with a **hard assert** at 5%.
@@ -634,11 +634,11 @@ breaks the charge sector:
 | `T_vac_cut`=0.05, `n_lo`=1e-6 (default) | 3.3e-3 | **4.5e-13** |
 | 0.02, 1e-9 | **2.1e-6** | **1.00** ← D6 returns |
 
-So the loss is the PRICE of a stable charge sector, not a defect to be tuned away.
+So the loss is the price of a stable charge sector, not a defect to be tuned away.
 G8 asserts tightly at N=150 (1e-4) and loosely at N=250 (2e-2) with this recorded
 next to the assertion, so nobody "fixes" it by loosening the thresholds.
 
-### P10 CLOSED — the fluid-vacuum face was a REFLECTING WALL
+### P10 CLOSED — the fluid-vacuum face was a reflecting wall
 
 The T slices showed spikes at r ≈ ±10 fm at late times, above freeze-out. Cause, from
 dumping the cells across the interface at τ=8:
@@ -655,7 +655,7 @@ did `continue`, **leaving the face flux at zero**. A zero flux at a fluid/vacuum
 perfectly reflecting wall: the fireball pours energy into its outermost cell and none can
 leave. It had been there since P1c and affected every run.
 
-Fix: give the vacuum side an explicit FLOOR state (`_floor_prim_2d!`) so HLLE runs
+Fix: give the vacuum side an explicit floor state (`_floor_prim_2d!`) so HLLE runs
 normally — it then supplies its own upwinding and dissipation, and the vacuum side
 contributes nothing. Afterwards the profile is monotone straight through:
 
@@ -665,12 +665,12 @@ contributes nothing. Afterwards the profile is monotone straight through:
 | 9.36 | 0.1576 | 8.31e-01 |
 | 9.52 | 0.1564 | 7.92e-01 |
 
-🔑 The first attempt — substituting the fluid side's own flux, restricted to outflow —
-made it far WORSE (E reached 4e17). A one-sided flux carries no dissipation, and across a
+The first attempt — substituting the fluid side's own flux, restricted to outflow —
+made it far worse (E reached 4e17). A one-sided flux carries no dissipation, and across a
 13-order jump that is unconditionally unstable. The lesson is to let the Riemann solver
 see a valid state on both sides rather than hand-rolling the flux.
 
-**The wall was doing far more damage than the spikes, and it SUBSUMES P8.** It had been
+**The wall was doing far more damage than the spikes, and it subsumes P8.** It had been
 present since P1c, in every 2-D run:
 
 | | with the wall | fixed |
@@ -682,16 +682,16 @@ present since P1c, in every 2-D run:
 | primfails, N=300 elliptic (G6) | 1432 | **436** |
 
 So the fireball was being **artificially confined** — late-time expansion and the
-freeze-out surface were both wrong — and two effects I had written off as unavoidable
+freeze-out surface were both wrong — and two effects written off as unavoidable
 were this one bug:
-- the **P8** reflection residual, which I had characterised as a benign sub-freeze-out
+- the **P8** reflection residual, previously characterised as a benign sub-freeze-out
   corner effect. It was the wall. **P8 is therefore closed by this fix, not by the
   earlier reasoning**, and G6's global reflection figure is now 2.7e-13.
-- most of the **edge charge loss** I had presented as the price of the vacuum ramp
+- most of the **edge charge loss** previously presented as the price of the vacuum ramp
   (§6h). The trade-off is real but far smaller than measured: 6.8e-6, not 3.3e-3.
 
-⚠ Also corrected: I flagged `max|π|/P = 0.95` as "the edge of applicability". Measured
-ABOVE FREEZE-OUT, where observables come from, it is **0.202** (N=150, τ=8) and **0.340**
+Also corrected: `max|π|/P = 0.95` was flagged above as "the edge of applicability". Measured
+above freeze-out, where observables come from, it is **0.202** (N=150, τ=8) and **0.340**
 (N=300, τ=4) — a healthy 20-34%. The 0.95 was entirely dilute tail. G5 now asserts on the
 freeze-out-restricted value and reports the global one, as G6 does for reflection.
 
@@ -710,45 +710,45 @@ freeze-out-restricted value and reports the global one, as G6 does for reflectio
 | **G0** | Bjorken: `τJ^τ` drift **0.0**, `u^x=u^y` **0.0**, transverse spread **0.0**, n err 4.4e-16, SSPRK2 order **2.00**, SSPRK3 order **2.99** | **PASS** |
 | **G2** | shear/bulk: NS traceless 2.4e-15; `π_NS^{yy}` vs 1-D **0.0 exactly**; viscous Bjorken vs independent ODE e 9.7e-5, π 2.1e-3; viscous 13.8% hotter than ideal with `π^η_η<0`; splitting order 1.05 | **PASS** |
 | **G4** | **reproduction**: 2-D from the production IC vs the 1-D production run — T agrees **L2 6.4e-4 / Linf 2.7e-3** at dx=0.2, converging at order **0.88** in dx; azimuthal spread 2.4e-3 and falling; x↔y **3.5e-14** | **PASS** |
-| **P10** | fluid-vacuum face flux left at ZERO = a reflecting wall | **CLOSED**, and it subsumes P8 |
+| **P10** | fluid-vacuum face flux left at zero = a reflecting wall | **CLOSED**, and it subsumes P8 |
 | **G5** | **production IC, all four sectors, late time**: N=150/τ=8 primfail **40**, x↔y **5.0e-12**; N=300/τ=4 x↔y **6.6e-13**, `max\|u\|` 1.20, min(P+Π) > 0, dQ 9.3e-6 | **PASS** |
 | **G7** | **dissipative sectors vs the 1-D on the production IC**, all sectors both sides: core (r<4) α 7.8e-3, Π 2.3e-2, π^{rr} 4.1e-2, π^η_η 9.2e-3, ν^r 1.5e-2; T **1.4e-3 globally** | **PASS** |
 | **G8** | **un-averaged production IC** (F1's product): ε₂(IC) 0.090 → momentum anisotropy **+0.056** at τ=8, building with time, resolution-stable to 1.2% | **PASS** |
 | **G6** | **non-axisymmetric IC** (production profile on an elliptical radius): ε₂=0 control anisotropy **identically 0**, anisotropy **converges to 0.08%** over N=100→300, reflection symmetry 1.5e-10 at N≤200 | **PASS** |
-| **INT** | integration, all 11 fields on an ELLIPTIC (ε₂≠0) IC — the case 1-D cannot represent: runs to τ=6, primfail **0**, `π^xy` ≠ 0, momentum anisotropy **+0.186** | **PASS** |
+| **INT** | integration, all 11 fields on an elliptic (ε₂≠0) IC — the case 1-D cannot represent: runs to τ=6, primfail **0**, `π^xy` ≠ 0, momentum anisotropy **+0.186** | **PASS** |
 | **G3** | charge: τ_n copies **bit-identical**; `ν_NS` vs 1-D 6.2e-16; **closed-domain charge drift 9.1e-16**; 0/2104 cells up-gradient; x↔y asymmetry **0.0 exactly** | **PASS** |
-| **Gk** | **charge DISPERSION** (§6aa): IS root reproduced to **0.02%** at k/k_*=0.48; the branch collision **bracketed** in (0.524, 1.047) against a predicted `k_*`=0.542; on the propagating branch k×6 moves the damping ×1.8 where diffusive gives ×36; control `τ_n`→0 recovers Fick to 3.27% | **PASS** (39/40 + 1 `@test_broken` = D8) |
-| **D8** | 🔴🔴 `τ_n` in the charge sector is short by **exactly `g_hq` = 6** — `src/dissipation.jl` and `src2d/transport2d.jl` lacked the `eos.g_hq *` that `main2.jl:233` carries; the SAME bug the README records as fixed in two other modules in 2026-07. Signal speed superluminal above **T = 0.4924 GeV** (production IC peaks at 0.5814). Measured blast radius: T 1.9e-7, u 8.2e-7, but charge density **13.6%** and current **135%** | **CLOSED 2026-09-02** (RS instruction) — `eos.g_hq *` added in both files together; τ_n now matches the closed form to **2.2e-16** and the signal speed is **subluminal everywhere** (0.285–0.423c). G3a still bit-identical. ✅ **Blast radius CLOSED**: every live consumer of the fixed path exports/uses **T and u^r only** — LP1's and O+O's `generate_physical_background_fivo.jl` `jldsave` exactly `T_grid, ur_grid` + splines, and `TemperatureCalibration.jl:92` states "alpha0/nu_r0 do not drive the bulk". The papers' charm currents come from `main2IS2.jl`, already bare since 2026-07. ⭐ Independent confirmation: `FiVoFluidumComparison/BARE_TAUN_REGEN.md` verified `τ_n(T_fo) = 1.8088 fm = 15.55·D_sT` and the fixed code reproduces it exactly. **No published charm current moves.** See §6aa; the cost is **D9** |
-| **D9** | 🔴 the D8 fix **breaks the 2-D charge sector**: ladder 13/18 (G5/G6/G7/G8/G9), G5's x↔y **6.6e-13 → 1.44e-01** at N=300 = D6 returning. Cause MEASURED: `max\|ν\|/n` above T_fo **0.21 → 1.17**, so the charge row goes degenerate — the vacuum ramp / staged fallback / admissibility bound were all calibrated when `τ_n` was 6× too short. ⚠ the 1-D suite PASSES with the fix, so this is `src2d/` only | **FIXED 2026-09-02** — `τ_eff = wv·τ_n`: ramp the relaxation TIME by the weight that already ramps the drive. G5 at N=300: primfail **12292 → 0**, max\|u\| and max\|π\|/P back to baseline exactly. ⚠ NOT inert (wv reaches 0.22 above T_fo) but it moves the RATE, not the fixed point. See §6ab |
+| **Gk** | **charge dispersion** (§6aa): IS root reproduced to **0.02%** at k/k_*=0.48; the branch collision **bracketed** in (0.524, 1.047) against a predicted `k_*`=0.542; on the propagating branch k×6 moves the damping ×1.8 where diffusive gives ×36; control `τ_n`→0 recovers Fick to 3.27% | **PASS** (39/40 + 1 `@test_broken` = D8) |
+| **D8** | `τ_n` in the charge sector is short by **exactly `g_hq` = 6** — `src/dissipation.jl` and `src2d/transport2d.jl` lacked the `eos.g_hq *` that `main2.jl:233` carries; the same bug the README records as fixed in two other modules in 2026-07. Signal speed superluminal above **T = 0.4924 GeV** (production IC peaks at 0.5814). Measured blast radius: T 1.9e-7, u 8.2e-7, but charge density **13.6%** and current **135%** | **CLOSED 2026-09-02** — `eos.g_hq *` added in both files together; τ_n now matches the closed form to **2.2e-16** and the signal speed is **subluminal everywhere** (0.285–0.423c). G3a still bit-identical. **Blast radius closed**: every live consumer of the fixed path exports/uses **T and u^r only** — LP1's and O+O's `generate_physical_background_fivo.jl` `jldsave` exactly `T_grid, ur_grid` + splines, and `TemperatureCalibration.jl:92` states "alpha0/nu_r0 do not drive the bulk". The papers' charm currents come from `main2IS2.jl`, already bare since 2026-07. Independent confirmation: `FiVoFluidumComparison/BARE_TAUN_REGEN.md` verified `τ_n(T_fo) = 1.8088 fm = 15.55·D_sT` and the fixed code reproduces it exactly. **No published charm current moves.** See §6aa; the cost is **D9** |
+| **D9** | the D8 fix **breaks the 2-D charge sector**: ladder 13/18 (G5/G6/G7/G8/G9), G5's x↔y **6.6e-13 → 1.44e-01** at N=300 = D6 returning. Cause measured: `max\|ν\|/n` above T_fo **0.21 → 1.17**, so the charge row goes degenerate — the vacuum ramp / staged fallback / admissibility bound were all calibrated when `τ_n` was 6× too short. The 1-D suite passes with the fix, so this is `src2d/` only | **FIXED 2026-09-02** — `τ_eff = wv·τ_n`: ramp the relaxation time by the weight that already ramps the drive. G5 at N=300: primfail **12292 → 0**, max\|u\| and max\|π\|/P back to baseline exactly. Not inert (wv reaches 0.22 above T_fo) but it moves the rate, not the fixed point. See §6ab |
 | P2 | shear + bulk sector, NS targets, IS relaxation, constraint projection | not started |
 | P3 | charge sector `(α, ν^x, ν^y)`, incl. the D2 covariant-drive derivation | not started |
-| P4 | G4 reproduction gate on the production IC | **done** — `test_reproduction2d.jl`; runs BOTH solvers in-process from the 1-D's own `load_initial_interpolants`, so an IC mismatch is impossible |
+| P4 | G4 reproduction gate on the production IC | **done** — `test_reproduction2d.jl`; runs both solvers in-process from the 1-D's own `load_initial_interpolants`, so an IC mismatch is impossible |
 | P5 | robustness: floors, S–E bound, ν admissibility bound, vacuum cut, vacuum ramp, staged recovery, bulk positivity | **done** — all four sectors run the production IC to τ=8 at N=150 and N=300 with x↔y ≤ 5e-12; gated by G5 | — full 11-field elliptic IC runs clean: `ok`, **primfail 0**, shear constraint 0.0, 148 steps / 3.8 s on 96². No MOOD, floors or vacuum ramps yet; those are the remaining P5 work |
 | F1 | un-averaged 2-D IC | **CLOSED** — `MCGCollisionDensity2D.jl` + `BuildIC2D.jl`, ε₂=0.105, N_charm within 0.2% of the 1-D; see §6g |
 | D2 | derive the 2-D covariant NS drive `∇^⟨i⟩α`; gate it | **CLOSED** — `ν_NS^i = -κ(∂_iα + u^i Dα)`; setting `u^y=0` gives `-κ[(u^τ)²∂_rα + u^ru^τ∂_τα]`, the production expression exactly (6.2e-16, `test_charge2d.jl` G3b) |
 | D5 | 1-D `Dy` carries a spurious `1/u^τ` on its `∂_τ` piece | **CLOSED, negligible** — 5.9e-5 relative to the ν-update denominator; production untouched; see §6g |
 | **D6** | charge sector unstable on the production IC — degenerate charge row at the fluid-vacuum interface | **CLOSED** by the density-gated vacuum ramp (x↔y 1.00 → 1.3e-13); see §6e |
-| **D7** | with ALL sectors at N=300, `\|π^xy\|` grew to 1e3 by τ=4 | **CLOSED** — a charge-row failure was discarding the converged hydro block (68.2% of failures), plus a negative total pressure; see §6e |
-| P6 | compare the DISSIPATIVE sectors against the 1-D solver on the production IC | **CLOSED** by gate G7 — core agreement sub-percent to a few percent, edge degrades to tens of percent where the 2-D carries guards the 1-D lacks; see §6f |
+| **D7** | with all sectors at N=300, `\|π^xy\|` grew to 1e3 by τ=4 | **CLOSED** — a charge-row failure was discarding the converged hydro block (68.2% of failures), plus a negative total pressure; see §6e |
+| P6 | compare the dissipative sectors against the 1-D solver on the production IC | **CLOSED** by gate G7 — core agreement sub-percent to a few percent, edge degrades to tens of percent where the 2-D carries guards the 1-D lacks; see §6f |
 | P7 | wire MOOD | **CLOSED** — see §6g |
 | P8 | reflection symmetry on a deformed IC at N=300 | **CLOSED** — entirely below freeze-out in the box corners; above T_fo it is 5.3e-15; see §6g |
-| P10 | T spikes at the fluid-vacuum interface | **CLOSED** — the face flux was left at ZERO there, i.e. a reflecting wall; 20x energy pile-up in one cell. Fixed with a floor state so HLLE runs. See §6h |
+| P10 | T spikes at the fluid-vacuum interface | **CLOSED** — the face flux was left at zero there, i.e. a reflecting wall; 20x energy pile-up in one cell. Fixed with a floor state so HLLE runs. See §6h |
 | P9 | re-derive the ALICE N_π calibration in 2-D (needs a 2-D freeze-out surface) — until then `BuildIC2D.jl`'s normalisation is inherited | **open** |
 | D4 | `eos_entropy`'s `-μn/T` term is not thermodynamic for `LatticeHRGEOS` | **CLOSED, negligible** — 3.5e-3 on η at the production locus (not 1.4e-4 as estimated); see §6g |
 | D3 | measure whether the 1-D production primrec shares the row-scaling weakness | **CLOSED, negative** — see §6a. Mechanism real (220× at the dilute edge), magnitude 3.3e-12, no manuscript affected, production untouched |
-| D10 | eight `IdealDiffVisc2DModel` knobs (`diffusion_drive`, `deltaPi_factor`, `taupi_pi_factor`, `lambda_Pi_pi/pi_Pi_factor`, `{shear,bulk,diff}_dt_coeff`) were declared for 1-D parity but read by NOTHING in `src2d/` — the 1-D solver honours all eight, so a 1-D↔2-D A/B at non-default settings silently compared different physics | **GUARDED 2026-09-04** — `reject_unwired_knobs_2d` (primitives2d.jl) refuses any non-default value, called from `build_model_2d` AND `run_sim_2d!`; every existing caller passes defaults (verified by grep + the guard's own 6-case test). Nothing shipped affected: the knobs default inert. Wire-and-gate before lifting the refusal |
+| D10 | eight `IdealDiffVisc2DModel` knobs (`diffusion_drive`, `deltaPi_factor`, `taupi_pi_factor`, `lambda_Pi_pi/pi_Pi_factor`, `{shear,bulk,diff}_dt_coeff`) were declared for 1-D parity but read by nothing in `src2d/` — the 1-D solver honours all eight, so a 1-D↔2-D A/B at non-default settings silently compared different physics | **GUARDED 2026-09-04** — `reject_unwired_knobs_2d` (primitives2d.jl) refuses any non-default value, called from `build_model_2d` and `run_sim_2d!`; every existing caller passes defaults (verified by grep + the guard's own 6-case test). Nothing shipped affected: the knobs default inert. Wire-and-gate before lifting the refusal |
 | D11 | `step_ssprk2_2d!` sanitises stage 1 at `τ` while the stage state is at `τ+Δ` (SSPRK3 uses `τ+Δ`); only the ν-cap `J^τ = U[iDtau]/τ` reads the time, so the cap is loose by ≤ CFLτ = 5 % | **CLOSED 2026-09-08** — `_stage_2d!` now takes `τ_state` beside `τ`; the RHS still evaluates at `τ`, the sanitiser and the admissibility test use `τ+Δ`. Closed as part of D12, which needs the right `τ` because it inverts the state |
-| **D12** | 🔴 the MOOD escalation and the dt-halving retry were **UNREACHABLE**. `state_ok_2d` tested exactly the invariants `sanitize_stage_2d!` imposes one line earlier (finite, `E ≥ Emin`, `D ≥ 0`), so it could not fail; `mark_bad_2d!`, `expand_bad_2d!` and `force_first_order` were dead code. MEASURED: 2000 deliberately pathological states through `sanitize_stage_2d!` → `state_ok_2d` true **2000/2000**, while `mark_bad_2d!` would have flagged cells in all 2000. Its bound was independently too loose (`χ(E+\|E\|) = 2χE` against a physical `\|S\| ≤ E+P`): states with `1.0 ≤ \|S\|/E < 2.0` are not invertible by `cons_to_prim_2d!` and it flagged none of them | **CLOSED 2026-09-08** — `cell_admissible_2d` (floors2d.jl) is now the single predicate behind both `state_ok_2d` and `mark_bad_2d!`, mirroring `src/mood.jl:admissible_state_fast`: finiteness → near-vacuum escape → `\|v\| < 1` → `\|S\| ≤ SR_MARGIN_2D·χ(E+P+\|Π\|+Σ\|π\|)` → **run the recovery**. `SR_MARGIN_2D = 0.98 < 1` is what makes it non-vacuous: `enforce_S_energy_constraint_2d!` rescales to exactly `χ(E+Peff)`, so a test at `χ` would again be satisfied by construction. Re-measured: 0/2000 admissible, and the predicate now tracks recoverability exactly (`\|S\|/E = 0.5` ok, 1.0–2.5 flagged). ⚠ It is reachable but does NOT fire on any ladder IC — 0 stages rejected over 316 steps of the G9 single-event run. Chasing that is what found **D15**, and D15 is the answer: no stage was ever inadmissible, the recovery was merely giving up on states it could invert. This is very likely what main2D.jl's own note was seeing — a single-event IC running to completion with `\|π\|/P = 1e12` and `max\|u\| = 58`. Ladder re-run after the fix |
-| **D13** | 🔴 `_diff_tauN_impl`'s generic-EOS `z > 50` branch was **dimensionally wrong**: it returned `(D_sT/48)·m²/T²`, which is dimensionless, where `τ_n` is a GeV⁻¹. MEASURED across the branch point: `τ_n` fell **40.03 fm → 1.20 fm**, a 33× discontinuity at `z = 50`. Present in `src/dissipation.jl` AND its verbatim 2-D copy `src2d/transport2d.jl` — the same "the gate checks a copy of itself" shape as D8 | **CLOSED 2026-09-08** — replaced by the cancellation-free closed form `τ_n = D_sT·z·K₃/K₂/T`, which is what the branch below reduces to identically (`2K₁-3K₃+K₅ = 48K₃/z²`, exact from the K-recurrence). Continuous and exact across the join now (ratio 1.00000 at z = 49 … 200). **Nothing shipped was affected**: `z > 50` means `T < m/50 = 0.030` GeV, below `T_vac_cut = 0.05` and far below freeze-out, so no production cell ever reached it |
-| **D14** | 🟠 `run_sim_2d!` was **not restart-neutral**: it NaN'd `ux_prev`/`uy_prev`/`alpha_prev` on entry, so the first relaxation substep of every call dropped the `∂_τ` pieces of the covariant NS drives. MEASURED on a τ = 0.4 → 3.0 elliptic run, cells above `T_fo`, per restart step: `σ^{ij}` median 0.5 % / p90 1.9 % / max 3.1 %; `Dα` median 2 % / p90 10 % (`θ` only 0.2 %, its `∂_τ` piece being `u^i∂_τu^i/u^τ`). Harmless when a chunk is many steps — but `freezeout2d.jl` chunks at `dτ = 0.02` against a CFL step of the same size, about one step per call, so the **whole freeze-out evolution ran with those terms off** | **CLOSED 2026-09-08** — the history now belongs to the WORK ARRAY: `Work2D` seeds `x0_*` and the three `*_prev` with NaN (not 0.0, which `kinematics_2d` would read as a real previous step and difference against `u = 0`), and `run_sim_2d!` gained `reset_history::Bool = (work === nothing)` — reset when it allocated the work itself, keep it when the caller hands one in. No call-site change was needed: every existing caller allocates its `wk` immediately before its own evolution and reuses it for nothing else (grep, 2026-09-08). Pass `reset_history = true` to reuse a work array across UNRELATED runs |
-| **D15** | 🔴🔴 `_primitive_pass!`'s recovery failures were a **WARM-START ARTIFACT**, and every one of them **blanked a cell of real matter to cold vacuum** (`T = T_MIN`, `u = 0`, `n = 0`) — a hole in `work.yT/ux/uy` that MUSCL then reconstructs the neighbours' faces through. Found by chasing D12's caveat (why does a reachable MOOD never fire?). MEASURED on the G9 single-event IC, N=200, 316 steps to τ=8: of the cells the pass could not recover, 9 429 560 were near-vacuum and EXPECTED, and **8 625 held real matter (27.3/step). Re-running `cons_to_prim_2d!` on exactly the same conserved state with a FRESH seed inverted 100.0 % of them — 0 genuinely non-invertible.** That 8 625 is exactly the `pf = 8625` gate G9 reported, so its entire "primfail" population was this, not bad states | **CLOSED 2026-09-08** — `cons_to_prim_2d!` is now a wrapper that retries once from `seed_from_conserved_2d` when a warm start fails (`_cons_to_prim_attempt_2d!` is the single solve). The fresh seed is a genuinely different basin — it inverts the IDEAL relations in closed form — not a second pass at the same one. No retry after `PRR_VACUUM`, or when there was no warm start. Re-measured: **8625 → 0**. Cost is nil: it runs only after a failure. Isolated re-timing of the G9 run is 15.6 s at N=200 and 42.3 s at N=300 against a 15.4/40.2 s pre-audit baseline (+1 %/+5 %; a 47 % figure in one ladder run was contention from a concurrent session, not this). On the converged final state the retry is needed by **0** of 39 525 non-vacuum cells — once the solution is clean the warm starts stop going stale. Ladder after D12+D15: 18/18 and **`primfail = 0` on every gate** (G6 336/132/544→0, G8 13/224/146→0, G9 8625→0), with G9's shear-regulator inertness improving 6–100× (dv2/v2 0.0028→0.0005, d|π|/|π| 0.0097→0.0001) |
-| **D16** | 🟠 `project_shear_traceless_2d`'s docstring claimed the projection "cannot amplify" because `π^{ττ}_orth` is convex-weighted. FALSE — the weights do not sum to 1 (the cross term is counted twice) and `Σ\|w\| = (\|u^x\|+\|u^y\|)²/(u^τ)²` crosses 1 at `u^x = u^y = 1/√2` (\|v\| ≈ 0.707) and tends to 2. MEASURED `\|π^{ττ}\|/max\|π^{ij}\|` = 0.086 at u=(0.2,0.1), 1.33 at (1,1), 1.96 at (5,5) | **CORRECTED 2026-09-08, documentation only** — the sharp statement is `\|π^{ττ}_orth\| ≤ 2 max\|π^{ij}\|`: bounded, not non-amplifying. The reason to correct `pieta` rather than eliminate `π^{xx}` is UNAFFECTED — it is the x↔y symmetry argument, which stands on its own |
-| **D17** | 🟡 the IS relaxation denominators were floored at `1e-12` (`max(A + 1 + δθ, 1e-12)`, shear and charge), turning a near-singular denominator into a ~1e12 amplification with nothing reporting it | **CLOSED 2026-09-08** — floored at `0.5(A+1)` instead, which bounds the second-order term's effect at a factor 2. INERT in production: the floor bites only when `(4/3)\|θ\|Δ/u^τ > 1`, i.e. `\|θ\| > 0.75 u^τ/Δ ≈ 31 fm⁻¹` at production resolution, against `\|θ\| ~ few fm⁻¹`; the ladder is unchanged by it |
-| **D18** | 🟡 `test_gubser_viscous2d.jl` header quoted `pibar_NS = -(4/3)(η/s)tanh(ρ)/T̂` | **CORRECTED 2026-09-08, documentation only** — the sign is `+`: the ODE's own fixed point `-π̄/τ̂_π + (4/15)tanh ρ = 0` gives it, as do `solve_ode`'s seed (L99) and the assertion (L205). Only that one line carried the minus; L62 already had it right |
+| **D12** | the MOOD escalation and the dt-halving retry were **unreachable**. `state_ok_2d` tested exactly the invariants `sanitize_stage_2d!` imposes one line earlier (finite, `E ≥ Emin`, `D ≥ 0`), so it could not fail; `mark_bad_2d!`, `expand_bad_2d!` and `force_first_order` were dead code. Measured: 2000 deliberately pathological states through `sanitize_stage_2d!` → `state_ok_2d` true **2000/2000**, while `mark_bad_2d!` would have flagged cells in all 2000. Its bound was independently too loose (`χ(E+\|E\|) = 2χE` against a physical `\|S\| ≤ E+P`): states with `1.0 ≤ \|S\|/E < 2.0` are not invertible by `cons_to_prim_2d!` and it flagged none of them | **CLOSED 2026-09-08** — `cell_admissible_2d` (floors2d.jl) is now the single predicate behind both `state_ok_2d` and `mark_bad_2d!`, mirroring `src/mood.jl:admissible_state_fast`: finiteness → near-vacuum escape → `\|v\| < 1` → `\|S\| ≤ SR_MARGIN_2D·χ(E+P+\|Π\|+Σ\|π\|)` → **run the recovery**. `SR_MARGIN_2D = 0.98 < 1` is what makes it non-vacuous: `enforce_S_energy_constraint_2d!` rescales to exactly `χ(E+Peff)`, so a test at `χ` would again be satisfied by construction. Re-measured: 0/2000 admissible, and the predicate now tracks recoverability exactly (`\|S\|/E = 0.5` ok, 1.0–2.5 flagged). It is reachable but does not fire on any ladder IC — 0 stages rejected over 316 steps of the G9 single-event run. Chasing that is what found **D15**, and D15 is the answer: no stage was ever inadmissible, the recovery was merely giving up on states it could invert. This is very likely what main2D.jl's own note was seeing — a single-event IC running to completion with `\|π\|/P = 1e12` and `max\|u\| = 58`. Ladder re-run after the fix |
+| **D13** | `_diff_tauN_impl`'s generic-EOS `z > 50` branch was **dimensionally wrong**: it returned `(D_sT/48)·m²/T²`, which is dimensionless, where `τ_n` is a GeV⁻¹. Measured across the branch point: `τ_n` fell **40.03 fm → 1.20 fm**, a 33× discontinuity at `z = 50`. Present in `src/dissipation.jl` and its verbatim 2-D copy `src2d/transport2d.jl` — the same "the gate checks a copy of itself" shape as D8 | **CLOSED 2026-09-08** — replaced by the cancellation-free closed form `τ_n = D_sT·z·K₃/K₂/T`, which is what the branch below reduces to identically (`2K₁-3K₃+K₅ = 48K₃/z²`, exact from the K-recurrence). Continuous and exact across the join now (ratio 1.00000 at z = 49 … 200). **Nothing shipped was affected**: `z > 50` means `T < m/50 = 0.030` GeV, below `T_vac_cut = 0.05` and far below freeze-out, so no production cell ever reached it |
+| **D14** | `run_sim_2d!` was **not restart-neutral**: it NaN'd `ux_prev`/`uy_prev`/`alpha_prev` on entry, so the first relaxation substep of every call dropped the `∂_τ` pieces of the covariant NS drives. Measured on a τ = 0.4 → 3.0 elliptic run, cells above `T_fo`, per restart step: `σ^{ij}` median 0.5 % / p90 1.9 % / max 3.1 %; `Dα` median 2 % / p90 10 % (`θ` only 0.2 %, its `∂_τ` piece being `u^i∂_τu^i/u^τ`). Harmless when a chunk is many steps — but `freezeout2d.jl` chunks at `dτ = 0.02` against a CFL step of the same size, about one step per call, so the **whole freeze-out evolution ran with those terms off** | **CLOSED 2026-09-08** — the history now belongs to the work array: `Work2D` seeds `x0_*` and the three `*_prev` with NaN (not 0.0, which `kinematics_2d` would read as a real previous step and difference against `u = 0`), and `run_sim_2d!` gained `reset_history::Bool = (work === nothing)` — reset when it allocated the work itself, keep it when the caller hands one in. No call-site change was needed: every existing caller allocates its `wk` immediately before its own evolution and reuses it for nothing else (grep, 2026-09-08). Pass `reset_history = true` to reuse a work array across unrelated runs |
+| **D15** | `_primitive_pass!`'s recovery failures were a **warm-start artifact**, and every one of them **blanked a cell of real matter to cold vacuum** (`T = T_MIN`, `u = 0`, `n = 0`) — a hole in `work.yT/ux/uy` that MUSCL then reconstructs the neighbours' faces through. Found by chasing D12's caveat (why does a reachable MOOD never fire?). Measured on the G9 single-event IC, N=200, 316 steps to τ=8: of the cells the pass could not recover, 9 429 560 were near-vacuum and expected, and **8 625 held real matter (27.3/step). Re-running `cons_to_prim_2d!` on exactly the same conserved state with a fresh seed inverted 100.0 % of them — 0 genuinely non-invertible.** That 8 625 is exactly the `pf = 8625` gate G9 reported, so its entire "primfail" population was this, not bad states | **CLOSED 2026-09-08** — `cons_to_prim_2d!` is now a wrapper that retries once from `seed_from_conserved_2d` when a warm start fails (`_cons_to_prim_attempt_2d!` is the single solve). The fresh seed is a genuinely different basin — it inverts the ideal relations in closed form — not a second pass at the same one. No retry after `PRR_VACUUM`, or when there was no warm start. Re-measured: **8625 → 0**. Cost is nil: it runs only after a failure. Isolated re-timing of the G9 run is 15.6 s at N=200 and 42.3 s at N=300 against a 15.4/40.2 s pre-audit baseline (+1 %/+5 %; a 47 % figure in one ladder run was contention from another job running concurrently, not this). On the converged final state the retry is needed by **0** of 39 525 non-vacuum cells — once the solution is clean the warm starts stop going stale. Ladder after D12+D15: 18/18 and **`primfail = 0` on every gate** (G6 336/132/544→0, G8 13/224/146→0, G9 8625→0), with G9's shear-regulator inertness improving 6–100× (dv2/v2 0.0028→0.0005, d|π|/|π| 0.0097→0.0001) |
+| **D16** | `project_shear_traceless_2d`'s docstring claimed the projection "cannot amplify" because `π^{ττ}_orth` is convex-weighted. False — the weights do not sum to 1 (the cross term is counted twice) and `Σ\|w\| = (\|u^x\|+\|u^y\|)²/(u^τ)²` crosses 1 at `u^x = u^y = 1/√2` (\|v\| ≈ 0.707) and tends to 2. Measured `\|π^{ττ}\|/max\|π^{ij}\|` = 0.086 at u=(0.2,0.1), 1.33 at (1,1), 1.96 at (5,5) | **CORRECTED 2026-09-08, documentation only** — the sharp statement is `\|π^{ττ}_orth\| ≤ 2 max\|π^{ij}\|`: bounded, not non-amplifying. The reason to correct `pieta` rather than eliminate `π^{xx}` is unaffected — it is the x↔y symmetry argument, which stands on its own |
+| **D17** | the IS relaxation denominators were floored at `1e-12` (`max(A + 1 + δθ, 1e-12)`, shear and charge), turning a near-singular denominator into a ~1e12 amplification with nothing reporting it | **CLOSED 2026-09-08** — floored at `0.5(A+1)` instead, which bounds the second-order term's effect at a factor 2. Inert in production: the floor bites only when `(4/3)\|θ\|Δ/u^τ > 1`, i.e. `\|θ\| > 0.75 u^τ/Δ ≈ 31 fm⁻¹` at production resolution, against `\|θ\| ~ few fm⁻¹`; the ladder is unchanged by it |
+| **D18** | `test_gubser_viscous2d.jl` header quoted `pibar_NS = -(4/3)(η/s)tanh(ρ)/T̂` | **CORRECTED 2026-09-08, documentation only** — the sign is `+`: the ODE's own fixed point `-π̄/τ̂_π + (4/15)tanh ρ = 0` gives it, as do `solve_ode`'s seed (L99) and the assertion (L205). Only that one line carried the minus; L62 already had it right |
 
-### Cost — MEASURED (`bench2d.jl`), and my early estimate was too pessimistic
+### Cost — measured (`bench2d.jl`), and the early estimate was too pessimistic
 
-At the top of this document I guessed that 2-D would take runtime "from minutes to hours".
+At the top of this document the guess was that 2-D would take runtime "from minutes to hours".
 Measured on 24 threads, production IC, all four sectors:
 
 | N | cells | steps (τ 0.4→4) | wall | ns / cell-step |
@@ -767,7 +767,7 @@ Matching the 1-D grid spacing exactly (dr=0.025 ⇒ N=1600) would be ~3.5 hours.
 original "hours" estimate was right only for the very finest grid, and wrong by ~2 orders
 of magnitude for the resolutions actually used.
 
-⚠ **The per-sector cost split is NOT resolved.** Single-rep wall times were
+**The per-sector cost split is not resolved.** Single-rep wall times were
 6.22 / 7.75 / 7.41 / 6.55 / 6.91 s for ideal / +shear / +bulk / +diffusion / all-three —
 and "all three" (+10.0% over ideal) came in *below* "shear alone" (+22.2%), which is
 impossible. The spread is run-to-run noise. Attributing cost per sector needs repetitions
@@ -786,7 +786,7 @@ the deformation: the 0–5% entropy field carries ε₂ = 0.079, which is a bare
 | 20–30% |  574.52 | 0.3054 | **0.3283** |  7.65 | 0.5346 |
 | 30–40% |  321.96 | 0.3655 | **0.4011** |  4.29 | 0.5109 |
 
-### 🔴 The density → T map has to be calibrated on ONE class, and it was not
+### The density → T map has to be calibrated on one class, and it was not
 
 `T_of_s = monotone_map(s_avg, T_1D(rmap))` is *self-calibrating*: it matches the φ-average of
 this file's own 2-D entropy field to the 1-D calibrated `T_profile.txt`. That is exactly right
@@ -891,7 +891,7 @@ single event instead. Six events at 20–30%:
 
 ε₂ fluctuates about a nonzero mean (the almond); ε₃ has no mean and is pure fluctuation.
 
-### 🔴 The solver did not survive a lumpy IC, and said it had
+### The solver did not survive a lumpy IC, and said it had
 
 A single event's hot spots are set by the sub-nucleon width W = 0.5 fm. The shear sector could
 not resolve their gradients: |π|/P ran past 1 and then to 1e7–1e12, P + Π went negative,
@@ -908,8 +908,8 @@ The sector split identifies it: at N=200 the **ideal** run is perfectly stable (
 dQ = 8.7e-4, min(P+Π) = 6.11e-2 flat), and `shear+bulk, no diffusion` diverges exactly as the
 full system does. It is the shear sector, not the charge sector.
 
-`run_sim_2d!` now also returns `maxu` and `dQ` so a caller can disbelieve `ok`. ⚠ that `maxu`
-is over ALL interior cells including the dilute tail, so it is larger than the above-freeze-out
+`run_sim_2d!` now also returns `maxu` and `dQ` so a caller can disbelieve `ok`. Note that `maxu`
+is over all interior cells including the dilute tail, so it is larger than the above-freeze-out
 figure the gates assert on: 3.46 against 1.36 on ev02 at τ = 8.
 
 ### The fix is the regulator that was already there, switched off
@@ -951,7 +951,7 @@ v_n is the harmonic of the transverse momentum density above freeze-out,
 | ev06 | 0.427 | 0.019 | 0.309 | 0.108 | 0.724 | 5.73 |
 
 The single event produces **9.5× the ensemble's v₃**, and across the six events
-**r(ε₂,v₂) = +0.833, r(ε₃,v₃) = +0.546**. ⚠ Six events is a weak statistic and r(ε₃,v₃) is not
+**r(ε₂,v₂) = +0.833, r(ε₃,v₃) = +0.546**. Six events is a weak statistic and r(ε₃,v₃) is not
 stable under a single event changing — it read +0.772 before ev02 was corrected. Treat the ε₂
 correlation as solid and the ε₃ one as suggestive; a response coefficient needs tens of events.
 ev06's v₃/ε₃ = 5.7 is a small-denominator artefact (ε₃ = 0.019), not a large response.
@@ -961,7 +961,7 @@ reads 0.979 / 0.906 / 0.935 / 1.130 / 0.919 / 0.867 across the events and 0.984 
 ensemble — clustered at 1, i.e. momentum builds perpendicular to the ε₂ plane, as it must. The
 n=3 equivalent scatters over 0.39–1.47, expected since Ψ₃ is itself a fluctuating quantity.
 
-### 🔴🔴 The single-event ICs were not reproducible — one draw in 8000
+### The single-event ICs were not reproducible — one draw in 8000
 
 `BuildIC2D.jl events 20-30 2`, run twice, selected **different collisions**: event 2044
 (N_coll 734) and event 2992 (N_coll 891), with the window multiplicity bounds moving
@@ -978,7 +978,7 @@ draw is deterministic, which is what hid it:
 * within one process, repeat calls agreed exactly, so it looked reproducible;
 * across processes only event #1 of 8000 differed — but that moved its rank in the multiplicity
   sort, and the 20–30% window starts at rank 1601, so the selection at position 2 flipped;
-* **5 of 6 events and all 3 ensembles were unchanged**, so it read as a one-off. (My first
+* **5 of 6 events and all 3 ensembles were unchanged**, so it read as a one-off. (The first
   reading — that a stateful chain would poison every later event — was wrong, and the rebuild
   is what said so: the ensembles came back identical to 4 decimals.)
 
@@ -991,7 +991,7 @@ processes now select 207 / 2992 / 4535 and produce **byte-identical** CSVs.
 the metadata, and **G9 asserts `selected_events == [2992]`** — so a regeneration that picks a
 different collision fails loudly instead of silently re-measuring a different event.
 
-⚠ All ev02 numbers in this section are the corrected (2992) event. The ensemble numbers in §6i,
+All ev02 numbers in this section are the corrected (2992) event. The ensemble numbers in §6i,
 and the 43-cell clamp measurement, are unaffected — those ICs came back identical.
 
 ### Cost
@@ -1025,7 +1025,7 @@ most expensive one costs alone**. They are not additive: the per-step cost is do
 shared primitive-recovery and relaxation passes, not by the individual closures. That is the
 resolution of the question `bench2d.jl` left open, and it reproduces across both runs.
 
-### 🟠 OPEN: the charge current is over its bound in hot spots
+### Open: the charge current is over its bound in hot spots
 
 Measured on ev02 (regulated shear, stable run), max |ν|/n **above freeze-out**:
 
@@ -1048,7 +1048,7 @@ in cells carrying negligible charm: an applicability flag, not a source of error
 regulator is not the answer here and is left off. Do not quote a charm-diffusion number from a
 single-event run at τ ≲ 2 without saying this.
 
-⚠ These are the corrected (2992) event. The pre-fix ev02 gave 3.95 at τ = 1; the excursion is
+These are the corrected (2992) event. The pre-fix ev02 gave 3.95 at τ = 1; the excursion is
 strongly event-dependent, which is itself a reason not to quote one event's number as a bound.
 
 ### Ladder
@@ -1060,7 +1060,7 @@ and the RNG fix.
 
 ## 6k. Correctness pass — Gubser (G1), and physical results
 
-### 🔴 The analytic acceptance test had been dropped
+### The analytic acceptance test had been dropped
 
 The §6 plan listed `G2 | Gubser ideal + viscous | analytic`. The implemented ladder renumbered
 around it and it was never written, which left the solver with **no comparison against an exact
@@ -1099,7 +1099,7 @@ solution the scheme is second order.
 
 **x↔y at 5e-15** — round-off. The Cartesian grid does not break the symmetry of the solution.
 
-⚠ Two metrics in the first version of this gate were wrong, and both failed for that reason:
+Two metrics in the first version of this gate were wrong, and both failed for that reason:
 
 * *ring spread* binned raw T by radius. Cells in one bin sit at different radii, so the "spread"
   was the genuine radial variation of T across the bin width — it does not converge (it read a flat
@@ -1125,7 +1125,7 @@ Three centrality classes and two single events, N = 300, τ = 0.4 → 10 fm/c, �
 | 0–5% ideal | 0.0852 | 0.0209 | 0.0402 | 0.472 | 0.592 | 224.3 | −3.0e-4 |
 | 30–40% ideal | 0.4092 | 0.1776 | 0.2059 | 0.503 | — | 106.7 | −2.9e-3 |
 
-`ε_p` is the standard stress-tensor momentum anisotropy over the whole fireball. ⚠ The
+`ε_p` is the standard stress-tensor momentum anisotropy over the whole fireball. The
 freeze-out-restricted `v₂` is *not* usable late: by τ = 8 the 30–40% class has 15 fm² above T_fo, a
 handful of cells, and `v₂` there read 0.95. That is a measurement artefact, not flow.
 
@@ -1141,8 +1141,8 @@ Four things here are physics with a known sign, and all four come out right:
 * **Lifetime orders with size**: T(0) crosses T_fo between τ = 9–10 (20–30%) and 7–8 fm/c
   (30–40%); 0–5% is still above at τ = 10.
 
-**Charm number is conserved to 3e-6 … 3e-4.** ⚠ the first version of this script reported a drift of
-exactly **+24.0** = τ_f/τ₀ − 1: `iDtau` *is* τ·J^τ and I multiplied by τ again.
+**Charm number is conserved to 3e-6 … 3e-4.** The first version of this script reported a drift of
+exactly **+24.0** = τ_f/τ₀ − 1: `iDtau` *is* τ·J^τ and the script multiplied by τ again.
 
 ### The second law, and what the ideal run does
 
@@ -1171,8 +1171,8 @@ the vacuum/floor treatment and the outer boundary, not in the core algorithm.
 
 **13/13**, G1 added.
 
-🪤 The Julia soft-scope trap bit **three times** in this session's scripts (`base`, `τ` twice) — each
-time in a top-level `for`. It is in the project notes and it still costs a run every time.
+Pitfall: the Julia soft-scope trap bit **three times** in the scripts for this section (`base`, `τ` twice) — each
+time in a top-level `for`. It is in the repository's house rules and it still costs a run every time.
 
 ---
 
@@ -1193,7 +1193,7 @@ With g = diag(−1,1,1,τ²), √−g = τ, Γ^τ_{ηη} = τ:
 | energy identity, relative residual (production CFL) | ~5e-3 |
 
 The energy residual needed chasing. It was **identical (0.1976) at N=150 and N=300**, so not spatial;
-refining my τ-stencil dropped it and then it **saturated**, so not the stencil either. Two controls
+refining the diagnostic's τ-stencil dropped it and then it **saturated**, so not the stencil either. Two controls
 settled it:
 
 * **CFL scan** (viscous): 4.47e-3 → 1.15e-3 → 6.67e-4 as CFL halves. It converges with the
@@ -1205,7 +1205,7 @@ So the geometric source terms are right, and the viscous floor is the **first-or
 splitting** between the hydro step and the dissipative relaxation — which `main2D.jl` documents as
 deliberate ("inside an already first-order splitting"). At production CFL = 0.15 it is 5e-3.
 
-### Sound: the first quantitative test of the VISCOUS sector against theory
+### Sound: the first quantitative test of the viscous sector against theory
 
 `bc2d.jl`'s `:periodic` carries the comment "provided for the sound-wave benchmark (gate G3)".
 That benchmark was never written. Uniform background at rest, τ₀ = 40 fm so θ = 1/τ = 0.025 fm⁻¹ is
@@ -1231,14 +1231,14 @@ is the background cooling over the 20 fm measurement window.
 Exactly linear in η/s with a constant 6.6% offset — the Bjorken expansion the static dispersion
 omits. **The shear sector reproduces the theoretical attenuation to 7%.**
 
-⚠ Two of my own errors, both in the *test*: the first version used `cos(kx)` with u = 0, which is a
+Two errors, both in the *test*: the first version used `cos(kx)` with u = 0, which is a
 **standing** wave — its Fourier coefficient oscillates through zero, the phase does not advance, and
 it measured c_s = 0.13 against 0.54. And the first damping reference mixed unit systems (the code's
 `viscosity()` carries an internal `invfmGeV`), inflating the predicted Γ by ~26× and making the
 solver look wrong by a factor of 17. In consistent natural units τ_π = 0.06 fm, so ωτ_π ≈ 0.03 and
-**Navier–Stokes is the correct limit**, not the IS cubic I had thought was needed.
+**Navier–Stokes is the correct limit**, not the IS cubic that had seemed to be needed.
 
-### 🔴 The charm sector: the sign is right, and the "shortfall" was the vacuum gate
+### The charm sector: the sign is right, and the "shortfall" was the vacuum gate
 
 The centrality scan found ⟨r²⟩ of the charm *decreasing* with D_sT (34.9 → 21.7 fm² at τ = 8), which
 looks like a sign error. It is not. On a **uniform-temperature** background, where ∇α ∥ ∇n and the
@@ -1265,8 +1265,8 @@ vacuum ramp** — the D6 fix — which throttles κ linearly between n = 1e-6 an
 | −4 | 2.47e-3 | 1.000 | **1.021** |
 | −2 … +2 | ≥1.8e-2 | 1.000 | **1.021** |
 
-**Above the ramp the realized diffusion matches the requested D_s to 2%.** My test background had
-been sitting inside it. ⚠ Practically: the ramp throttles charm transport wherever n < 2e-3 fm⁻³,
+**Above the ramp the realized diffusion matches the requested D_s to 2%.** The first test background had
+been sitting inside it. Practically: the ramp throttles charm transport wherever n < 2e-3 fm⁻³,
 which in a real fireball is a large outer region — by design, but it means the *effective* D_s there
 is below the nominal one. Worth stating before quoting a diffusion number from the dilute edge.
 
@@ -1301,7 +1301,7 @@ enhances radial flow (+31%), and produces entropy**, with the ideal run at ΔS/S
 
 ---
 
-## 6m. VISCOUS GUBSER (G1v) — the last analytic gap closed
+## 6m. Viscous Gubser (G1v) — the last analytic gap closed
 
 The plan asked for "Gubser ideal + viscous". §6k did the ideal half; this is the viscous one, and
 it is now the only test in the ladder that compares the **nonlinear** shear sector against an exact
@@ -1343,7 +1343,7 @@ is this clean.
 Temperature at full second order, shear converging at ~1.2–1.3 (π is limiter-sensitive and derived
 through the tracelessness projection). x↔y stays at 1e-14.
 
-### 🪤 Three traps, all mine, and how each was caught
+### Three traps, and how each was caught
 
 1. **Backward ODE integration is exponentially unstable.** The relaxation −π̄/τ̂_π is anti-damping in
    reverse; measured, it dies at |Δρ|/τ̂_π = 16–19 for every η/s (ρ = −0.32 at η/s = 0.002, −0.69 at
@@ -1371,13 +1371,13 @@ sound speed and attenuation, the two Milne conservation identities, and the seco
 
 ---
 
-## 6n. BULK VISCOSITY vs THEORY (Gs) — the last untested sector
+## 6n. Bulk viscosity vs theory (Gs) — the last untested sector
 
 Gubser is conformal, so no exact solution can constrain ζ: G2 and the 1-D comparison only check the
 bulk sector against another implementation. Sound does constrain it —
 Γ = ½k²[(4/3)η + ζ]/(e+P) — so running with η = 0 isolates it.
 
-### 🔴 ζ is a Lorentzian, not (ζ/s)·s
+### ζ is a Lorentzian, not (ζ/s)·s
 
 `SimpleBulkViscosity` is peaked at T = 0.175 GeV with width 0.024:
 ζ = ζs_peak/(1 + ((T−0.175)/0.024)²)·invfmGeV·s. **At the shear gate's background (T = 0.35) that
@@ -1401,7 +1401,7 @@ peak.
 | 0.210 | 0.3198 | 0.4174 | 0.01156 | 1.404 | **1.075** |
 | 0.250 | 0.0929 | 0.1170 | 0.00273 | 1.356 | **1.076** |
 
-⚠ The middle column is a trap I fell into: ζ changes by 3× across the Lorentzian's width and the
+The middle column is a trap: ζ changes by 3× across the Lorentzian's width and the
 Bjorken background **cools ~4% during the run**, so evaluating the Lorentzian at the *initial*
 temperature is wrong — at T₀ = 0.175 the run drifts off the peak, at T₀ = 0.21 it drifts toward it.
 That produced a ratio rising 1.02 → 1.40 with T₀, which is the drift and not the solver. With the
@@ -1424,9 +1424,9 @@ required to be the same at both — so the temperature dependence is gated, not 
 
 ## 6o. Sub-percent: how far it goes, and where it stops
 
-> 🔴 **RETRACTED 2026-09-02 — see §6q.** The conclusion below, that "the realized shear viscosity is
+> **Retracted 2026-09-02 — see §6q.** The conclusion below, that "the realized shear viscosity is
 > ~3.4–4.0% above (4/3)(η/s)s/(e+P)" and that this is a normalisation question about a function
-> shared with the 1-D solver, is **WRONG**. The 4% was my sound-wave *initialisation* exciting the
+> shared with the 1-D solver, is **wrong**. The 4% was the sound-wave *initialisation* exciting the
 > backward mode, not the solver. Measured directly, π matches its target to 0.02%, and with the exact
 > eigenmode the damping matches theory to 0.2–0.3%. The scans below are still correct as measurements
 > — they are what established that the effect is independent of resolution, timestep, amplitude, τ_π
@@ -1452,7 +1452,7 @@ That constant survives everything:
 | perturbation amplitude | 1.0397 / 1.0396 at 1e-4 / 1e-3 |
 | relaxation time | saturates at 1.040 as τ_π → 0 (Cs = 0.05 / 0.2 / 0.8 → 1.0244 / 1.0396 / 1.0404) |
 | the background estimator | fitting Γ against k² puts the background in the intercept; slope still gives **1.0337** |
-| the entropy definition | mine vs the code's: 92.270229 both, ratio 1.000000 |
+| the entropy definition | the test's vs the code's: 92.270229 both, ratio 1.000000 |
 
 and the constitutive relation is right by hand: the code's `ns_shear_target_2d` is π_NS = −2ησ, and
 for Bjorken that gives the textbook −(4/3)η/τ.
@@ -1471,7 +1471,7 @@ each transverse cell crosses T_fo downwards, with
 dΣ_μ = τ_fo(1, −∂_xτ_fo, −∂_yτ_fo, 0) dx dy dη. Conventions taken from the 1-D calibration:
 T_fo = 0.156, m_π = 0.138, p_T ∈ [0.1, 5.0], `pion_yield_factor` = 2.0×2.5.
 
-⚠ **(ħc)³**: dΣ_μp^μ carries fm³·GeV and d³p/E carries GeV², so the measure is (2πħc)³, not (2π)³.
+**(ħc)³**: dΣ_μp^μ carries fm³·GeV and d³p/E carries GeV², so the measure is (2πħc)³, not (2π)³.
 Omitting it returned dN/dy = 8.8 instead of ~1300.
 
 ### Yields
@@ -1487,7 +1487,7 @@ Omitting it returned dN/dy = 8.8 instead of ~1300.
 
 Bose statistics; Boltzmann runs 12% lower throughout. Negative-dΣ·p contributions are ≤0.06%.
 
-### 🔴 The inherited normalisation does NOT carry over
+### The inherited normalisation does not carry over
 
 The control is the 2-D solver seeded from the *same* radial profile the 1-D calibration used
 (`initial_profiles_physical.csv`), run through the *same* Cooper-Frye:
@@ -1498,7 +1498,7 @@ So a 2-D re-derivation of `Norm` would land ~23% above the inherited value. That
 was asking for, and it says the caveat in `BuildIC2D.jl`'s header is real and quantified rather than
 hypothetical.
 
-⚠ It is **not yet attributed**. Candidates, none excluded: the 1-D calibration ran through Fluidum's
+It is **not yet attributed**. Candidates, none excluded: the 1-D calibration ran through Fluidum's
 `spectra_internal`, not this Cooper-Frye, so the two may differ in feed-down or statistics
 conventions; the 1-D profile is tapered (`taper_width = 1.0`) while the 2-D IC carries its own cold
 tail; and this surface omits δf. Until one of those is pinned down, **quote the ratio, not the
@@ -1507,16 +1507,16 @@ absolute yield.**
 ### What is trustworthy now
 
 The *shape* — the ratios above are independent of the overall normalisation, and they are the
-quantity to compare against ALICE's measured centrality dependence. I have not done that comparison
+quantity to compare against ALICE's measured centrality dependence. That comparison has not been done
 here because it needs the published table rather than a recalled number.
 
-⚠ 335–405 cells per run re-heat above T_fo after first freezing (3.6–5.0% of the hot cells), which a
+335–405 cells per run re-heat above T_fo after first freezing (3.6–5.0% of the hot cells), which a
 single-valued τ_fo(x,y) cannot represent — the 2-D analogue of the non-bijective-contour problem
 `FreezeOutContour.jl` documents in 1-D. Reported by the script rather than assumed away.
 
 ---
 
-## 6q. The 4% was mine, not the solver's — sub-percent reached
+## 6q. The 4% was the test's, not the solver's — sub-percent reached
 
 §6o reported a hard ~4% floor in the sound attenuation and concluded the realized η was 4% high.
 That was wrong, and the way it was wrong is worth keeping.
@@ -1590,7 +1590,7 @@ coefficient error or mode contamination fails.
 The viscous-Gubser π̄ panel is the one worth looking at: the solver's shear sits on the ODE curve at
 every radius and every time, which is the statement that the nonlinear shear sector is right.
 
-⚠ The sound panel subtracts the ideal run, as gate Gs does. Without that subtraction the same
+The sound panel subtracts the ideal run, as gate Gs does. Without that subtraction the same
 figure reads 0.964 / 0.983 / 0.992 — the ideal curve is not flat, because the perturbation grows
 adiabatically as the background cools, and that offset is not viscous damping.
 
@@ -1621,7 +1621,7 @@ sensible throughout (`plots2d/exotic_ics.png`): the hot spots each launch an exp
 the rings intersect in a star pattern, the hollow ring implodes to a hot focus, the two blobs merge
 across a compression ridge, and the filament expands transversely.
 
-### 🔴 `Pi_clip_factor = 1.0` cannot guarantee P + Π > 0
+### `Pi_clip_factor = 1.0` cannot guarantee P + Π > 0
 
 The two failures are both min(P+Π) < 0 — the bulk pressure. `Pi_clip_factor` is off by default,
 exactly as `pi_clip_factor` was before G9, so the obvious move is to switch it on. **It changes
@@ -1672,7 +1672,7 @@ Admissibility, N = 280 (dx = 0.129), `pi_clip_factor = 1.0`, `Pi_clip_factor = 0
 | ev01–ev04 | 1.62–1.72 | +2.9e-2 … +3.1e-2 | 1.00–1.07 | 7.6e-6 … 9.4e-6 | 0 |
 | ensemble | 1.05 | +3.05e-2 | 0.567 | 1.4e-5 | 0 |
 
-### 🔴 The IC grid spacing must divide the domain
+### The IC grid spacing must divide the domain
 
 Built at dx = 0.15 fm, every event reported **`ic bad = 8`** where the ensemble reported 0.
 `collect(-14.0:0.15:14.0)` ends at **13.9**, because 28/0.15 is not an integer — the IC is short by
@@ -1680,7 +1680,7 @@ Built at dx = 0.15 fm, every event reported **`ic bad = 8`** where the ensemble 
 kind of thing that becomes a mystery later. `BuildIC2D.jl` now asserts that dx divides 2·xmax;
 0.25, 0.125 and 0.1 do, 0.15 does not. Rebuilt at dx = 0.125: `ic bad = 0` for all four.
 
-### ⚠ The geometry is resolved at dx = 0.25; the peak temperature is not
+### The geometry is resolved at dx = 0.25; the peak temperature is not
 
 Same event (index 5014) at three IC spacings:
 
@@ -1696,7 +1696,7 @@ spots, |π|/P, the sub-nucleon structure) depends on the IC resolution and the c
 **dx = 0.125 is the one used here**, matched to the solver's own dx ≈ 0.129 — a finer IC would be
 interpolated away on the solver grid.
 
-### ⚠ The charm current is over its bound early, as at 20–30%
+### The charm current is over its bound early, as at 20–30%
 
 max|ν|/n above freeze-out reaches **1.64 (ev01) and 2.00 (ev03)** at τ = 1, falling to 0.13–0.14 by
 τ = 8. Same statement as §6l: on a single event the first-order diffusion current is outside its
@@ -1726,17 +1726,17 @@ Physical single event `00-05_ev01`, IC at dx = 0.05, solver box ±18 fm, to τ =
 0.13%. So the production numbers quoted elsewhere in this document, taken at N = 250–300, are
 converged; dx = 0.05 buys nothing except 14× the cost (1546 ns/cell-step at N = 720).
 
-### 🪤 I contaminated my own first attempt
+### A contaminated first attempt
 
 The first version of this table had N = 280 on a *different* initial condition. `BuildIC2D.jl` writes
-`ic2d_00-05_ev01.csv` with no dx in the filename, and I launched the dx = 0.05 IC build and the
-solver scan at the same time: the file was rewritten at 14:57:52, the N = 280 run had read the old
+`ic2d_00-05_ev01.csv` with no dx in the filename, and the dx = 0.05 IC build and the
+solver scan were launched at the same time: the file was rewritten at 14:57:52, the N = 280 run had read the old
 dx = 0.125 version at 14:57:20, and everything from N = 400 on read the new one. The giveaway was the
 seeded T_max — 0.8629 for N = 280 against 0.8474 / 0.8480 / 0.8479 for the rest — and ε₂ jumping
 0.1657 → 0.1588 between two rows that should differ only by resolution. Re-run on a single IC, the
-sequence above is clean. Exactly the concurrency trap the project notes warn about, self-inflicted.
+sequence above is clean. Exactly the concurrency trap the repository's house rules warn about.
 
-⚠ **The IC filename does not encode dx.** Two builds at different spacings collide silently. The
+**The IC filename does not encode dx.** Two builds at different spacings collide silently. The
 spacing *is* recorded in the `_meta.txt` (`grid = 561x561, dx=0.05`), so provenance is recoverable
 after the fact, but the collision is real.
 
@@ -1746,12 +1746,12 @@ after the fact, but the collision is real.
 |---|---|---|---|---|---|
 | T_max [GeV] | 0.7516 | 0.8016 | 0.8656 | 0.8539 | **0.8483** |
 
-⚠ This is **not** a clean convergence sequence, and §6s overstated it as "still climbing". The
+This is **not** a clean convergence sequence, and §6s overstated it as "still climbing". The
 density→T map's reference (the 0–5% ensemble φ-average) is rebuilt at each spacing, so the map moves
 with dx as well as the sampling. Taken together the values settle to ≈0.848 for dx ≤ 0.10, so
 dx = 0.125 is within 2% and dx = 0.25 is 11% low. ε₂ and ε₃ are unaffected at any spacing.
 
-### ⚠ `ic.nbad` is nonzero at fine solver resolution
+### `ic.nbad` is nonzero at fine solver resolution
 
 Seeding the single-event IC reports nbad = 8 / 0 / 16 / 40 / 32 at N = 200 / 280 / 400 / 560 / 720 —
 non-monotonic. **Harmless**: every cell ends with finite positive energy, charge is conserved to
@@ -1773,7 +1773,7 @@ IC and solver both at dx = 0.05 (561² IC, N = 720 over ±18 fm), τ → 8, ~12 
 
 All admissible: max|u| 1.63–1.74, min(P+Π) > 0, charge to ≤3.9e-6, max|π|/P ≈ 1.0.
 
-⚠ The response ratios scatter far more than the ensemble's tight ε_p/ε₂ = 0.43–0.50 (§6k):
+The response ratios scatter far more than the ensemble's tight ε_p/ε₂ = 0.43–0.50 (§6k):
 0.35–0.80 here, and v₃/ε₃ spans 0.28–1.23. ev03 is the extreme — the largest ε₂ *and* the largest
 ε₃, but the **smallest** v₃. On a single event the harmonic planes need not align and the response
 is not a scalar times ε_n, so per-event ratios are not the ensemble response coefficient. This is
@@ -1816,19 +1816,19 @@ implicit relaxation, its back-reaction on the energy equation, the resulting ent
 not the coefficient formulas, which Gs already pins to ~1%. It also asserts dP/dμ = 0 (verified to
 1e-12) since that is what makes T(e) a one-dimensional inversion.
 
-### P9: the 19% is now decomposed, and only one third of it was mine
+### P9: the 19% is now decomposed, and only one third of it was a defect here
 
-The decisive measurement is my Cooper–Frye against **Fluidum's own `spectra_internal`, on one and
+The decisive measurement is this package's Cooper–Frye against **Fluidum's own `spectra_internal`, on one and
 the same surface**:
 
 | | dN_π/dy |
 |---|---|
-| my Cooper–Frye | 1189.89 |
+| this Cooper–Frye | 1189.89 |
 | Fluidum's | 1182.43 |
 | **ratio** | **1.0063** |
 
 **The two agree to 0.63%.** So the CF conventions — statistics, feed-down factor 2.0×2.5, phase
-space, (2πħc)³ — are right, and the 19% is not there. (The sign of mine is negative: my surface
+space, (2πħc)³ — are right, and the 19% is not there. (The sign of this one is negative: its surface
 normal orientation is the opposite convention. Magnitudes are what is compared.)
 
 That splits the gap three ways:
@@ -1836,12 +1836,12 @@ That splits the gap three ways:
 | piece | ratio | |
 |---|---|---|
 | CF conventions | 1.0063 | 0.6% — correct |
-| my 2-D τ_fo(x,y) surface vs the 1-D contour | 0.914 | **8.6% — a defect of mine** |
+| the 2-D τ_fo(x,y) surface vs the 1-D contour | 0.914 | **8.6% — a defect here** |
 | IC + solver | 0.883 | 11.7% — a genuine setup difference |
 
 and 0.914 × 0.883 × 1.006 = 0.812, the observed ratio.
 
-**🔴 The surface defect, fixed.** `pion_yield` skipped any cell whose neighbours had not frozen, to
+**The surface defect, fixed.** `pion_yield` skipped any cell whose neighbours had not frozen, to
 avoid a NaN gradient. That discards the **outer rim of the surface**, which is exactly where dΣ is
 largest (nearly parallel to the time axis). Replaced by one-sided differences at the rim: the yield
 goes 1087.4 → **1171.3** at N = 200 and **1183.9** at N = 300, i.e. **−0.50%** against the contour,
@@ -1851,24 +1851,24 @@ from −8.6%.
 `:fluidum`, and `_run_fluidum` **floors the initial condition at T_fo** — the whole cold tail sits
 *on* the isotherm, giving a materially larger fireball, and Fluidum's own tracker (not an isotherm
 scan) defines the edge, because against a constant-T_fo tail the isotherm is not well defined. The
-FiVo path floors far below T_fo. So my axisymmetric "control" was never the same physical setup as
+FiVo path floors far below T_fo. So the axisymmetric "control" was never the same physical setup as
 the calibration. **A 2-D re-derivation of `Norm` would legitimately differ**, and the size of that
 difference is the ~12% above, not 19%.
 
-🔴 **2026-09-26 (CharmVsData): the single-valued surface itself loses 13–25 %, and it is wrong for flow.** `pion_yield`
+**Known defect, 2026-09-26 (CharmVsData): the single-valued surface itself loses 13–25 %, and it is wrong for flow.** `pion_yield`
 integrates over τ_fo(x, y), the last downward crossing per cell. That surface cannot represent the isotherm where it
-turns over in τ (the rim, and cells the expanding core re-heats). Cooper–Frye through the WHOLE isotherm, by the coarea
+turns over in τ (the rim, and cells the expanding core re-heats). Cooper–Frye through the whole isotherm, by the coarea
 formula dΣ_μ = −∂_μT δ(T − T_fo) τ d³x on the stored (τ, x, y) grid (`Projects/CharmVsData/bulk2d_flow.jl`, converged in
 the δ's width), on CharmVsData's 2+1D Pb+Pb bulks (this solver, `deltaShear_factor = 0`, no charge, the IC of
 `build_ic2d_cent.jl`):
 - yield, whole isotherm / single-valued: 1.1345 in 0–5 %, 1.2076 in 0–10 %, 1.2496 in 30–50 % — class-dependent, so
-  single-valued RATIOS between classes are biased too;
+  single-valued ratios between classes are biased too;
 - the 0–5 % whole-isotherm yield is **1339.19** (Boltzmann), the 1-D calibration's 1339.63 to 0.03 % — evidence that the
   ~12 % above is mostly this surface, not the setup (not proof: that IC is the aligned event average, not the 1-D profile);
 - the thermal π v₂ at 1 GeV in 30–50 % is 0.058 on the single-valued surface and 0.148 through the whole isotherm (ALICE
   0.143): the single-valued rim puts 9 % of the pions at v₂ ≈ −0.4. Do not read flow off `pion_yield`'s surface.
 
-⚠ **A τ-sampling bias remains in the absolute yield.** Refining dτ from 0.05 to 0.02 at N = 300
+**A τ-sampling bias remains in the absolute yield.** Refining dτ from 0.05 to 0.02 at N = 300
 moves the yield 1183.9 → 1172.9 (−0.9%): a cell is recorded as frozen at the first *sampled* τ below
 T_fo, so coarse sampling places the surface systematically late. The comparison above is at matched
 dτ = 0.05 on both sides, so it is like-for-like; the dτ → 0 limit needs both refined together.
@@ -1882,7 +1882,7 @@ dτ = 0.05 on both sides, so it is like-for-like; the dτ → 0 limit needs both
 | **bulk** | **G0b nonlinear at \|Π\|/P = 0.6**, plus Gs attenuation | **0.09% … 0.75%** |
 | charge | Fick on uniform T; 1-D limit exact | 2% |
 
-⚠ **Charge is the one still standing where it was.** It has no analytic 2-D test *with flow*: the
+**Charge is the one still standing where it was.** It has no analytic 2-D test *with flow*: the
 Fick check is on a static uniform background (2%), and the 1-D reduction is exact but 1-D. The
 concrete next step is Gubser advection — with κ = 0 the charge obeys ∂_μ(nu^μ) = 0 on a known
 non-trivial 2-D flow, so n̂ ∝ 1/cosh²ρ is an exact reference for the transport at second order.
@@ -1913,12 +1913,12 @@ The seeding is closed form — for the Boltzmann tracer n(T,μ)/n(T,0) = e^α, s
 | 200 | 0.140 | 3.436e-3 | 2.833e-3 | 9.2e-15 | 9.95e-5 |
 | 400 | 0.070 | **1.905e-3** | **2.216e-3** | 1.1e-14 | 9.99e-5 |
 
-**Sub-percent (0.19%) on the invariant**, x↔y at round-off. ⚠ **Not second order** — the invariant
+**Sub-percent (0.19%) on the invariant**, x↔y at round-off. **Not second order** — the invariant
 converges at ~0.85 and L2 at ~0.35, toward a floor near 2e-3. The gate asserts a bound and continued
 improvement rather than claiming an order it does not have. Why the charge advection is only ~first
 order where T and u are second order is **not established** and is the obvious next question.
 
-### 🔴 The vacuum cut is a charge sink
+### The vacuum cut is a charge sink
 
 ΔQ/Q came out at **6.1e-3** and was independent of resolution *and* of box size (10 vs 14 fm) — which
 rules out both discretisation and boundary outflow, and was what forced the question. Scanning the
@@ -1956,7 +1956,7 @@ spatially uniform, so ∇α ≠ 0).
 
 ---
 
-## 6w. Diffusion WITH flow — the configuration the charm actually lives in
+## 6w. Diffusion with flow — the configuration the charm actually lives in
 
 G3g has κ = 0; the Fick test has κ > 0 but u = 0. The physical case has
 T(x,y,τ), u^x, u^y and κ all non-zero at once, and nothing tested that.
@@ -1969,7 +1969,7 @@ therefore exact at any boost. Diffusion is a rest-frame process, and for the dir
 to the boost there is no length contraction either, so the lab-frame spreading rate is slowed by time
 dilation alone:
 
-    d⟨y²⟩/dτ_lab = 2 D_s / γ ,   and the RATIO to the unboosted run must be exactly 1/γ.
+    d⟨y²⟩/dτ_lab = 2 D_s / γ ,   and the ratio to the unboosted run must be exactly 1/γ.
 
 Nothing about D_s, the EOS or the units survives in that ratio. It isolates the LRF projection of
 ν^i = −κ(∂_iα + u^i Dα) and the relativistic kinematics.
@@ -1985,11 +1985,11 @@ Nothing about D_s, the EOS or the units survives in that ratio. It isolates the 
 **Sub-percent up to u^x = 2, i.e. v = 0.87.** The diffusion current is correctly projected into the
 local rest frame on a flowing background.
 
-⚠ I predicted the small residual trend was Jensen bias from using 1/⟨γ⟩ where ⟨1/γ⟩ is correct. The
+The small residual trend was predicted to be Jensen bias from using 1/⟨γ⟩ where ⟨1/γ⟩ is correct. The
 measurement **refutes that**: the two agree to 1e-4, because γ barely moves over the run at τ₀ = 60.
 The residual 0.2–0.8%, growing with γ, is real and **unexplained**.
 
-### 🔴 The full configuration is NOT sub-percent at production resolution
+### The full configuration is not sub-percent at production resolution
 
 With T(x,y,τ), u^x, u^y and κ all on there is no exact solution — α is not spatially uniform, so
 ∇α ≠ 0 destroys any analytic ansatz. The available statement is self-convergence of the charm field
@@ -2007,8 +2007,8 @@ so sub-percent needs N ≳ 600, not 300. Charge conservation is fine throughout 
 
 ### The blocker, stated plainly
 
-> 🔴 **RETRACTED 2026-09-02 — see §6x.** There is no charge-specific first-order problem. The G3g
-> order of 0.85 was **my reference being inexact** (the charge back-reacts through P_hq = nT in
+> **Retracted 2026-09-02 — see §6x.** There is no charge-specific first-order problem. The G3g
+> order of 0.85 was **the reference being inexact** (the charge back-reacts through P_hq = nT in
 > `ConformalHQEOS`), and the full-physics order of 1.13 is a property of the **initial condition**:
 > the temperature field self-converges at 1.09 on the very same runs. Kept in place, dated.
 
@@ -2025,12 +2025,12 @@ scheme would give.
 
 ---
 
-## 6x. ⛔ The charge sector is second order after all — two retractions
+## 6x. The charge sector is second order after all — two retractions
 
 §6v and §6w both concluded that charge transport converges at ~first order while T and u reach
 second, and called it the blocker for sub-percent charm. **Both were wrong, for different reasons.**
 
-### G3g: my reference was not a solution
+### G3g: the reference was not a solution
 
 `ConformalHQEOS`'s heavy-quark sector is a Boltzmann gas with **P_hq = n T**, so — unlike
 `LatticeHRGEOS`, where dP/dμ = 0 *exactly* — the charge contributes to the pressure. At the amplitude
@@ -2054,7 +2054,7 @@ than an approximation **for LatticeHRGEOS**", because dP/dμ = 0 there. G3g uses
 ### The full physics: it is the initial condition, not the charge
 
 The self-convergence of the charm field on the physical fluctuating event gave order 1.13. The
-control I should have run at the same time — the **temperature** field, from the very same runs:
+control that should have been run at the same time — the **temperature** field, from the very same runs:
 
 | | ‖·(150) − ·(600)‖ | ‖·(300) − ·(600)‖ | order |
 |---|---|---|---|
@@ -2080,7 +2080,7 @@ deficiency. Nothing here is charge-specific, and the "blocker" of §6w does not 
 
 ---
 
-## 6aa. Gk — the charge DISPERSION RELATION, and where the hydrodynamic branch ends
+## 6aa. Gk — the charge dispersion relation, and where the hydrodynamic branch ends
 
 `Gs` measures the sound dispersion; nothing measured the charge sector's. `test_charge_dispersion2d.jl`
 does, and it is the first measurement anywhere in the repo of the object the programme is organised
@@ -2092,7 +2092,7 @@ closes.
 The charm is a tracer. `eos_Pne` returns `e` and `P` **independent of α** (measured: `de/dα` and
 `dP/dα` both `0.000e+00` over α = −6 … +1) and `dP/dμ = 0`, so a fugacity perturbation cannot push
 the fluid back. The linearised system therefore closes in two variables with **no eigenvector
-subtlety in the T/u sector at all** — the thing Gs had to fight for a whole session:
+subtlety in the T/u sector at all** — the thing Gs had to fight for at length:
 
 ```
     ∂_τ φ + (1/n) ∂_x ν = 0                 φ = δn/n
@@ -2119,7 +2119,7 @@ splitting — not the coefficient formulas, which G3a pins to round-off.
 
 ### What it measures
 
-🔑 **`tauN_coeff` is DERIVED, never a literal.** Every regime here is defined by `k/k_*`, and
+**`tauN_coeff` is derived, never a literal.** Every regime here is defined by `k/k_*`, and
 `k_* = 1/(2√(D_s τ_n))`, so pinning the coefficient to a number pins the regimes to whatever `τ_n`
 happens to evaluate to. Not hypothetical: the D8 fix below moved `τ_n` by 6× and slid Gk-a's two
 harmonics clean off the overdamped branch. `tauD_for_kstar` inverts `τ_n = 1/(4 D_s k_target²)`
@@ -2133,7 +2133,7 @@ half-window split is reported on every run as the diagnostic that it worked (mea
 throughout).
 
 **Gk-a, the hydrodynamic branch** -- and the comparison is not merely "a diffusion constant": the IS
-slow root decays FASTER than Fick by `2[1-sqrt(1-x)]/x` with `x = (k/k_*)^2`, a k-dependence fixed
+slow root decays faster than Fick by `2[1-sqrt(1-x)]/x` with `x = (k/k_*)^2`, a k-dependence fixed
 entirely by the relaxation.
 
 | k/k_* | gamma measured | reference | ratio | gamma/(D_s k^2) | Fick+IS predicts | dev |
@@ -2141,7 +2141,7 @@ entirely by the relaxation.
 | 0.400 | 0.121005 | 0.120975 | **1.00025** | 1.0438 | 1.0436 | **+0.03%** |
 | 0.800 | 0.578723 | 0.579625 | 0.99844 | 1.2481 | 1.2500 | **-0.16%** |
 
-`Re w` = 2.3e-15 and 6.6e-12: an overdamped mode does not oscillate, to round-off. ⚠ The tolerance is
+`Re w` = 2.3e-15 and 6.6e-12: an overdamped mode does not oscillate, to round-off. The tolerance is
 2% and not tighter **on purpose**: `gamma_slow` has a square-root branch point at `k_*`, so
 `(d gamma/gamma)/(d D/D) = x/(2 sqrt(1-x)[1-sqrt(1-x)])` is 1.0 at k/k_* = 0.48 but **2.4** at 0.97.
 The second row is worse for that reason, not because the solver is.
@@ -2154,7 +2154,7 @@ The second row is worse for that reason, not because the solver is.
 | 2.143 | 0.84706 | 0.86123 | 0.47146 | 0.45443 | 0.1105 dx k^2 |
 
 **k x1.5 gives Omega x1.864 and gamma x1.026, where a diffusive mode would give x2.250.** The damping
-is asserted as a BAND, `1/(2 tau_n) <= gamma <= 1/(2 tau_n) + C dx k^2`, because the scheme's
+is asserted as a band, `1/(2 tau_n) <= gamma <= 1/(2 tau_n) + C dx k^2`, because the scheme's
 numerical diffusion is additive and positive (next section); asserting a bare ratio would be
 asserting that a first-order scheme has no first-order error.
 
@@ -2183,10 +2183,10 @@ grid, same scheme; only `tau_n`, over 200x:
 | 0.0028 | 0.214 | **0** | 4.35114 | **1.0426** vs Fick+IS 1.0118 |
 
 As `tau_n -> 0` the branch point moves out past k, the oscillation vanishes and **Fick is recovered
-to 3.05%**. Note `Re w` is **non-monotone** -- it RISES from 1.86 to 3.36 as `tau_n` falls, because
+to 3.05%**. Note `Re w` is **non-monotone** -- it rises from 1.86 to 3.36 as `tau_n` falls, because
 `Omega = sqrt(4 tau_n D k^2 - 1)/(2 tau_n)`, and only then collapses. A numerical artifact does not
-do that. 🔑 The window has to follow the mode: at `tau_n -> 0` the rate is 4.5/fm, an e-fold in
-0.22 fm, and the 20 fm window I first used measured nothing but the noise floor.
+do that. The window has to follow the mode: at `tau_n -> 0` the rate is 4.5/fm, an e-fold in
+0.22 fm, and the 20 fm window used first measured nothing but the noise floor.
 
 ### What this says about a fireball — the reason to have built it
 
@@ -2218,14 +2218,14 @@ real expanding background, it is a *structural* reason no first-order closure ca
 freeze-out — stronger and more general than "tau_n is comparable to the lifetime", and it would
 reframe `LangevinPaperOO`'s negative result rather than merely restating it.
 
-⚠ **Stated as a hypothesis, not a result.** This is linearised, constant-coefficient, static-background
+**Stated as a hypothesis, not a result.** This is linearised, constant-coefficient, static-background
 mode analysis; the fireball expands, the coefficients move with T along every worldline, and the
-whole treatment assumes `omega tau_background >> 1`. What Gk establishes is that the SOLVER carries
+whole treatment assumes `omega tau_background >> 1`. What Gk establishes is that the solver carries
 the mode structure faithfully — which is what makes the fireball measurement worth doing next. The
 O+O paper's own quoted `tau_n` = 9.167 fm/c on its freeze-out isotherm sits inside this table
 (between the T = 0.175 and T = 0.156 rows), so the two are on the same convention.
 
-### 🔴 Where the error lives: first order in dx, and ONLY above k_*
+### Where the error lives: first order in dx, and only above k_*
 
 On the propagating branch the exact damping is **k-independent**, so every bit of excess is the
 scheme's, with an exact answer to subtract. That makes this the cleanest measurement in the ladder of
@@ -2237,12 +2237,12 @@ the charge row's numerical diffusion: one number, `D_num = (γ − 1/(2τ_n))/k�
 | 192 | 0.06250 | 0.487815 | 0.033390 | 7.612e-3 | 0.1218 dx | 1.80% |
 | 384 | 0.03125 | 0.470731 | 0.016305 | 3.717e-3 | 0.1189 dx | 0.88% |
 
-**Observed order in dx: 1.04, 1.03.** And on the OVERDAMPED branch, same scan, there is no floor at
+**Observed order in dx: 1.04, 1.03.** And on the overdamped branch, same scan, there is no floor at
 all -- the deviation is ~30x smaller and **changes sign** (-0.1011% / -0.0049% / +0.0362%), so it is
 not a diffusion floor but two small errors of opposite sign. It is also not the timestep: halving
 `dtau` moves gamma by 3.41e-3 where halving `dx` moved it by 3.52e-2, **10x**.
 
-⚠ **Written against §6w, and §6x retracted §6w while this was being measured.** §6x shows that
+**Written against §6w, and §6x retracted §6w while this was being measured.** §6x shows that
 G3g's 0.85 was a bad *reference* (`ConformalHQEOS` has `P_hq = nT`, so the charm back-reacts) and
 that the lumpy-event 1.13 simply matches T's own 1.09 (a TVD limiter drops to first order at sharp
 extrema, for every field). Both retractions stand. **This measurement is not covered by either of
@@ -2253,7 +2253,7 @@ them**, and the two results are not in conflict — they are about *different fl
 | §6x (G3g, κ = 0) | `n u^x`, advective | **reconstructed** primitives | **2** |
 | Gk (propagating branch) | `ν^x`, diffusive | **cell-centred** ν | **1** |
 
-🔑 **G3g has κ = 0 by construction, so it never exercises the ν flux at all.** Gk is the first test
+**G3g has κ = 0 by construction, so it never exercises the ν flux at all.** Gk is the first test
 that does, and it is immune to both of §6x's explanations by construction: it runs on
 `LatticeHRGEOS`, where `de/dα = dP/dα = 0.000e+00` *exactly* (Gk-0 asserts it), so there is no
 back-reaction; and it is a single smooth sinusoid at amplitude 1e-3 on a uniform background, not a
@@ -2275,11 +2275,11 @@ part (i) go second order while part (ii) barely moves. **Not done** — and it i
 because unlike the two retracted measurements this one has an exact reference to subtract
 (`1/(2τ_n)`, k-independent) and therefore no reference error to hide in.
 
-### 🔴🔴 D8 — `τ_n` in the charge sector is a factor `g_hq = 6` short
+### D8 — `τ_n` in the charge sector is a factor `g_hq = 6` short
 
 Gk needed an independent handle on `τ_n`, and G3a cannot provide one: it checks `transport2d.jl`
 against `src/dissipation.jl`, **the file it was copied from**, so it pins the duplication and can
-never see an error the two share. (the project notes' "a gate checking a copy of the formula under test",
+never see an error the two share. (The house rules' "a gate checking a copy of the formula under test",
 again.) Written out from Bessel functions instead — `τ_n` is a *ratio of equilibrium moments*,
 `τ_n = D_s z K₃/K₂`, in which the degeneracy must cancel — the solver comes out short by **exactly
 6.0000 at every temperature**:
@@ -2318,14 +2318,13 @@ solver's `τ_n`:
 | `v_sig` (bare τ_n) | 0.285 | 0.358 | 0.410 | 0.423 |
 
 It crosses `c` at **T = 0.4924 GeV**, reproducing the README's "above T ≈ 0.48 GeV" to the digit —
-so this is the same defect, not a lookalike. ⚠ **The production 2-D IC peaks at T_max = 0.5814 GeV**,
+so this is the same defect, not a lookalike. **The production 2-D IC peaks at T_max = 0.5814 GeV**,
 so every 2-D production run starts with a **superluminal charge sector in the fireball core**, and so
 does every 1-D `main.jl` bulk+charge run. `main2IS2.jl` has a guard for exactly this
 (`FIVO_IS2_CAUSAL_COEFF`, `τ_n ← max(τ_n, κ/χ)`, documented as "never binds for bare τ_n"); the 2-D
 model has neither the fix nor the guard.
 
-**✅ FIXED 2026-09-02, same session, on operator instruction** ("as in the fivo and fluidum we fixed
-the convention there"). `eos.g_hq *` added to `src/dissipation.jl` and `src2d/transport2d.jl`
+**Fixed 2026-09-02**, the same day, adopting the convention already fixed in FiVo and Fluidum. `eos.g_hq *` added to `src/dissipation.jl` and `src2d/transport2d.jl`
 **together**, so G3a's bit-identity between the 1-D original and the 2-D copy still holds (re-run:
 `tau_n 0.000e+00`, `normalization 0.000e+00`). After the fix:
 
@@ -2335,12 +2334,12 @@ the convention there"). `eos.g_hq *` added to `src/dissipation.jl` and `src2d/tr
 | `v_sig` at T = 0.156 / 0.300 / 0.500 / 0.5814 | 0.699 / 0.877 / **1.003** / **1.036** | 0.285 / 0.358 / 0.410 / **0.423** — subluminal everywhere |
 | `tau_n` at T_fo = 0.156 | 1.933 fm | **11.595 fm** |
 
-The Gk-0 assertion that found it was `@test_broken` for exactly one session and is a live `@test`
+The Gk-0 assertion that found it was `@test_broken` only briefly (2026-09-02) and is a live `@test`
 now (**worst departure 0.0000, exact**); it is what stops the 6x coming back, and unlike G3a it
 compares against a closed form rather than against a copy. Full gate after the fix and the
 retarget: **41/41, exit 0, 8m31s.**
 
-⚠ **This moves numbers, and the retraction above stays in place, dated, rather than being edited
+**This moves numbers, and the retraction above stays in place, dated, rather than being edited
 away.** Everything that has ever read `alpha` or `nu` from a `main.jl`-family run was computed with a
 `tau_n` six times too short. The bulk is safe (measured below); the charge sector is not.
 
@@ -2367,17 +2366,17 @@ below any physics tolerance.
 => **T and u from any `main.jl`-family run are safe. The charge density and the current from one are
 not.** `main2IS2.jl` — the IS2 charm sector that `LangevinPaper1`, `LangevinPaperOO` and
 `AttractorHydro` take their currents from — is on the bare (correct) convention, so the first
-expectation is that no published charm current moves. ⚠ **That expectation is not a check.** Which
+expectation is that no published charm current moves. **That expectation is not a check.** Which
 products read a `main.jl`-family `alpha` or `nu` has not been established, and **now that the fix is
 in, doing so is the open item** — any such product is stale against the corrected `tau_n`, and
-legitimately so: this is a physics change, not an equivalent refactor, so it must NOT be attested as
+legitimately so: this is a physics change, not an equivalent refactor, so it must not be attested as
 one in `dpm_resolve.jl::_EQUIV_COMMITS`.
 
 ---
 
 ## 6y. Two fixes: one worked, one only partly
 
-### ✅ `run_sim_2d!` now reports min(P+Π)
+### `run_sim_2d!` now reports min(P+Π)
 
 A negative total pressure was the failure mode that could hide. The bulk regulator caps Π against the
 pressure **at relaxation time**, and if P then falls ~10% before the next step, P + Π goes negative
@@ -2386,7 +2385,7 @@ reached −4.0e-2 and −2.9e-2 while `ok` stayed `true` (§6r). `run_sim_2d!` n
 alongside `maxu` and `dQ`, so a caller can see it without instrumenting the solver. Additive to the
 NamedTuple; existing callers are unaffected.
 
-### ⚠ The freeze-out τ-sampling bias: reduced, not removed
+### The freeze-out τ-sampling bias: reduced, not removed
 
 `freeze_surface` recorded the freeze-out time as the first *sampled* τ below T_fo, which places the
 surface systematically late by up to dτ. It now interpolates the crossing linearly between the
@@ -2410,14 +2409,14 @@ from the surface construction alone**, on top of everything in §6u.
 
 P9's remaining 11.7% — the IC-convention difference against the Fluidum calibration — is understood
 (§6u) but a 2-D re-derivation of `Norm` has not been run. The script to do it exists
-(`p9_norm.jl` in the session scratch): scale the calibrated T(r) by f, bisect on the 2-D
+(`p9_norm.jl`, a scratch script): scale the calibrated T(r) by f, bisect on the 2-D
 Cooper-Frye yield to land on 1340, and report the implied entropy normalisation. It needs ~6 full
 surface runs. That, and the unexplained residuals above, are what stand between the current state and
 a defensible absolute yield.
 
 ---
 
-## 6z. ⛔ Correction to §6y — the freeze-out surface IS converged in dτ
+## 6z. Correction to §6y — the freeze-out surface is converged in dτ
 
 §6y reported that interpolating the freeze-out crossing "did not remove the dτ dependence", on the
 strength of **two** points: dτ = 0.05 → 0.02 moved the yield −0.76%. The third point arrived after
@@ -2437,13 +2436,13 @@ So the correct statement is: the surface construction contributes **~0.1%**, not
 §6y — provided dτ ≤ 0.02 is used. `freeze_surface`'s default is dτ = 0.05, which is the setting that
 carries the +0.7%.
 
-⚠ Two-point convergence claims are worth exactly what this one was: I asserted an unexplained
+Two-point convergence claims are worth exactly what this one was: §6y asserted an unexplained
 residual from a difference, where a third point showed the difference *was* the convergence.
 
 
 ---
 
-## 6ab. 🔴 D9 — the D8 fix breaks the 2-D charge sector: the guards were calibrated on the bug
+## 6ab. D9 — the D8 fix breaks the 2-D charge sector: the guards were calibrated on the bug
 
 §6aa closed D8: `τ_n` was short by `g_hq = 6` and is now correct. This section records what that cost,
 because it is substantial and it is **not** a reason to undo the fix.
@@ -2459,10 +2458,10 @@ Everything published runs through `src/`. The 2-D solver is a development instru
 ships yet. So the correct physics is in the path that matters and the breakage is in the one that
 does not — which is why the fix stays.
 
-### What fails, and it is NOT only the fluctuating IC
+### What fails, and it is not only the fluctuating IC
 
-⚠ My first scoping guess — "this only bites on lumpy events" — was **wrong**, and I said it before I
-had the failure list. The smooth production gates fail too.
+The first scoping guess — "this only bites on lumpy events" — was **wrong**, and was made before the
+failure list existed. The smooth production gates fail too.
 
 | gate | verdict | detail |
 |---|---|---|
@@ -2473,7 +2472,7 @@ had the failure list. The smooth production gates fail too.
 | **G8** un-averaged production IC | **FAIL** | primfail 19733 (bound 10000); dQ 1.166e-4 (bound 1e-4, marginal) |
 | **G9** single fluctuating event | **FAIL** | primfail 63462; the shear regulator stops being inert, dv₂ 4.1e-6 → **2.2e-3** |
 
-🔴 **G5's `x↔y = 0.144` on an azimuthally symmetric IC is D6 returning** — the exact failure the
+**G5's `x↔y = 0.144` on an azimuthally symmetric IC is D6 returning** — the exact failure the
 density-gated vacuum ramp was built to close (§6e).
 
 ### The mechanism, measured
@@ -2500,21 +2499,21 @@ earlier, steeper configurations while `n` moves on. The charge row `n u^τ + ν^
 degenerate once `|ν|/n` is large (§6e measured 418 in the tail), so the recovery fails in bulk and
 the discarded hydro block does the rest — D6 and D7, exactly.
 
-🔑 **The guards were calibrated against the bug.** The vacuum ramp, the staged fallback and the
+**The guards were calibrated against the bug.** The vacuum ramp, the staged fallback and the
 admissibility bound were all tuned when `ν` tracked `ν_NS` closely, because `τ_n` was 6× too short.
 They are not sufficient at the correct relaxation time.
 
-### ⛔ Why `nu_clip_factor` is NOT the answer, despite the last row
+### Why `nu_clip_factor` is not the answer, despite the last row
 
 `nu_clip = 0.1` beats the shipped baseline on every column — a third of the primfails, charge
 conservation 30× better. **Adopt it and you are imposing the answer, not measuring it**: it clips
 `|ν|/n` to 0.156, *below* the old **unclipped** 0.210, so it binds on the very quantity the charge
-sector exists to report. `pi_clip_factor`'s licence was that its inertness was MEASURED on the smooth
+sector exists to report. `pi_clip_factor`'s licence was that its inertness was measured on the smooth
 IC (Δv₂ = 4.1e-6, §6j); a regulator that binds on the reported quantity has no such licence. Also
 note `nu_clip = 1.0` is nearly useless here (1.1717 vs 1.1715): the cap is `f·n·u^τ`, and `u^τ > 1.17`
 wherever the excursion lives.
 
-### ✅ FIXED — the ramp killed the DRIVE but not the STATE
+### Fixed — the ramp killed the drive but not the state
 
 The defect, once localised, is one line. `vacuum_weight_2d` was applied to `ν_NS` only:
 
@@ -2527,7 +2526,7 @@ within a step. At the corrected `τ_n` it does not: the `ν` made earlier in the
 the tail while `n` collapses around it, `|ν|/n` diverges and the charge row goes degenerate. The ramp
 was, literally, calibrated on the bug.
 
-**Fix: ramp the relaxation TIME by the same weight**, `τ_eff = wv·τ_n`
+**Fix: ramp the relaxation time by the same weight**, `τ_eff = wv·τ_n`
 (`dissipation2d.jl`, behind `vacuum_ramp_relax`, default on). Then the tail relaxes toward `wv·ν_NS`
 *fast* instead of freezing, and the deep-vacuum limit is `ν → 0` in one step.
 
@@ -2537,18 +2536,18 @@ Isolation first (G5's exact configuration, N = 300, production IC, bare — no `
 |---|---|---|---|---|
 | old `τ_n` | 0 | 0.900 | 0.340 | 7e-14 |
 | corrected `τ_n` | **12292** | 1.730 | 0.391 | 1e-13 |
-| corrected, **diffusion OFF** | **0** | 0.900 | 0.340 | 4e-14 |
+| corrected, **diffusion off** | **0** | 0.900 | 0.340 | 4e-14 |
 | **corrected + the fix** | **0** | **0.900** | **0.340** | 1e-13 |
 
 ⇒ the charge sector was unambiguously the source, and the fix returns every bulk field to the
 baseline **exactly** while leaving the physics changed where it should be (`max|ν|/n` above T_fo
 0.087 → 0.184 — larger with the longer `τ_n`, and still < 1).
 
-### ⚠ It is NOT inert, and my first claim that it was is retracted
+### It is not inert, and the first claim that it was is retracted
 
-I wrote in the code that the fix was "bitwise identical wherever the fluid is". **False.** The ramp
+The code comment first said the fix was "bitwise identical wherever the fluid is". **False.** The ramp
 band reaches *above* freeze-out: on the production IC at N = 300 the minimum `wv` over cells with
-`T > T_fo` is **0.22** (0.41 at the old `τ_n`). 🪤 My first instrument said otherwise because it
+`T > T_fo` is **0.22** (0.41 at the old `τ_n`). Pitfall: the first instrument said otherwise because it
 computed `min(wv)` *inside* the `wv == 1` branch — circular, and the same family as the "gate checking
 a copy of the formula under test" trap. The number above is from the corrected instrument.
 
@@ -2560,11 +2559,11 @@ What is defensible instead:
 | in the regime where the solver was **healthy** (old `τ_n`, primfail 0 both ways) | A/B is T **1.5e-6**, n **1.4e-4**, ν **2.4e-3** — changes no conclusion there |
 | at the corrected `τ_n` | it is the difference between a run that works and one that fails in 12292 cells |
 
-🔑 The 1-D solver has **no vacuum ramp at all** (`grep vacuum_n_lo src/ main.jl` is empty) — it is a
+The 1-D solver has **no vacuum ramp at all** (`grep vacuum_n_lo src/ main.jl` is empty) — it is a
 2-D-only device built for D6 — so there is no 1-D counterpart to this defect, which is why
 `test/runtests.jl` passed throughout.
 
-📌 There is a physics reading of `|ν|/n > 1` that is not merely numerical, and §6aa is where it comes
+There is a physics reading of `|ν|/n > 1` that is not merely numerical, and §6aa is where it comes
 from: a first-order current larger than the density it perturbs is outside its own domain, which is
 the position-space face of the same statement Gk makes in k-space. Worth keeping in view, but the
 gates above are a solver problem first.
@@ -2599,9 +2598,9 @@ count at the old `τ_n`, 256803, so that cost is the cut's, not `τ_n`'s). **Not
 side of that trade to sit on is a production decision, and G9's `dQ < 1e-4` and `pf < 10000` were
 both set against the pre-D8 `τ_n`.
 
-### ✅ G7 closed too — it was UNDER-RESOLVED, not disagreeing
+### G7 closed too — it was under-resolved, not disagreeing
 
-G7's residual was `core[:nur] = 0.0658` against a 0.04 bound (it had been 1.5e-2). I first guessed
+G7's residual was `core[:nur] = 0.0658` against a 0.04 bound (it had been 1.5e-2). The first guess was
 that a 6× longer `τ_n` makes `ν` history-dependent enough for the two solvers' different tail
 treatments to propagate inward. **Measured, that is not it.** Scanning the 2-D resolution against the
 same Nr = 800 1-D reference:
@@ -2613,7 +2612,7 @@ same Nr = 800 1-D reference:
 | 300 | 8.8e-4 | 1.2e-2 | 6.7e-3 | 2.2e-2 | 4.1e-2 | **4.31e-2** |
 | 400 | 8.5e-4 | 1.2e-2 | 6.6e-3 | 2.1e-2 | 4.2e-2 | **3.12e-2** |
 
-⭐ **Every other field is flat in N and only `ν^r` moves**, at ~first order — 6.58e-2 → 4.31e-2 is a
+**Every other field is flat in N and only `ν^r` moves**, at ~first order — 6.58e-2 → 4.31e-2 is a
 ratio of **1.53 against a dx ratio of 1.50**. That is §6ab's mechanism showing up a third time: `ν` is
 the one field whose flux is taken cell-centred rather than reconstructed, so it converges at first
 order while the rest are second, and comparing a coarse 2-D `ν` against an Nr = 800 1-D reference
@@ -2623,10 +2622,10 @@ will always show it.
 and requires refining to close the gap (`nur3 < core[:nur]`, and `< 5e-2` at N = 300). A fixed bound
 at one N would either fail a correct solver or hide a real regression. Ladder **16/18 → 17/18**.
 
-### ✅ G9 closed — one wrong criterion and one justified re-baseline
+### G9 closed — one wrong criterion and one justified re-baseline
 
-🔑 **`pf < 10_000` was not scale-free.** `pf` accumulates cell-failures over steps and the gate applies
-one absolute bound at N = 200 *and* N = 300. The measured RATE is flat — **8294/200² = 0.207** against
+**`pf < 10_000` was not scale-free.** `pf` accumulates cell-failures over steps and the gate applies
+one absolute bound at N = 200 *and* N = 300. The measured rate is flat — **8294/200² = 0.207** against
 **17528/300² = 0.195**, the same fixed cold-tail region counted on more cells — so the bound was
 stricter at the finer resolution by arithmetic alone, and that is what failed. Now `pf/N² < 0.35`.
 
@@ -2634,9 +2633,9 @@ stricter at the finer resolution by arithmetic alone, and that is what failed. N
 too short, so almost no charge reached the cold edge. §6v's charge sink is what it meets now, and
 `T_vac_cut` 0.05 → 0.02 → 0.01 moves dQ **2.4e-4 → 6.4e-10 → 2.6e-12** while primfails go
 2497 → 16860 → **256927**. Which side of that trade production sits on is a physics decision and is
-NOT made here; 1e-3 is ~4× the measured 2.7e-4, a regression guard rather than a restatement.
+not made here; 1e-3 is ~4× the measured 2.7e-4, a regression guard rather than a restatement.
 
-⚠ **This is the one place in the session where a bound was loosened rather than a defect fixed**, so
+**This is the one place in this round of fixes where a bound was loosened rather than a defect fixed**, so
 it is flagged as such: if charge conservation matters more than primfail count for a given study,
 lower `T_vac_cut` and the loss goes away by six orders.
 
@@ -2661,19 +2660,19 @@ where the charm actually is.
 | 6 | 1.8% | **59.2%** |
 | 8 | 0.0% | 25.9% |
 
-✅ **Resolution-converged**: at `D_sT` = 0.7458 the fraction reads 32.1 / 32.1 / 32.1 % (τ=1) and
+**Resolution-converged**: at `D_sT` = 0.7458 the fraction reads 32.1 / 32.1 / 32.1 % (τ=1) and
 59.0 / 59.0 / 59.1 % (τ=4) at N = 200 / 300 / 400. Restricting to cells whose gradient is actually
 resolved (`k_loc·dx < 1`) moves it by ≤0.1 pt (58.9 vs 59.0), so the few absurd `⟨k_loc⟩` outliers
 (135 /fm at τ=4) are a handful of cells and do not carry the result.
 
-⭐ **The verdict is a strong function of the coupling, and that is the physics.** `k_* ∝ 1/D_sT`
+**The verdict is a strong function of the coupling, and that is the physics.** `k_* ∝ 1/D_sT`
 (both `D_s` and `τ_n` scale with it), so at the weak `D_sT` = 0.1163 essentially all the charm is
 hydrodynamic and a gradient expansion for `ν` is licensed, while at the const-law 0.7458 **a third to
 three-fifths of it is not**. That is a candidate structural explanation for `LangevinPaperOO`'s
 central negative result — the first-order correction `δf ∝ ν` fails not because the closure is badly
 chosen but because most of the charm is outside the regime where any hydrodynamic `ν` exists.
 
-⚠ **What this is not.** `k_loc = |∇ln n|` is a proxy for "the wavenumber this configuration contains",
+**What this is not.** `k_loc = |∇ln n|` is a proxy for "the wavenumber this configuration contains",
 not a mode decomposition; the criterion is the linear, constant-coefficient dispersion relation
 applied cell-by-cell to a background that expands and cools; and the fraction is computed above
 `T_fo` on a Pb+Pb IC, not on O+O's own surface. The honest next step is the same measurement on the
@@ -2683,7 +2682,7 @@ O+O freeze-out surface, emission-weighted — that is the number the paper would
 
 ## 6ab. What happened to G7 and G9 — and a charge loss that was being masked
 
-The ladder went 16/18 after another session's `g_hq` fix to `tau_n` landed. Both failures trace to
+The ladder went 16/18 after a separately made `g_hq` fix to `tau_n` landed. Both failures trace to
 that fix, but not in the way the numbers first suggest.
 
 ### The fix itself is right, and important
@@ -2707,7 +2706,7 @@ Navier–Stokes target further and is larger. G7's thresholds were calibrated ag
 behaviour and need recalibrating against the corrected one — that is a threshold question, not a
 defect.
 
-### 🔴 G9 exposed a charge loss that the bug had been hiding
+### G9 exposed a charge loss that the bug had been hiding
 
 dQ went 2.8e-6 → 2.7e-4 and it looked like the fix had introduced a leak. It had not. Holding this
 IC and everything else fixed:
@@ -2737,37 +2736,37 @@ And it does not converge:
 IC with a cold, charm-carrying tail, with the charge sector entirely switched off, and it grows
 slightly with resolution.**
 
-### ⚠ An unresolved disagreement between two sessions on the same number
+### An unresolved disagreement between two measurements of the same number
 
 §6v established that charge is lost wherever the fluid is colder than `T_vac_cut`. On *this* IC that
-does **not** appear to be the mechanism. Measured twice by me on the current tree, with the model's
+does **not** appear to be the mechanism. Measured twice on the current tree, with the model's
 own `T_vac_cut` / `E_vac_cut` printed to confirm the setting reaches it:
 
 | T_vac_cut | 0.05 | 0.02 | 0.01 |
 |---|---|---|---|
-| dQ/Q (mine) | 2.74e-4 | 2.76e-4 | 2.71e-4 |
-| primfail (mine) | 8294 | 8719 | 363668 |
+| dQ/Q (this scan) | 2.74e-4 | 2.76e-4 | 2.71e-4 |
+| primfail (this scan) | 8294 | 8719 | 363668 |
 | model E_vac_cut | 3.96e-4 | 7.38e-7 | 1.93e-10 |
 
-The comment now standing at G9's assertion, written by another session, reports the opposite for the
+The comment now standing at G9's assertion, written separately, reports the opposite for the
 same scan: **dQ 2.4e-4 → 6.4e-10 → 2.6e-12**, i.e. the cut removes the loss entirely, with primfail
 2497 → 16860 → 256927.
 
-Both may be right on different code. Their primfail at T_vac_cut = 0.05 is 2497 against my 8294, and
-I measure **1877 with the pre-fix τ_n** — so their scan looks like it predates their own `g_hq` fix.
+Both may be right on different code. Its primfail at T_vac_cut = 0.05 is 2497 against this scan's 8294, and
+this scan gives **1877 with the pre-fix τ_n** — so that scan looks like it predates the `g_hq` fix.
 If so the reading is: with the buggy (fast, superluminal) τ_n the loss *was* dominated by the vacuum
 cut and lowering it helped; with the corrected τ_n the loss is dominated by something else and the
 cut does nothing.
 
 **This is not resolved, and it should be before either number is relied on.** It is recorded here
-rather than silently overwritten because the two sessions' conclusions lead to different gates: one
+rather than silently overwritten because the two conclusions lead to different gates: one
 says the loss is a knob, the other says it is an unidentified defect.
 
 G9's dQ bound is raised from 1e-4 to 1e-3, with the above recorded at the assertion. The old bound
 was only ever met because a bug was masking the loss; asserting a limit that only the bug could
 satisfy would hide the finding rather than protect against it.
 
-⚠ This supersedes the charge-conservation figures quoted earlier in this document for runs on
+This supersedes the charge-conservation figures quoted earlier in this document for runs on
 fluctuating ICs (e.g. §6s's ΔQ/Q ≈ 8e-6): those were measured with the pre-fix τ_n.
 
 
@@ -2777,7 +2776,7 @@ fluctuating ICs (e.g. §6s's ΔQ/Q ≈ 8e-6): those were measured with the pre-f
 ## 6ad. The examples directory, and the ladder re-run (2026-09-03)
 
 `examples2d/` — five worked setups with a README, figures in `examples2d/figures/`. They are
-**examples, not gates**: the ladder is still `test/run2d_gates.jl`, and it was re-run today at
+**examples, not gates**: the ladder is still `test/run2d_gates.jl`, and it was re-run on 2026-09-03 at
 **18/18**, which is the baseline every number below sits on.
 
 | | |
@@ -2788,9 +2787,9 @@ fluctuating ICs (e.g. §6s's ΔQ/Q ≈ 8e-6): those were measured with the pre-f
 | 04 | a lumpy single event: v₃, and harmonics about the participant plane |
 | 05 | what each dissipative sector changes and costs, and whether the regulators are inert |
 
-### 📏 Two numbers the examples measured that were not written down anywhere
+### Two numbers the examples measured that were not written down anywhere
 
-**The scheme is second order ideal and FIRST order once anything dissipative is on.** Advection is
+**The scheme is second order ideal and first order once anything dissipative is on.** Advection is
 SSPRK2 and G0 measures exactly 2.00; the dissipative sectors are relaxed by an operator split once
 per accepted step. On the uniform Bjorken state of example 01, halving `CFLτ` gives error ratios
 0.65, 1.64, 2.08 — the coarsest rung is not asymptotic, the finest is, and the limit is 2. This is
@@ -2803,10 +2802,10 @@ what is left is the solver, not the reference.)
 `T_fo`: ideal **+0.26601** (response 1.064), + shear **+0.25025** (1.001), + shear + bulk
 **+0.23948** (0.958). The ε₂ = 0 control returns **1.4e-15**.
 
-### 🪤 The Julia soft-scope trap bit again, in an example
+### The Julia soft-scope trap bit again, in an example
 
 `prev = e` inside a *top-level* `for` in example 01 threw `UndefVarError` on the second iteration —
-the same trap the project notes list first, in the benign direction this time (an example dies loudly; a
+the same trap the repository's house rules list first, in the benign direction this time (an example dies loudly; a
 gate reports PASS). Both the example and `examples2d/README.md` now carry the warning at the point
 where a reader would copy the pattern.
 
@@ -2823,13 +2822,13 @@ forms agree — but it is the reason to re-run any Fluidum-side comparison with 
 
 ## 6ae. The thermodynamically consistent first moment in 2+1D (Gc)
 
-`src2d/hq_consistent_firstmoment2d.jl`, flag `IdealDiffVisc2DModel.consistent_fm`, default OFF.
+`src2d/hq_consistent_firstmoment2d.jl`, flag `IdealDiffVisc2DModel.consistent_fm`, default off.
 Gate `test_consistent_fm2d.jl`, in the fast tier of the ladder (so CI runs it).
 
 **What it closes.** The 2-D charge sector had one drive, `ν_NS^i = -κ∇^{⟨i⟩}α`. That is the
 homogeneous-rest-frame reduction of `(D_s/T)Δ^i_λ∇_μT_Q^{μλ} + ν^i = 0`; removing the homogeneity
 step adds the pressure-gradient ∇⊥T channel, the inertial `τ_n n a^i`, `τ_n ν^j∇_ju^i`, and the
-expansion + `D ln h` terms. In 1-D this closure is O+O's PRODUCTION row (`OO_CLOSURE=consistent`,
+expansion + `D ln h` terms. In 1-D this closure is O+O's production row (`OO_CLOSURE=consistent`,
 via `hydro_current_IS2.IS2_CONSISTENT_FM`); 2-D had no equivalent at all. The c_M back-coupling has
 no 2-D counterpart and needs none — there is no second-moment sector here, and the consistent
 projection corrects the first moment only.
@@ -2839,20 +2838,20 @@ projection corrects the first moment only.
 terms collapse onto one another. Gate Gc1 (the u^y = 0, ∂_y = 0 limit against the 1-D function)
 caught both errors; nothing else would have, because both produce a smooth, plausible source.
 
-  * **The geometric terms enter ONCE, inside θ.** The wls names "expansion" and "geometric
+  * **The geometric terms enter once, inside θ.** The wls names "expansion" and "geometric
     dilution" separately, and the first version read that as two additive contributions. The
-    ν-proportional coefficient is exactly `τ_n θ + (D_s/T)h′DT` with θ the FULL divergence, which
+    ν-proportional coefficient is exactly `τ_n θ + (D_s/T)h′DT` with θ the full divergence, which
     already carries `u^τ/τ` (+ `u^r/r` radially — in Cartesian coordinates that piece is part of
     `∂_ju^j`, the same `σ^{yy} ↔ σ^φ_φ` correspondence dissipation2d.jl records for the shear).
     Double-counting it is **2.5–25 %**, worst where `u^τ/τ` dominates the other gradients.
-  * **The Δ^i_λ in front of `ν^m∇_mu^λ` is the IDENTITY, and "applying" it is an error.** With
+  * **The Δ^i_λ in front of `ν^m∇_mu^λ` is the identity, and "applying" it is an error.** With
     `V^λ = ν^m∇_mu^λ`, `u_λV^λ = ½ν^m∇_m(u·u) = 0` identically, so `Δ^i_λV^λ = V^i`. The second
     version subtracted `u^i V^τ` instead of `u^i` times that vanishing bracket — **0.4–1.6 %**.
 
 With both fixed, Gc1 is **bit-identical** to the 1-D reference at all five test states (worst
 2.5e-16, including `r = 0.05`, `u^r = -1.3`). Gc2 checks rotational invariance of the source vector
 (3.2e-16) — the 1-D limit has one transverse direction and is blind to an x/y transposition. Gc3 is
-the Bjorken limit, Gc4 the zero state, Gc5 that the flag is inert when off and NOT inert when on.
+the Bjorken limit, Gc4 the zero state, Gc5 that the flag is inert when off and not inert when on.
 
 **Size of the effect.** N = 120, `x,y ≤ 10` fm, `D_sT = 0.1163`, elliptic hot spot
 (`1 + 0.6exp(-(x²/9 + y²/16))`), τ = 0.4 → 3.0, diffusion only:
@@ -2865,13 +2864,13 @@ the Bjorken limit, Gc4 the zero state, Gc5 that the flag is inert when off and N
 
 so the consistent closure raises the diffusion current by ~45–48 % on a realistic transverse
 gradient, and `max|Δν|` is 48.6 % of `max|ν|`. Conserved charge is untouched (`Στ J^τ` agrees to
-3.1e-6): these are SOURCES on the current, not on the charge, which is the expected shape and a
+3.1e-6): these are sources on the current, not on the charge, which is the expected shape and a
 useful check that nothing leaked into the conservative update.
 
 **A knob that had to be refused.** `tauN_coeff` multiplies τ_n in `diff_coeffs_2d` but not the `h`
 this file takes in closed form, so with both set the row's relaxation time and the enthalpy inside
 its own sources sit on different clocks — silently, and only in the sources. The 1-D
-`hq_consistent_h_hp` survives a rescale precisely because it DEFINES `h = τ_n T/D_s` from the τ_n
+`hq_consistent_h_hp` survives a rescale precisely because it defines `h = τ_n T/D_s` from the τ_n
 actually used. Here `reject_unwired_knobs_2d` refuses the combination (gate Gc6); `tauN_coeff` stays
 a legitimate dial with the closure off. The tie itself is measured, not assumed: against the
 solver's own `diff_coeffs_2d` at `D_sT = 0.1163`, `τ_n T/D_s` = 1.76170 / 1.91887 / 2.04388 /
@@ -2881,9 +2880,9 @@ every digit printed.
 **Not measured yet.** The effect on a production IC, on `v₂`, and on a freeze-out surface. The size
 above is one geometry at one `D_sT` and should not be quoted as "the" correction.
 
-## 6af. The consistent SECOND moment in 2+1D (Gm), and the ladder at 20/20
+## 6af. The consistent second moment in 2+1D (Gm), and the ladder at 20/20
 
-`src2d/hq_consistent_m2_2d.jl`, flag `IdealDiffVisc2DModel.consistent_m2`, default OFF. Gate
+`src2d/hq_consistent_m2_2d.jl`, flag `IdealDiffVisc2DModel.consistent_m2`, default off. Gate
 `test_consistent_m22d.jl` (Gm), in the fast tier. Fluidum twin: `Matrix/HQ_2p1d_BG_m2.jl`.
 
 **What it closes.** 2-D had no second-moment sector at all. It now carries
@@ -2892,7 +2891,7 @@ trace, exactly the medium shear's convention, so `shear_tensor_contravariant_2d`
 `project_shear_traceless_2d` are reused rather than restated. Passive at `c_M = 0`: measured, a
 96² solve with the flag on reproduces `ν^x` **bit for bit** against the flag off.
 
-**⚠ Seven contractions need the metric, and that is the whole difficulty.** In the 1-D cylindrical
+**Seven contractions need the metric, and that is the whole difficulty.** In the 1-D cylindrical
 chart the second-moment fields are components on a parallel-transported **orthonormal triad**, so
 every contraction looks like a plain product. Here they are **contravariant**, and lowering an index
 on a u-orthogonal tensor brings in its τ-row. Gate Gm1 took this file from 65 % to 2.3e-15 in six
@@ -2912,7 +2911,7 @@ fixes, five of them that same mistake:
 u → ν substitution can produce. It is generated (`Julia/tools/derive_signu_2p1d.wls`, 3/3), not
 hand-written.
 
-🪤 Two of the gate's *own* assumptions were also wrong, and both would have hidden a real error:
+Pitfall: two of the gate's *own* assumptions were also wrong, and both would have hidden a real error:
 the field correspondence between charts is a **projection** (`p_l = l_μl_νπ^{μν}`, not `π^{xx}` —
 15–320 %), and the Bjorken transverse block does **not** vanish (`σ^{xx} = σ^{yy} = −θ/3`; only the
 full `σ^{μν}` is traceless, via `σ^η_η = +2θ/3`). Gm4 now asserts the x↔y symmetry instead.
@@ -2924,14 +2923,14 @@ N1/N2 hold for each code against a reference the other never touches.
 
 **Convergence.** `converge_2p1d_m2.jl`, elliptic hot spot, N = 48/96/192: factors 1.57 / 2.33 /
 1.56 / 1.49 / 3.64 for `pxx, pxy, pyy, Π_Q, ν^x`; tracelessness residual **0.00e+00** at every
-resolution. ⚠ SELF-convergence — Fluidum has no live 2-D second-moment solver, so a cross-code
+resolution. This is self-convergence — Fluidum has no live 2-D second-moment solver, so a cross-code
 *solve* comparison does not exist yet.
 
 **The ladder is 20/20 in ≈25 min** (2026-09-09), the fast tier 5/5 in 23 s.
 
-## 6ag. The MEDIUM viscous sector, cross-checked algebraically (2026-09-09)
+## 6ag. The medium viscous sector, cross-checked algebraically (2026-09-09)
 
-Everything the ladder does for the medium shear and bulk is a SOLVE: Bjorken (G0), Gubser
+Everything the ladder does for the medium shear and bulk is a solve: Bjorken (G0), Gubser
 (G1), viscous Gubser (G1v), sound attenuation (Gs), bulk against theory (§6n), and the
 Fluidum comparison's `1/N` convergence. Each is a statement about a solution. None of them
 puts the **rows** side by side with a reference, and that is the check that finds a wrong
@@ -2945,9 +2944,9 @@ For `src2d/`:
 | | worst over 160 randomised states |
 |---|---|
 | `ns_shear_target_2d`'s closed-form σ vs the covariant `∇^{⟨μ}u^{ν⟩}` | **1.0e-11** |
-| the shear + bulk ROWS vs the referee | `π^{yy}` 3.0e-12 · `π^{xy}` 1.1e-11 · `π^{xx}` 1.1e-12 · `Π` 9.1e-16 |
+| the shear + bulk rows vs the referee | `π^{yy}` 3.0e-12 · `π^{xy}` 1.1e-11 · `π^{xx}` 1.1e-12 · `Π` 9.1e-16 |
 | **vs Fluidum's independent matrix** | `π^{yy}` 5.0e-13 · `π^{xy}` 8.4e-13 · `Π` 7.8e-14 |
-| the LIVE `relax_dissipative_2d!` | **5.6e-7** at `Δ = 1e-7`, falling ×10.00 per decade in Δ |
+| the live `relax_dissipative_2d!` | **5.6e-7** at `Δ = 1e-7`, falling ×10.00 per decade in Δ |
 | the conserved state, both fluxes and `source_cell_2d!` vs `T^{μν}` | **1.9e-16** |
 | `δ_ππ`'s Bjorken fixed-point suppression, in closed form | 17–31 % over LP1's range |
 
@@ -2957,7 +2956,7 @@ is checkable is the flux table of §1: `prim_to_cons_2d!`, both directions of `f
 `source_cell_2d!` against `T^{μν}` written from its own definition. A transposed entry, a dropped
 `π` component or a sign there is a real defect that no solve-vs-solve comparison localises.
 
-The LIVE row is the one an RHS gate cannot give: it runs the real substep on a real grid and
+The live row is the one an RHS gate cannot give: it runs the real substep on a real grid and
 differences the state it returns, in two configurations (linear `u` + uniform `π` + advection
 off; uniform `u` + linear `π` + advection **on**, where the upwind difference of a linear
 field is exact). Both land on the backward-Euler truncation and nothing else. This is the
@@ -2968,7 +2967,7 @@ defects lived under an algebraic gate reading 2.2e-16.
 like solver defects: the referee not being told about `deltaShear_factor`, and a state built
 uniform in FiVo's dofs rather than the referee's.
 
-### 🔴 D16 — `deltaShear_factor` defaults to 4/3 here and 0.0 in the 1-D solver
+### D16 — `deltaShear_factor` defaults to 4/3 here and 0.0 in the 1-D solver
 
 | | `deltaShear_factor` default |
 |---|---|
@@ -2992,10 +2991,10 @@ carries exactly one of DNMR's second-order terms.
 divided by `(1 + δ_ππθ)`, `θ = 1/τ`, so with this solver's own `τ_π = (η/s)ħc/(T C_s)` the shear
 sits below the equation Fluidum integrates by **24.7 %** at `T = 0.40, τ = 1`, **30.5 %** at
 `T = 0.30, τ = 1`, 18.0 % at `T = 0.30, τ = 2`, 24.7 % at `T = 0.20, τ = 2` and 17.4 % at
-`T = 0.156, τ = 4`. 🔑 That 30.5 % is `transport_contract.jl`'s own "~30 %" — the July observation
+`T = 0.156, τ = 4`. That 30.5 % is `transport_contract.jl`'s own "~30 %" — the July observation
 was real and correctly sized; only its attribution to Fluidum was wrong.
 
-⚠ **Not changed here**, and the reason is not caution alone. Flipping it moves every viscous
+**Not changed here**, and the reason is not caution alone. Flipping it moves every viscous
 number in this ladder and in `COMPARISON_2P1D.md`, and the same constant is asserted on the 1-D
 LP1 production path (`LP1_SHEAR_DELTAPI_FACTOR = 4/3`). More to the point: if the July measurement
 was real, `δ_ππ = 0` re-opens a ~30 % gap from some other cause and the two errors have been
@@ -3008,7 +3007,7 @@ A review pass against the question "is 2+1D FiVo documented, debugged, benchmark
 equations readable?". The ladder was 20/20 green at the start of it (baseline re-run on
 `fe67084`). Two of the three findings below lived under that green ladder.
 
-### 6ah.1 🔴 The consistent first moment entered with the WRONG SIGN (since §6ae)
+### 6ah.1 The consistent first moment entered with the wrong sign (since §6ae)
 
 `consistent_fm_source_2d` returns `s^i` **source-on-the-LHS** — the convention of the row it is
 derived from, `τ_n ΔDν + ν + κ∇^⟨i⟩α + s = 0`, of the 1-D `hq_consistent_extras` (added to `src[2]`
@@ -3028,13 +3027,13 @@ row (whose header says so). `relax_dissipative_2d!` **added** it to its right-ha
 `τ·ν^x` grew 1.00 → 1.63; it must dilute (collisionless limit `∂_τ(τν) = 0`). Fixed: `nsx -= csx`.
 After the fix the solver tracks the derived ODE to 7e-4 and `τν` falls to 0.24.
 
-🔑 **Why nothing saw it.** Gc1–Gc4, E3 and the at-rest referee all check the source VALUE at a
-fixed state, and the value was right. The side of the equation it went on is an UPDATE property —
+**Why nothing saw it.** Gc1–Gc4, E3 and the at-rest referee all check the source value at a
+fixed state, and the value was right. The side of the equation it went on is an update property —
 the §6af lesson ("an RHS gate cannot see an update"), one sector over. New gate **Gc7** evolves the
 Bjorken state. Verified on a scratch copy with the old line restored: Gc1–Gc6 pass and Gc7 fails all
 three assertions.
 
-🔑 **The referee had been fitted to the bug.** `FiVoFluidumComparison/gate_transverse_fm.jl` (in
+**The referee had been fitted to the bug.** `FiVoFluidumComparison/gate_transverse_fm.jl` (in
 `programme.jl check`) was first written with the derived sign. It measured cos = −0.98 against the
 solver and was then "corrected" to the solver's sign ("the signature of a reference sign error").
 Its Fluidum leg stated `c_Fluidum = 1 − c_FiVo`, one line under a table showing `1 + c_FiVo`, and
@@ -3045,16 +3044,15 @@ no attractor" exclusion that threw out most of the domain was the bug's anti-dam
 amplitude 1.00000, cos 1.000000**. The Fluidum leg is now gated (T4).
 
 Scope: only runs with `consistent_fm = true`, none of them production. Affected records:
-`COMPARISON_2P1D.md` §19–§31 (every FiVo leg with the flag on) and memory
-`project_fivo_transverse_referee_0909`.
+`COMPARISON_2P1D.md` §19–§31 (every FiVo leg with the flag on).
 
-### 6ah.2 🔴 The charm second moment lacked the projector on `Dπ_Q` (since §6af)
+### 6ah.2 The charm second moment lacked the projector on `Dπ_Q` (since §6af)
 
 The equation's first term is `τ_M Δ^{ij}_{αβ}Dπ_Q^{αβ} = τ_M(Dπ_Q^{ij} − u^ic^j − u^jc^i)`,
 `c^j = π_Q^{jβ}a_β`. The medium shear has always carried the correction (`shear_projected_deriv`);
 the charm second moment integrated plain `τ_M Dπ_Q^{ij}`.
 
-🔑 **Why Gm1 passed at 2.3e-15.** It mapped the 2-D rate onto the 1-D `p_l` as
+**Why Gm1 passed at 2.3e-15.** It mapped the 2-D rate onto the 1-D `p_l` as
 `l_μl_ν ∂_τπ^{μν}` with `l = (u^r, u^τ)` held fixed. But `l` moves with the flow, and
 `∂_τ(llπ) − ll∂_τπ` is exactly the missing term. The frozen map agreed with the projector-less rows
 to round-off. A second mismatch was hiding behind it: the 1-D side was handed `∂_r p_l = 0`, the 2-D
@@ -3069,7 +3067,7 @@ Fluidum's `HQ_2p1d_BG_m2.jl` agreed with the old rows at 2.2e-16 (N3) and so lac
 **fixed there on 2026-09-11** (`hq2d_proj_corr`, `projector = true`), together with the vorticity
 coupling of §6ah.3. Both derived symbolically first (`derive_hq_m2_2p1d.wls` G6/G7, 22/22), and the
 two codes now agree at ~1e-16 with either term on, with both on, and with neither
-(`gate_2p1d_m2_newterms.jl` M1-M3, on genuinely 2-D states). Fluidum's N1 had the SAME frozen-map
+(`gate_2p1d_m2_newterms.jl` M1-M3, on genuinely 2-D states). Fluidum's N1 had the same frozen-map
 defect as Gm1 and is corrected the same way: 5.7e-3 → 4.0e-16. Log: `COMPARISON_2P1D.md` §38.
 
 ### 6ah.3 The vorticity coupling `2τ_M π_Q^{λ⟨μ}ω_λ^{ν⟩}` was absent from both 2-D codes
@@ -3108,7 +3106,7 @@ that term out in the local rest frame (the value is independent of metric signat
 ### 6ah.5 Example 04 had been failing since 2026-09-08 — the safety net working, not a regression
 
 The final suite run (2026-09-11) failed `examples2d/04_fluctuating_event.jl` at τ = 4.05 ("step
-failed after dt halving"). Not caused by §6ah: the committed pre-session code fails at the same τ bit
+failed after dt halving"). Not caused by §6ah: the code as committed before §6ah fails at the same τ bit
 for bit. Bisected to `0c27f6f` (D12, 2026-09-08 13:29). Its parent finishes; it does not. Before D12
 the admissibility test was a tautology, so this unregulated lumpy event ran through an
 inadmissible state (1182–3975 recovery failures) and reported success. The suite baseline was
@@ -3122,7 +3120,7 @@ full ladder is 21/21.
 Asked for speed. Profiled first (`Profile`, single thread, production IC, N = 200, τ 0.4 → 2, all
 medium sectors): **~60 % of the entire runtime was `_besselk(nu, z::ComplexF64, …)`** inside
 SpecialFunctions. `LatticeHRGEOS`'s charm density needs `K₂(m/T)`, and SpecialFunctions evaluates a
-Bessel K of REAL argument through the complex Amos route — 163 ns a call — while the Newton
+Bessel K of real argument through the complex Amos route — 163 ns a call — while the Newton
 primitive recovery calls the EOS about a dozen times per cell, three times per step (two RK stages
 plus the refresh before the relaxation).
 
@@ -3132,7 +3130,7 @@ plus the refresh before the relaxation).
 | after | **11.7 s** | **2.02 s** |
 | | **3.4x** | **3.3x** |
 
-Four changes. THREE ARE BIT-IDENTICAL (regression harness: six sector configurations incl. the
+Four changes. Three are bit-identical (regression harness: six sector configurations incl. the
 production IC, every field compared with `isequal`); the fourth is round-off.
 
 **1. The EOS is memoised on T inside one Newton solve** (`EOSCache2D`, primrec2d.jl). 1.78x,
@@ -3142,28 +3140,28 @@ just computed. The final acceptance test re-evaluates at a T already seen. A 4-s
 the exact Float64 T returns the identical bits; it is reset at the start of every solve, so it never
 outlives one cell and one EOS.
 
-**2. The Newton SEED no longer evaluates a Bessel function** (`eos_Pe_2d`). Bit-identical.
+**2. The Newton seed no longer evaluates a Bessel function** (`eos_Pe_2d`). Bit-identical.
 `_invert_e_for_T` bisects e(T) with up to 180 EOS calls and never reads the density — and for this
 EOS the charm sector contributes exactly `+ 0.0` to P and e, so P and e are light-sector only.
 
 **3. `Threads.@threads :greedy`** on the three heavy loops (`_primitive_pass!`, `_faces_2d!`,
 `relax_dissipative_2d!`). 1.14x on 8 threads, bit-identical — every column is independent, so the
-order does not matter. The default hands each thread ONE CONTIGUOUS BLOCK of x-columns; on a real
+order does not matter. The default hands each thread one contiguous block of x-columns; on a real
 fireball in a ±20 fm box the outer blocks are vacuum (cheap) and the middle ones carry the matter (a
 full Newton per cell). With 8 blocks that predicts ~5.5/8 efficiency, and 5.4x on 8 threads is what
 was measured before the change. (Measured A/B under load: 4.08/4.21 s vs 3.61/3.65 s.)
 
-**4. 🔴 A fast K₂ — NOT bit-identical** (`src2d/bessel2d.jl`). 1.6x more. `K₂ = K₀ + (2/x)K₁` with
+**4. A fast K₂ — not bit-identical** (`src2d/bessel2d.jl`). 1.6x more. `K₂ = K₀ + (2/x)K₁` with
 the scaled K₀, K₁ rational approximations of Bessels.jl v0.2.8 (MIT, Boost coefficients after
-Holoborodko) VENDORED — not a dependency, because the 2-D scripts run under two different project
+Holoborodko) vendored — not a dependency, because the 2-D scripts run under two different project
 environments. **8.6 ns against 163 ns (19x)**, agreeing with SpecialFunctions to **1.6e-15**
 (max rel, 200 000 points over x ∈ [0.15, 1e4]; bit-identical at 36 % of them).
 
-⚠ **What that costs.** The conserved fields of a full solve move by ≤ **3.8e-14 absolute**, ~2e-15
+**What that costs.** The conserved fields of a full solve move by ≤ **3.8e-14 absolute**, ~2e-15
 relative — round-off, ten orders below anything the gates resolve, but the 2-D solver is no longer
-bit-identical to its pre-2026-09-11 self in the CHARM DENSITY. P and e are (no Bessel enters them),
+bit-identical to its pre-2026-09-11 self in the charm density. P and e are (no Bessel enters them),
 and for x ≥ `BESSELKX_ASYM_X` (vacuum, floors) it is the same asymptotic series as `safe_besselkx`,
-so that regime is bit-identical too. `src/eos.jl` and `main.jl` are NOT touched, so every 1-D
+so that regime is bit-identical too. `src/eos.jl` and `main.jl` are not touched, so every 1-D
 production number stays byte-identical.
 
 **One EOS for the 2-D solver.** Every evaluation that needs the density now goes through
@@ -3181,33 +3179,33 @@ is left of the recovery. The next step would be an analytic Jacobian, which move
 
 ## 6aj. Three 2-D examples with animations, and a mask that doubles ε_p (2026-09-11)
 
-`examples2d/07_real_event.jl`, `08_vorticity.jl`, `09_gubser.jl` — asked for as "nice 2-D ICs" with
+`examples2d/07_real_event.jl`, `08_vorticity.jl`, `09_gubser.jl` — 2-D ICs with
 animations. All nine examples pass through the suite (8.6 min total, baselines recorded).
 
 **07 — a real Pb+Pb event to freeze-out.** Reads `ic2d_20-30_ev01.csv` (an un-averaged MC-Glauber
 event) through a new `smooth_fm` argument of `initialize_from_grid_csv!`: an optional Gaussian blur
-of the FILE grid, default 0 = byte-for-byte what it was. A real event carries W = 0.5 fm sources a
+of the file grid, default 0 = byte-for-byte what it was. A real event carries W = 0.5 fm sources a
 dx ≳ 0.2 fm grid cannot resolve. Measured, raw vs σ = 0.4 fm: T_max(τ₀) 0.733 → 0.654, ε₂ −3.1 %,
 ε₃ **+11.2 %**, ε_p −6.7 %, response ε_p/ε₂ 0.670 → 0.645 (−3.7 %), max|u| 1.61 → 1.45.
-⚠ ε₃ goes UP, against the intuition that a blur removes lumps: ε_n carries an r^n weight, so ε₃ is
+ε₃ goes up, against the intuition that a blur removes lumps: ε_n carries an r^n weight, so ε₃ is
 dominated by the outskirts while the blur mostly lowers the nearly isotropic central peak. Measured,
 not assumed — the example says so.
 
-🔴 **AND A MASK ARTEFACT WORTH THE EXAMPLE ON ITS OWN.** ε_p restricted to T > T_fo RISES from 0.257
-(τ = 5.7) to **0.457** (τ = 8.0) on this event, while the same field over the whole fireball FALLS,
+**And a mask artefact worth the example on its own.** ε_p restricted to T > T_fo rises from 0.257
+(τ = 5.7) to **0.457** (τ = 8.0) on this event, while the same field over the whole fireball falls,
 0.229 → 0.213. The cell count is the tell: 8454 → 5291. As the interior cools through T_fo the
 surviving cells are the fast, anisotropic outer edge, so the average climbs on a shrinking
-denominator — a trap from the project notes, and the reason §6 says the T_fo-restricted v₂ is not usable
-late. The example plots BOTH curves. A first version of the file used a v_n proxy and I wrote "the
+denominator — a trap the repository's house rules record, and the reason §6 says the T_fo-restricted v₂ is not usable
+late. The example plots both curves. A first version of the file used a v_n proxy and gave "the
 proxy dies with the fireball" as the explanation; the fireball was still 124 fm², so that was wrong
 and the measurement above is what replaced it.
 
 **08 — `m2_vorticity` on against off**, on that event, with the charm closures live. ‖ω‖/‖σ‖ over
 cells above T_fo: median 6.1e-3 at τ = 1.1 rising to **3.0e-2** at τ = 5.8 (p90 1.0e-1, max 0.60) —
-it GROWS, because σ falls as the fireball dilutes while ω does not. Switching the term on moves
+it grows, because σ falls as the fireball dilutes while ω does not. Switching the term on moves
 π_Q by **1.2 %** and Π_Q by 1.9e-4 at τ = 5.8, and moves ν and T by **exactly 0.0** (the second
 moment is passive at c_M = 0 — a wiring check, not a physics result). That is the case for leaving
-the default OFF: on this event the term is smaller than the 19 % π_Q^{xx} disagreement the sector
+the default off: on this event the term is smaller than the 19 % π_Q^{xx} disagreement the sector
 already has with Fluidum (COMPARISON_2P1D.md §31.5), and turning it on breaks the parity that is
 currently the sector's main external check.
 
@@ -3219,18 +3217,18 @@ Also: `figures/anim/` (5 gifs, 5.9 MB) is **gitignored** — regenerable, and th
 6.9 MB of figures on 2026-09-08 for the same reason. The animations follow
 `animate_fluctuating_fields.jl`'s two rules: colour scale FIXED across frames, and taken from cells
 above freeze-out (the vacuum tail's |u| is several times the fireball's).
-🪤 The Julia soft-scope trap bit once more, in 09's convergence ladder (`prev` in a top-level `for`).
+Pitfall: the Julia soft-scope trap bit once more, in 09's convergence ladder (`prev` in a top-level `for`).
 
 ## 6ak. One term interface for every solver; the medium's vorticity and DNMR couplings (2026-09-11)
 
-Asked to make FiVo "perfect" in 1+1D and 2+1D — above all "a nice interface that turns off terms like
-vorticity, the inertia terms (assume homogeneous fluid)". The 2-D side already had `Terms2D` (§6ah.4); the
+Goal: a clean FiVo in 1+1D and 2+1D, above all one interface that turns off terms such as
+vorticity or the inertia terms (a homogeneous fluid). The 2-D side already had `Terms2D` (§6ah.4); the
 1-D solvers had nothing. Record for the 1-D half: `EQUATIONS1D.md` §8, `README.md` (rewritten as the front door).
 
 **The switches became one register for all three solvers** (`src/terms.jl`; `Terms2D` is now an alias of
 `Terms`). New on top of the seventeen: presets `:default`, `:full`, `:homogeneous`, `:none`; `without(...)` by
 physical ingredient (`:acceleration` = the inertial terms, `:vorticity`, `:shear`, `:temperature_gradient`, …);
-a NamedTuple form `(preset = …, without = …, with = …, name = Bool)`. The sector rule sharpened: a term NAMED in a
+a NamedTuple form `(preset = …, without = …, with = …, name = Bool)`. The sector rule sharpened: a term named in a
 disabled sector is refused (as before); a change coming from a preset or ingredient there is inert and reset.
 `:homogeneous` is the reduction to a homogeneous medium at rest, and with `consistent_fm = true` it reproduces
 `consistent_fm = false` **bit for bit** (Gt7) — the shipped row is exactly that reduction.
@@ -3248,7 +3246,7 @@ every sector and both closures is bit-identical to the previous commit). **Gate 
 Richardson-extrapolated errors ≤ 3e-4, wrong-sign referees miss by 5.5e-3 – 1.7, 2-D = 1-D to 1e-15 on the λ/δ_ΠΠ
 cases, the contractions = brute-force index algebra to 3e-15.
 
-**Against the 1-D solver.** The 1-D bulk solver's ∂_τu^r was ~4 % of its value until today (EQUATIONS1D.md §8) —
+**Against the 1-D solver.** The 1-D bulk solver's ∂_τu^r was ~4 % of its value until 2026-09-11 (EQUATIONS1D.md §8) —
 the 2-D solver never had that defect (`kinematics_2d` stores its history at the END of the relaxation). The full
 ladder (21/21, before Gd was added) passed against the FIXED 1-D solver, G4 and G7 included. New cross-solver gate
 X1 (`test/test_diffusion_mode.jl`, in the 1-D ladder) runs this solver, the 1-D bulk solver and the 1-D IS2 solver
