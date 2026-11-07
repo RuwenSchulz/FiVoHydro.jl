@@ -183,7 +183,8 @@ end
         hydro.run_sim_ideal_diff_visc(; outdir=out, Nr=200, rmax=15.0, nghost=3,
             τ0=0.4, τfinal=2.2, charge_mode=:density_frame, enable_diff=true,
             DsT=0.24, diffusion_drive=:alpha, enable_shear=false, enable_bulk=false,
-            dump_dt=0.3, init_csv=nothing, time_integrator=:ssprk2, log_every=10^9)
+            dump_dt=0.3, init_csv=nothing, time_integrator=:ssprk2, log_every=10^9,
+            postprocess=false)   # else it overwrites Julia/Plot/splines/FiVo.jld2 (it did, 10-31)
 
         Q = Float64[]
         for f in sort(readdir(out))

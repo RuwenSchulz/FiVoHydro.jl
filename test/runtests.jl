@@ -303,6 +303,7 @@ end
                         eta_over_s=0.1,
                         zeta_over_s=0.083,
                         time_integrator=:ssprk2,
+                        postprocess=false,
                     )
                     @test _snapshots_finite(outdir)
                 end
