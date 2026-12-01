@@ -30,7 +30,7 @@ differences of a quasi-linear system and an adaptive integrator.
 |---|---|
 | all rows of the viscous system in 2+1D, at single states | 1e-11 |
 | charm second moment in 2+1D, at single states | 2e-16 |
-| Bjorken flow, after extrapolating the operator split | 2e-6 |
+| Bjorken flow, after extrapolating the operator split | 3e-6 |
 | $`T`$ in an expanding medium with shear and bulk, 100, 200 and 400 cells | 0.31 %, 0.14 % and 0.06 % |
 
 Both codes carry $`\delta_{\pi\pi} = 4/3\,\tau_\pi`$. The charm fields of the two codes converge to each other at first order. The

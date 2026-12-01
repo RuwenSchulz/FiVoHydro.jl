@@ -15,6 +15,8 @@ Entries marked *(changes outputs)* change the numbers of a run.
 ### Fixed
 - *(changes outputs)* `main2M2.jl`: the drag was too strong by 2π, and `nur` was the rest-frame current. It is now ν^r, as in the
   other solvers.
+- *(changes outputs)* `main2M2.jl`: the inversion no longer starts from the multipliers of a cold or empty cell. All moments underflow
+  there, and the division by zero spread a NaN over the grid.
 - *(changes outputs)* `main2.jl` with `couple_alpha = true`: growing modes on fine grids. ν^r at a face is centred, the step knows the
   speed of the (α, ν^r) wave, and the snapshots contain the evolved α.
 - `main2M2.jl` gave different results in every multithreaded run, and `Work1D.ok`, `Work1D.bad` and `Work2D.ok` could lose an
