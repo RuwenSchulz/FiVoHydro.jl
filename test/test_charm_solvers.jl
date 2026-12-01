@@ -45,6 +45,20 @@ end
     @test all(isapprox(out["nur"][i, 1], ν[i]; rtol = 1e-6) for i in (5, 20, 35))
 end
 
+@testset "M2 recovery from the multipliers of a cold cell" begin
+    # states of a dilute edge, started from the multipliers of a cell on the cold beam and of an empty cell
+    for (D, E, S, ν, b0, c0) in ((7.733608634848489e-7, 1.8278112196392118e-6, 9.576192943522844e-7, 1.8384243695372062e-7, 155251.64124665194, 118756.35608159726),
+                                 (7.878550258008016e-7, 1.9719298847578113e-6, 1.0106559501113948e-6, 1.9266940870072287e-7, 99999.99999999999, 0.0))
+        b, c, e, m, _, _ = M2.recover_m2(D, E, S, ν, 1.5; b0, c0)
+        @test m !== nothing && all(isfinite, m) && m.m1 > 0
+        @test isapprox(m.mE/m.m1, E/D; rtol = 1e-6) && isapprox(m.mp/m.m1, S/D; rtol = 1e-6)
+    end
+    # a usable start gives the state it came from
+    m0 = M2.closure_moments(6.0, 1.0, -0.5, 1.5)
+    b, c, e, _, ok, _ = M2.recover_m2(m0.m1, m0.mE, m0.mp, m0.mn, 1.5; b0 = 99999.0, c0 = 0.0)
+    @test ok && isapprox(b, 6.0; rtol = 1e-6) && isapprox(c, 1.0; rtol = 1e-6) && isapprox(e, -0.5; rtol = 1e-5)
+end
+
 @testset "main2, coupled fugacity on fine grids" begin
     # A J₀ mode on a static Bjorken background. |ν| at the end must not depend on the grid.
     eos = HC.LatticeHRGEOS(canon_factor = 1.0); T0, τ0 = 0.35, 1.0

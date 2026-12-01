@@ -210,10 +210,19 @@ end
 Multipliers of the family from `D = N^τ`, `E = T^{ττ}`, `S = T^{τr}`, `ν = N^r`. A damped 3-D Newton iteration starts
 from (b0, c0, e0) or from the e = 0 state, and a search in e at fixed (E/D, S/D) follows if it fails. `flag` is 0 for
 success, 1 for a state below the cold-beam bound (put on it, `mom = nothing`), 2 for e clamped at ±M2_E_MAX, 3 for
-success of the search in e and 4 for failure.
+success of the search in e and 4 for failure. A state without usable moments also fails, with `mom = nothing`, and
+carries no flux.
 """
 function recover_m2(D::Float64, E::Float64, S::Float64, ν::Float64, M::Float64;
                     b0::Float64 = NaN, c0::Float64 = NaN, e0::Float64 = 0.0)
+    r = _recover_m2(D, E, S, ν, M; b0, c0, e0)
+    m = r[4]
+    (m === nothing || (all(isfinite, m) && m.m1 > 1e-250)) && return r      # D/m1 has to be finite
+    return (1.0/M2_TP_LO, 0.0, 0.0, nothing, false, 4)
+end
+
+function _recover_m2(D::Float64, E::Float64, S::Float64, ν::Float64, M::Float64;
+                     b0::Float64 = NaN, c0::Float64 = NaN, e0::Float64 = 0.0)
     D > M2_N_FLOOR || return (1.0/M2_TP_LO, 0.0, 0.0, nothing, true, 0)
     Y = E/D; X = S/D; N = ν/D
     scale = max(1.0, abs(Y), abs(X))
@@ -223,9 +232,10 @@ function recover_m2(D::Float64, E::Float64, S::Float64, ν::Float64, M::Float64;
         γ = 1/sqrt(max(1 - V*V, 1e-300)); Tp = M2_TP_LO
         return (γ/Tp, γ*V/Tp, 0.0, nothing, false, 1)
     end
-    # start from the given multipliers, or from the e = 0 state by bisection
+    # Start from the given multipliers, or from the e = 0 state by bisection. The multipliers of a cold or empty
+    # cell are no use: e^{-M√(b²-c²)} underflows there and all moments are zero.
     b, c, e = b0, c0, e0
-    if !isfinite(b) || b <= abs(c)
+    if !isfinite(b) || b <= abs(c) || M*sqrt(b*b - c*c) > 500
         G(Tp) = (h = h_fast(Tp); h*h + X*X - Tp*h - Y*sqrt(h*h + X*X))
         lo, hi = M2_TP_LO, M2_TP_HI
         @inbounds for _ in 1:45
