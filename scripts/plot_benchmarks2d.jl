@@ -1,25 +1,22 @@
-# ==============================================================================
-# plot_benchmarks2d.jl — the four benchmarks with a known answer, in one place.
+# scripts/plot_benchmarks2d.jl: the 2+1D solver against four reference solutions.
 #
-#   julia -t auto --project=Julia Julia/FiVoHydro.jl/plot_benchmarks2d.jl
+#   julia -t auto --project=. scripts/plot_benchmarks2d.jl
 #
-#   1. BJORKEN            analytic          (tau*s and tau*n conserved)
-#   2. GUBSER, ideal      analytic          (Gubser PRD82 085027)
-#   3. GUBSER, viscous    semi-analytic     (the de Sitter ODE, gate G1v)
-#   4. SOUND              semi-analytic     (the Israel-Stewart dispersion)
+#   1. Bjorken            analytic (τ s and τ n conserved)
+#   2. Gubser, ideal      analytic (Gubser, PRD 82 085027)
+#   3. Gubser, viscous    ODE in ρ, as in test/test_gubser_viscous2d.jl
+#   4. sound              Israel-Stewart dispersion relation
 #
-# Each panel shows the solver against the reference; the last panel collects the
-# convergence of all of them. Writes plots2d/bench_*.png|pdf.
-# ==============================================================================
+# The last figure shows the convergence of the Gubser runs. Writes plots2d/bench_*.png|pdf.
 using Printf, LinearAlgebra, Plots
-const _ROOT = @__DIR__
+const _ROOT = normpath(joinpath(@__DIR__, ".."))
 include(joinpath(_ROOT, "main.jl")); include(joinpath(_ROOT, "main2D.jl"))
 using .hydro; using .hydro2d; const H = hydro2d
 const OUT = joinpath(_ROOT, "plots2d"); mkpath(OUT)
 const INVFMGEV = 1/0.1973269804
 gr(); default(fontfamily = "sans-serif", grid = false, framestyle = :box)
 
-# ---------------------------------------------------------------- 1. BJORKEN
+# --- 1. Bjorken ---
 s_of_T(T, mu, eos) = ((P, n, e) = H.eos_Pne(T, mu, eos); (e + P)/T)
 function bjorken_exact(eos, T0, mu0, τ0, τ)
     P0, n0, e0 = H.eos_Pne(T0, mu0, eos)
@@ -67,7 +64,7 @@ function bench_bjorken(; N = 48, τf = 12.0)
     return p, err
 end
 
-# ------------------------------------------------------- 2/3. GUBSER, ideal + viscous
+# --- 2, 3. Gubser, ideal and viscous ---
 const QG = 1.0; const TAU0G = 1.0; const TH0 = 0.6; const ALPHAG = -20.0
 const BOXG = 10.0; const RCMP = 3.0
 ρ_of(τ, r) = asinh(-(1 - QG^2*τ^2 + QG^2*r^2)/(2QG*τ))
@@ -121,7 +118,7 @@ function run_gubser(N, ηs, τf, That, pibar)
     ng = g.nghost; iy0 = ng + g.Ny÷2 + 1
     xs = [g.xC[ix] for ix in (ng+1):(ng+g.Nx)]
     Ts = [exp(wk.yT[H.lin(g,ix,iy0)]) for ix in (ng+1):(ng+g.Nx)]
-    # the ideal run has no shear slots at all, so iPieta is 0 there
+    # the ideal run has no shear fields
     pb = L.hasShear ?
         [H.phys_from_stored(U[L.iPieta,H.lin(g,ix,iy0)])/
          (wk.e[H.lin(g,ix,iy0)]+wk.P[H.lin(g,ix,iy0)]) for ix in (ng+1):(ng+g.Nx)] :
@@ -156,7 +153,7 @@ function bench_gubser(ηs, label)
               label = @sprintf("τ = %.1f", τ))
         scatter!(pP, xs[sel], pb[sel]; c = cols[k], ms = 2.6, msw = 0, label = "")
     end
-    # convergence at tau = 2
+    # convergence at τ = 2
     Ns = [100, 200, 400]
     L2s = [run_gubser(N, ηs, 2.0, That, pibar)[5] for N in Ns]
     ord = log2(L2s[2]/L2s[3])
@@ -167,7 +164,7 @@ function bench_gubser(ηs, label)
     return pT, pP, Ns, L2s, ord
 end
 
-# ---------------------------------------------------------------- 4. SOUND
+# --- 4. sound ---
 function sound_root(k, cs2, D, τR)
     τR <= 1e-12 && return (sqrt(max(cs2*k^2-(D*k^2/2)^2,0.0)) - im*(D*k^2/2))
     c = [(-im*cs2*k^2), (-(τR*cs2*k^2+D*k^2)), im] ./ τR
@@ -222,9 +219,7 @@ function bench_sound(; T0 = 0.35, α = -6.0, L = 6.0, N = 128, τ0 = 320.0,
             @assert r.ok; τ = r.τ; H.update_primitives_2d!(U, g, τ, m, wk; bc=:periodic)
             c, Tb = amp(); push!(ts, τ-τ0); push!(la, log(abs(c)/Tb/a0))
         end
-        # Subtract the ideal run, exactly as gate Gs does: the eta/s = 0 curve is
-        # not flat (the perturbation grows adiabatically as the background cools),
-        # and that offset is not viscous damping.
+        # The run with η/s = 0 is subtracted, because the amplitude grows while the background cools.
         if ηs == 0
             base_ts = copy(ts); base_la = copy(la)
         end

@@ -1,12 +1,9 @@
 #!/usr/bin/env julia
-# bench/gubser_plot.jl
+# bench/gubser_plot.jl: plots of the output of bench/gubser_validation.jl.
 #
-# Post-processing plots for Gubser validation output.
-#
-# Example:
 #   julia --project=. --threads=auto bench/gubser_plot.jl --indir=snapshots/gubser --tau=1.0
 #
-# Outputs (PNG) go to --outdir (default: --indir/plots).
+# The PNG files go to --outdir (default: --indir/plots).
 
 include(joinpath(@__DIR__, "..", "main.jl"))
 using .hydro
@@ -15,9 +12,7 @@ using Tables
 using Printf
 using Plots
 
-# ----------------------------
-# Minimal CLI parsing (no deps)
-# ----------------------------
+# --- command line ---
 hasflag(name::String) = any(==(name), ARGS)
 
 function getkw_str(name::String, default::AbstractString)
@@ -38,9 +33,7 @@ function getkw_float(name::String, default::Float64)
     return default
 end
 
-# ----------------------------
-# Helpers
-# ----------------------------
+# --- input ---
 function _read_config(indir::String)
     cfg_path = joinpath(indir, "gubser_config.csv")
     if isfile(cfg_path)
@@ -81,9 +74,7 @@ function _pick_snapshot(indir::String, τwant::Float64)
     return (joinpath(indir, best), bestτ, bestΔ)
 end
 
-# ----------------------------
-# Main plotting
-# ----------------------------
+# --- plots ---
 function run()
     indir  = getkw_str("--indir", "snapshots/snapshots_gubser_validation")
     outdir = getkw_str("--outdir", joinpath(indir, "plots"))
@@ -103,20 +94,20 @@ function run()
     errS = has_cons ? collect(Float64, getproperty(df, :err_Sr)) : Float64[]
     errD = has_cons ? collect(Float64, getproperty(df, :err_Dtau)) : Float64[]
 
-    # Error-vs-τ plot
+    # errors against τ
     p1 = plot(τs, errT; yscale=:log10, lw=2, label="prim: err_T", xlabel="τ", ylabel="relative L2 error")
     plot!(p1, τs, erre; yscale=:log10, lw=2, label="prim: err_e")
     plot!(p1, τs, erru; yscale=:log10, lw=2, label="prim: err_ur")
     if has_cons
         plot!(p1, τs, errE; yscale=:log10, lw=2, ls=:dot, label="cons: err_E")
         plot!(p1, τs, errS; yscale=:log10, lw=2, ls=:dot, label="cons: err_Sr")
-        # err_Dtau can be identically zero for baryonless runs; keep log-scale happy.
+        # err_Dtau is zero without charge, which a log axis cannot show
         errDplot = max.(errD, 1e-30)
         plot!(p1, τs, errDplot; yscale=:log10, lw=2, ls=:dot, label="cons: err_Dtau")
     end
     savefig(p1, joinpath(outdir, "errors_vs_tau.png"))
 
-    # Pick τ for profile plot
+    # τ of the profile plot
     τarg = getkw_float("--tau", NaN)
     τplot = if isfinite(τarg)
         τarg
@@ -138,7 +129,7 @@ function run()
     en  = collect(Float64, snap.e)
     urn = collect(Float64, snap.ur)
 
-    # Build analytic profiles at the snapshot τ
+    # analytic profiles at the snapshot τ
     Tscale = hydro.gubser_Tscale_from_center_T(τ0, q, Tc0)
     Ta = similar(Tn)
     ea = similar(en)
@@ -152,7 +143,7 @@ function run()
         ea[i] = e
     end
 
-    # Profiles: T, e, ur
+    # profiles of T, e, ur
     ttl = @sprintf("Gubser validation profiles at τ=%.3f", τsnap)
 
     pT = plot(r, Tn; lw=2, label="numeric", xlabel="r", ylabel="T", title=ttl)

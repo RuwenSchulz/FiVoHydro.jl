@@ -1,16 +1,7 @@
-# ==============================================================================
-# src/debugging.jl
-#
-# Debugging + failure dump helpers.
-# This file is included from main.jl only after core types (e.g. IdealDiffViscModel,
-# Work1D, DiagCounters) are defined.
-# ==============================================================================
+# src/debugging.jl: debug checks and failure dumps
 
-# ------------------------------------------------------------
-# Debug: shear -> conserved consistency check
-#   Assumes piR_phys is LRF diagonal shear scalar (π̂_rr).
-#   Then: π^{τr} = (uτ*ur) π̂_rr,  π^{ττ} = (ur^2) π̂_rr
-# ------------------------------------------------------------
+# --- consistency of the shear with the conserved variables ---
+# With π̂ the component along l = (u^r, u^τ), π^{τr} = u^τ u^r π̂ and π^{ττ} = (u^r)² π̂.
 const _TCONS_CHECK_COUNTER = Ref(0)
 
 @inline function _debug_check_shear_conserved!(U::AbstractMatrix, grid, τ::Float64,
@@ -34,16 +25,16 @@ const _TCONS_CHECK_COUNTER = Ref(0)
     (i0 <= i <= iL) || return nothing
     work.ok[i] || return nothing
 
-    # reconstructed prims
+    # primitives
     ur = sinh(work.y[i])
     uτ = sqrt(1 + ur^2)
     e  = work.e[i]
     P  = work.P[i]
 
-    # physical dissipatives from U
+    # dissipative fields
     Π   = (L.hasPi    ? phys_from_stored(U[L.iPi,i])    : 0.0)
-    πr  = (L.hasPiR   ? phys_from_stored(U[L.iPiR,i])   : 0.0)   # assumed π̂_rr
-    # piEta does not mix into ττ/τr for a pure boost in r, so not used here.
+    πr  = (L.hasPiR   ? phys_from_stored(U[L.iPiR,i])   : 0.0)   # π̂
+    # π^η_η does not enter the ττ and τr components.
 
     Sr_expected = (e + P + Π) * (uτ*ur) + (uτ*ur) * πr
     E_expected  = (e + P + Π) * (uτ^2)  - (P + Π) + (ur^2) * πr
@@ -82,9 +73,7 @@ const _TCONS_CHECK_COUNTER = Ref(0)
 end
 
 
-# ------------------------------------------------------------
-# Failure debugging (window dump)
-# ------------------------------------------------------------
+# --- failure dumps ---
 @inline function _bad_reason(U::AbstractMatrix, grid, i::Int, τ::Float64, model::IdealDiffViscModel, work;
                             Emin::Float64=E_FLOOR,
                             χ::Float64=χ_SrE,
@@ -155,7 +144,7 @@ end
         end
     end
 
-    # Cheap Sr admissibility gate before running full primitive recovery.
+    # bound on S_r, checked before the primitive recovery
     Pguess = 0.0
     if work !== nothing && work.ok[i]
         Ptmp = work.P[i]
@@ -221,7 +210,7 @@ function _dump_failure_window_csv(path::String, U, grid, τ, model::IdealDiffVis
             P   = (haswork ? work.P[j]   : NaN)
             ok  = (haswork ? work.ok[j]  : true)
 
-            # Low-overhead CSV row writing (debugging may run in tight loops).
+            # plain prints, because this may run in a tight loop
             print(io, τ);   print(io, ',')
             print(io, j);   print(io, ',')
             print(io, rC);  print(io, ',')
@@ -393,7 +382,7 @@ function _dump_flux_decomp_csv(path::String, U, grid, τ, model::IdealDiffViscMo
         write_face(left)
         write_face(right)
 
-        # Cell-local decomposition
+        # source and flux divergence of the cell
         Svec = zeros(length(names))
         Smat = reshape(Svec, :, 1)
         Pi_phys    = (L.hasPi    ? phys_from_stored(U[L.iPi,i])    : 0.0)

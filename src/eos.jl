@@ -1,27 +1,13 @@
-# =========================
-# src/eos.jl
-# =========================
-# Depends on: T_MIN, fmGeV3, safe_besselkx, clamp
-# Also depends on: Interpolations (for TabulatedHQEOS constructor)
-# ===============================================================
+# src/eos.jl: equations of state. `eos_Pne(T, μ, eos)` returns (P, n, e) with T and μ in GeV.
+# Needs T_MIN, fmGeV3 and clamp, and Interpolations for TabulatedHQEOS.
 
 const π2 = π^2
 
-# -------------------------
-# Large-argument-safe scaled Bessel K
-# -------------------------
-# SpecialFunctions.besselkx(ν,x) = eˣ K_ν(x) throws an AmosException for x ≳ 1e10
-# ("complete loss of accuracy by argument reduction").  The solver reaches such x
-# legitimately: T_MIN = 1e-20 is the temperature floor used by the primitive-recovery
-# failure fallback (rhs.jl) and by the `max(T, T_MIN)` clamp on the success path, so
-# x = m_hq/T can be as large as 1.5e20.  Throwing there turns the fallback that is
-# supposed to keep the run alive into a hard crash of the whole simulation.
-#
-# For large x use the standard uniform asymptotic expansion
-#   eˣ K_ν(x) = √(π/2x) [ 1 + (μ-1)/(8x) + (μ-1)(μ-9)/(2!(8x)²) + … ],  μ = 4ν²,
-# which agrees with Amos to machine precision (relerr ≲ 1e-13 already at x=1e3, and
-# ≤ 4e-16 for x ≥ 1e4), so the switch is numerically seamless.  Same spirit as the
-# existing z>50 asymptotic branch in `_diff_tauN_impl` (src/dissipation.jl).
+# --- scaled Bessel function e^x K_ν(x) ---
+# SpecialFunctions.besselkx throws for x ≳ 1e10, and x = m_hq/T reaches 1.5e20 at the floor T_MIN.
+# Above BESSELKX_ASYM_X the large-x expansion
+#   e^x K_ν(x) = √(π/2x) [ 1 + (μ-1)/(8x) + (μ-1)(μ-9)/(2!(8x)²) + … ],  μ = 4ν²,
+# is used, which there agrees with besselkx to 4e-16.
 const BESSELKX_ASYM_X = 1.0e4
 
 @inline function safe_besselkx(ν::Integer, x::Float64)
@@ -33,16 +19,14 @@ const BESSELKX_ASYM_X = 1.0e4
     return sqrt(π/(2.0*x)) * s
 end
 
-# -------------------------
-# Conformal light + HQ Boltzmann
-# -------------------------
+# --- conformal light sector with Boltzmann heavy quarks ---
 Base.@kwdef struct ConformalHQEOS
     g_eff::Float64 = 40.0
     m_hq::Float64  = 1.5
     g_hq::Float64  = 6.0
 
-    # If true, multiply the HQ-sector (P,n,e) by fmGeV3 so units match the light sector.
-    # Default is false to preserve historical behavior.
+    # true converts the heavy-quark P, n and e to fm units like the light sector. The default false
+    # leaves them in GeV units, as in older results.
     hq_times_fmGeV3::Bool = false
 end
 
@@ -84,19 +68,16 @@ end
 end
 
 
-# -------------------------
-# Running conformal light + HQ Boltzmann
-# -------------------------
+# --- light sector with broken conformality and Boltzmann heavy quarks ---
 Base.@kwdef struct RunningConformalHQEOS
     g_eff::Float64 = 40.0
-    δ::Float64     = 1e-4   # deformation strength
+    δ::Float64     = 1e-4   # strength of the T² term
     T0::Float64    = 0.2   # GeV
 
     m_hq::Float64  = 1.5
     g_hq::Float64  = 6.0
 
-    # If true, multiply the HQ-sector (P,n,e) by fmGeV3 so units match the light sector.
-    # Default is false to preserve historical behavior.
+    # see ConformalHQEOS
     hq_times_fmGeV3::Bool = false
 end
 
@@ -121,8 +102,6 @@ end
     m = hq_mass(eos)
     g = eos.g_hq
     x = m / T
-    #x < 1e-100 && @warn "safe_besselkx called with very small x=$(x),T=$(T),m=$(m)" 
-    #x > 1e100  && @warn "safe_besselkx called with very large x=$(x),T=$(T),m=$(m)" 
     if !(isfinite(x)) || x <= 0.0
         return Plight, 0.0, elight
     end
@@ -152,8 +131,7 @@ end
                          relstep::Float64 = 1e-3,
                          absstep::Float64 = 1e-6)
 
-    # "Domain-safe" only: we avoid evaluating eos_Pne below T_EOS_MIN.
-    # This is not a physics correction; it's preventing an invalid EOS call.
+    # eos_Pne is not evaluated below T_EOS_MIN
     T0 = max(T, T_EOS_MIN)
 
     h = max(relstep*T0, absstep)
@@ -173,7 +151,7 @@ end
 
     cs2 = dP / de
 
-    # No clamp, no fallback. Only warn / throw.
+    # an invalid result is reported, not clamped
     bad = (!isfinite(cs2) || !isfinite(dP) || !isfinite(de) || de == 0.0)
 
     if bad
@@ -184,7 +162,7 @@ end
         if EOS_STRICT_THROW
             error("eos_cs2 invalid: cs2=$(cs2), dP=$(dP), de=$(de), T=$(T), μ=$(μ)")
         end
-        return cs2  # likely NaN/Inf
+        return cs2
     end
 
     return cs2
@@ -198,9 +176,7 @@ end
 
 
 
-# -------------------------
-# Tabulated wrapper EOS: interpolates P(T,α), n(T,α), e(T,α)
-# -------------------------
+# --- tabulated equation of state: P, n, e interpolated in (T, α) ---
 struct TabulatedHQEOS{ITP}
     base
     itpP::ITP
@@ -215,10 +191,9 @@ end
 @inline hq_mass(eos::TabulatedHQEOS) = hq_mass(eos.base)
 @inline a_SB(eos::TabulatedHQEOS) = a_SB(eos.base)
 
-# src/eos_tab.jl
 
 
-# cs2 for tabulated EOS: numeric derivative at fixed μ (matches your RunningConformal method)
+# c_s² from a numerical derivative at fixed μ
 @inline function eos_cs2(T::Float64, μ::Float64, eos::TabulatedHQEOS;
                         relstep::Float64=1e-3, absstep::Float64=1e-6)
     T0 = max(T, eos.Tmin)
@@ -266,24 +241,17 @@ end
     α = safe_div(μ, Tuse)
 
     if (Tuse < eos.Tmin) || (Tuse > eos.Tmax) || (α < eos.αmin) || (α > eos.αmax)
-        return eos_Pne(Tuse, μ, eos.base)   # <-- robust fallback
+        return eos_Pne(Tuse, μ, eos.base)   # outside the table
     end
 
     return (eos.itpP(Tuse, α), eos.itpn(Tuse, α), eos.itpe(Tuse, α))
 end
 
 
-# -------------------------
-# Chiral-modified EOS wrapper (SoftPion two-way coupling).
-# Wraps any base EOS with a per-cell additive (ΔP, Δn, Δe) from the soft-pion
-# subtract-and-replace sector, precomputed by the coupled driver from the local chiral
-# field σ (held frozen during a hydro sub-step — operator splitting). Constructed cheaply
-# per cell, so it is thread-safe. With zero deltas it reduces exactly to the base EOS, so
-# default behaviour of every production run is untouched (this is a new type + new methods
-# only; nothing dispatches here unless a ChiralModifiedEOS is explicitly passed). cs² and
-# hq_mass are inherited from the base: the soft-pion shift is small and localized below
-# T_pc, so the constant ΔP/Δe leave dP/dT (hence cs²) unchanged to leading order.
-# -------------------------
+# --- base equation of state with a constant shift (ΔP, Δn, Δe) ---
+# For a driver that adds a local correction to each cell, e.g. from a soft-pion field held fixed during
+# a hydro step. Zero shifts give the base equation of state. c_s² and the quark mass are those of the
+# base, because a constant shift leaves dP/dT unchanged.
 struct ChiralModifiedEOS{B}
     base::B
     dP::Float64
@@ -300,9 +268,7 @@ ChiralModifiedEOS(base) = ChiralModifiedEOS(base, 0.0, 0.0, 0.0)
 end
 
 
-# -------------------------
-# Generic thermodynamic helper (OK to keep generic)
-# -------------------------
+# --- entropy density s = (e + P - μn)/T ---
 @inline function eos_entropy(T::Float64, μ::Float64, n::Float64, e::Float64, P::Float64)
     T = max(T, T_MIN)
     s = (e + P - μ*n) / T
@@ -312,11 +278,10 @@ end
 
 
 
-# -------------------------
-# Fit light-sector + HQ Boltzmann EOS
-# -------------------------
+# --- fit of the light sector with Boltzmann charm ---
+# P(T) is the lattice + hadron resonance gas fit of Fluidum (`FluiduMEoS`).
 Base.@kwdef struct LatticeHRGEOS
-    # --- light-sector fit params (from "Heavy_Quark") ---
+    # light-sector fit
     a1::Float64 = -15.526548963383643
     a2::Float64 =  18.6159584620131
     a3::Float64 = -10.731808109698516
@@ -330,17 +295,15 @@ Base.@kwdef struct LatticeHRGEOS
     c::Float64  = -1.0465330501411811
     d::Float64  =  0.09551531822245873
 
-    # --- HQ Boltzmann params (your sector) ---
+    # heavy quark
     m_hq::Float64 = 1.5
     g_hq::Float64 = 6.0
 
-    # If your HQ formulas are in GeV^4 and light is already fmGeV3-scaled,
-    # set this true to multiply HQ (P,n,e) by fmGeV3 as well.
+    # true gives n in fm⁻³, false in GeV³
     hq_times_fmGeV3::Bool = true
 
-    # Canonical-ensemble suppression of the charm density, I₁(N/2)/I₀(N/2). Default = the
-    # hardcoded N=21.55 value; pass a per-system value (e.g. matching Fluidum's N_total) to make
-    # the charm EOS identical to Fluidum's for a given collision system.
+    # Canonical suppression of the charm density, I₁(N/2)/I₀(N/2) (`canonical_factor(N)`). The default
+    # is N = 21.55; pass the value of the collision system to match Fluidum.
     canon_factor::Float64 = _LHRG_CCBAR_FACT
 end
 
@@ -350,10 +313,7 @@ canonical_factor(N::Real) = SpecialFunctions.besseli(1, N/2) / SpecialFunctions.
 
 @inline hq_mass(eos::LatticeHRGEOS) = eos.m_hq
 
-# -------------------------
-# Light-sector fit: P(T), dP/dT, d²P/dT²
-# (algebraically identical to your pressure(T,x::Heavy_Quark))
-# -------------------------
+# --- light pressure P(T) and its derivatives ---
 @inline function light_P(T::Float64, eos::LatticeHRGEOS)
     T = max(T, T_MIN)
 
@@ -462,14 +422,14 @@ end
     return fmGeV3 * expE * (Fpp + 2*Fp*Ep + F*(Epp + Ep*Ep))
 end
 
-# Light energy density (μ_light = 0): e = -P + T dP/dT
+# Light energy density e = -P + T dP/dT
 @inline function light_e(T::Float64, eos::LatticeHRGEOS)
     P  = light_P(T, eos)
     dP = light_dP_dT(T, eos)
     return -P + T*dP
 end
 
-# cs^2 = dP/de = P'/(T P'')  (since e' = T P'')
+# c_s² = dP/de = P'/(T P''), since e' = T P''
 @inline function eos_cs2(T::Float64, ::Float64, eos::LatticeHRGEOS)
     T  = max(T, T_MIN)
     Pp = light_dP_dT(T, eos)
@@ -477,43 +437,69 @@ end
     return (Ppp == 0.0) ? (1/3) : (Pp / (T*Ppp))
 end
 
-# -------------------------
-# Total interface: (P, n, e) = light + HQ Boltzmann
-# -------------------------
-@inline function eos_Pne(T::Float64, μ::Float64, eos::LatticeHRGEOS)
-    T = max(T, T_MIN)
+# --- (P, n, e) ---
+@inline hq_bessel_argument(T::Float64, eos::LatticeHRGEOS) = min(hq_mass(eos) / T, 10^5)
 
-    # light sector
-    Pl = light_P(T, eos)
-    el = light_e(T, eos)
-
-    # HQ Boltzmann sector (your previous implementation)
+"Charm density [fm⁻³] at temperature `T` and chemical potential `μ`, with K2x = e^x K₂(x) at x = `hq_bessel_argument(T, eos)`."
+@inline function hq_density(T::Float64, μ::Float64, eos::LatticeHRGEOS, K2x::Float64)
     m = hq_mass(eos)
     g = eos.g_hq
-    x = m / T
-    x = min(x, 10^5)
-    if !(isfinite(x)) || x <= 0.0
-        return Pl, 0.0, el
-    end
-   
-    # This factor is independent of (T, μ); cache it to avoid per-call besseli allocations.
-    A   = eos.canon_factor*g * m^2 / (2π^2)
-    K2x = safe_besselkx(2, x)
-
-    z   = (μ - m) / T
-    z   = clamp(z, -700.0, 700.0)
+    A = eos.canon_factor*g * m^2 / (2π^2)
+    z = (μ - m) / T
+    z = clamp(z, -700.0, 700.0)
     Efac = exp(z)
-
     n_hq = A * T   * Efac * K2x
-    # P_hq and e_hq are currently disabled; avoid computing besselkx(1, x) unless re-enabled.
-    P_hq = 0.0
-    e_hq = 0.0
+    return eos.hq_times_fmGeV3 ? n_hq * fmGeV3 : n_hq
+end
 
-    if eos.hq_times_fmGeV3
-        n_hq *= fmGeV3
-        P_hq *= fmGeV3
-        e_hq *= fmGeV3
+"(P, e, e^x K₂(x)) of `eos_Pne`, the part that depends on the temperature only."
+@inline function _lattice_T_part(T::Float64, eos::LatticeHRGEOS)
+    Pl = light_P(T, eos)
+    el = -Pl + T*light_dP_dT(T, eos)
+    x  = hq_bessel_argument(T, eos)
+    return Pl, el, (isfinite(x) && x > 0.0) ? safe_besselkx(2, x) : 0.0
+end
+
+@inline function _lattice_Pne(T::Float64, μ::Float64, eos::LatticeHRGEOS, Pl::Float64, el::Float64, K2x::Float64)
+    # Charm enters n only. Its P and e are zero, so the medium does not feel the charm.
+    x = hq_bessel_argument(T, eos)
+    (isfinite(x) && x > 0.0) || return Pl, 0.0, el
+    return Pl + 0.0, hq_density(T, μ, eos, K2x), el + 0.0
+end
+
+@inline function eos_Pne(T::Float64, μ::Float64, eos::LatticeHRGEOS)
+    T = max(T, T_MIN)
+    return _lattice_Pne(T, μ, eos, _lattice_T_part(T, eos)...)
+end
+
+"""
+    EOSCache()
+
+The temperature-dependent part of `eos_Pne` at the last four temperatures. The Newton recovery asks
+for several values at the same T, and the Bessel function is most of their cost. Call `reset!` when
+the equation of state may have changed.
+"""
+mutable struct EOSCache
+    T::Vector{Float64}
+    Pl::Vector{Float64}
+    el::Vector{Float64}
+    K2x::Vector{Float64}
+    next::Int
+end
+EOSCache() = EOSCache(fill(NaN, 4), zeros(4), zeros(4), zeros(4), 1)
+@inline reset!(c::EOSCache) = (fill!(c.T, NaN); c.next = 1; nothing)
+
+@inline eos_Pne(T::Float64, μ::Float64, eos, ::EOSCache) = eos_Pne(T, μ, eos)
+@inline function eos_Pne(T::Float64, μ::Float64, eos::LatticeHRGEOS, c::EOSCache)
+    T = max(T, T_MIN)
+    @inbounds for k in 1:4
+        c.T[k] === T && return _lattice_Pne(T, μ, eos, c.Pl[k], c.el[k], c.K2x[k])
     end
-
-    return Pl + P_hq, n_hq, el + e_hq
+    Pl, el, K2x = _lattice_T_part(T, eos)
+    k = c.next
+    @inbounds begin
+        c.T[k] = T; c.Pl[k] = Pl; c.el[k] = el; c.K2x[k] = K2x
+    end
+    c.next = k == 4 ? 1 : k + 1
+    return _lattice_Pne(T, μ, eos, Pl, el, K2x)
 end

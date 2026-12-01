@@ -1,20 +1,11 @@
-# ==============================================================================
-# test/run1d_gates.jl — run the 1+1D validation ladder (bulk solver + charm IS2).
+# test/run1d_gates.jl: run the 1+1D tests (bulk solver and charm IS2 solver).
 #
-#   julia -t auto --project=Julia/FiVoHydro.jl Julia/FiVoHydro.jl/test/run1d_gates.jl
-#   FIVO1D_TIER=fast …                                   # the ~20 s tier Pkg.test() runs
+#   julia -t auto --project=. test/run1d_gates.jl
+#   FIVO1D_TIER=fast julia -t auto --project=. test/run1d_gates.jl      # the part that Pkg.test() also runs
 #
-# The 1-D twin of run2d_gates.jl, built 2026-09-11. Until then the 1-D solver's time
-# evolution was covered by nothing beyond a few steps in Pkg.test() (FiVoBenchmark
-# was wired into no gate), and three defects lived under that: SSPRK3 was first order,
-# π was zeroed every other step on charge-free states at rest, and ∂_τu^r came out
-# at ~4 % of its value in every relaxation. Each gate below would have caught one.
-#
-# Every gate is a closed-form or semi-analytic referee (test/analytic_referees.jl),
-# not a copy of the code it checks. Each runs in its own process (several include
-# main.jl, main2IS2.jl and main2D.jl together); the runner exits 1 on any failure,
-# and a listed gate whose file is missing is a failure, not a skip.
-# ==============================================================================
+# Most tests compare a solver with a closed-form solution or an ODE (test/analytic_referees.jl). Each runs
+# in its own process, because several include main.jl, main2IS2.jl and main2D.jl together. The exit code
+# is 1 if any test fails. A listed test whose file is missing counts as a failure.
 
 using Printf
 
@@ -28,6 +19,7 @@ const GATES = [
     ("T   term switches (bulk + IS2), Euler cancellation",   "test_terms1d.jl",          true),
     ("A4  viscous Gubser vs semi-analytic ODE",              "test_gubser_viscous1d.jl", true),
     ("IO  save_fields/load_fields round-trip (1D, 2D, IS2)", "test_fields_io.jl",       true),
+    ("CS  charm solvers: M2, coupled main2, IS2",             "test_charm_solvers.jl",    true),
     ("A1  ideal Bjorken: order, charge, EOS ODE",            "test_bjorken1d.jl",        false),
     ("X1  diffusion mode: 1D, IS2, 2D vs one referee",       "test_diffusion_mode.jl",   false),
     ("    IS2 drive relaxes onto Navier-Stokes",             "test_is2_drive.jl",        false),
@@ -60,8 +52,9 @@ function main()
             false
         end
         ok || (nfail += 1)
-        @printf("  %-54s  %s  (%.0f s)\n", name, ok ? "PASS" : "FAIL", time() - t0)
-        ok || println(String(take!(io)))
+        out = String(take!(io))
+        @printf("  %-54s  %s  (%.0f s)\n", name, ok ? (occursin("SKIP:", out) ? "PASS (part skipped)" : "PASS") : "FAIL", time() - t0)
+        ok || println(out)
     end
     println("="^74)
     @printf("%d/%d gates passed  (tier: %s)\n", nrun - nfail, nrun, TIER)

@@ -1,23 +1,13 @@
 #!/usr/bin/env julia
-# bench/ic_diagnostics.jl
+# bench/ic_diagnostics.jl: initial fields of the 1+1D solver with their first and second derivatives, as CSV files and
+# a summary table. It uses the initialisation and the primitive recovery of the solver and does no time step.
 #
-# IC diagnostics runner (separate from the solver).
+#   julia --project=. --threads=auto bench/ic_diagnostics.jl --suite
+#   julia --project=. --threads=auto bench/ic_diagnostics.jl --outdir=icdiag --analytic
+#   julia --project=. --threads=auto bench/ic_diagnostics.jl --outdir=icdiag --init_csv=data/initial_profiles_physical.csv --Nr=600 --nghost=3 --rmax=22 --tau0=0.4
+#   julia --project=. --threads=auto bench/ic_diagnostics.jl --suite --diff --shear --bulk
 #
-# Writes per-cell IC fields + 1st/2nd derivatives to CSV and produces a compact
-# summary across a suite of configurations.
-#
-# Usage examples:
-#   julia --threads=auto bench/ic_diagnostics.jl --suite
-#   julia --threads=auto bench/ic_diagnostics.jl --outdir=icdiag --analytic
-#   julia --threads=auto bench/ic_diagnostics.jl --outdir=icdiag --init_csv=data/initial_profiles_physical.csv --Nr=600 --nghost=3 --rmax=22 --tau0=0.4
-#   julia --threads=auto bench/ic_diagnostics.jl --suite --diff --shear --bulk
-#
-# Notes on CLI parsing:
-# - Keyword arguments must be passed as --key=value (no spaces).
-#
-# Notes:
-# - This does not time-step.
-# - It uses the same initialize!/primitive-recovery path as the solver.
+# Options are passed as --key=value, without spaces.
 
 include(joinpath(@__DIR__, "..", "main.jl"))
 using .hydro
@@ -26,9 +16,7 @@ using Tables
 using Printf
 using Plots
 
-# ----------------------------
-# Minimal CLI parsing (no deps)
-# ----------------------------
+# --- command line ---
 hasflag(name::String) = any(==(name), ARGS)
 
 function getkw_str(name::String, default::AbstractString)
@@ -63,9 +51,7 @@ function _sanitize_label(s::AbstractString)
     return isempty(t) ? "case" : t
 end
 
-# ----------------------------
-# Terminal output helpers
-# ----------------------------
+# --- terminal output ---
 const _SPARK = ['▁','▂','▃','▄','▅','▆','▇','█']
 
 function _fmt(x)
@@ -87,7 +73,7 @@ function _sparkline(y::AbstractVector{<:Real}; width::Int=80)
     n = length(y)
     n == 0 && return ""
 
-    # Downsample to at most `width` points.
+    # at most `width` points
     m = min(n, width)
     idx(i) = clamp(1 + Int(floor((i-1) * (n-1) / max(m-1, 1))), 1, n)
     ys = Vector{Float64}(undef, m)
@@ -126,7 +112,6 @@ end
 
 function _print_table(rows::AbstractVector{<:NamedTuple}; cols::Vector{Symbol}, headers::Vector{String})
     @assert length(cols) == length(headers)
-    # Convert to strings first.
     data = [ [ _fmt(getproperty(r, c)) for c in cols ] for r in rows ]
     widths = [ length(h) for h in headers ]
     for i in eachindex(cols)
@@ -174,7 +159,6 @@ end
 
 function _csv_colset(path::AbstractString)
     sch = Tables.schema(CSV.File(path))
-    # schema names are Symbols in Tables.jl
     return Set(Symbol.(sch.names))
 end
 
@@ -259,7 +243,6 @@ function _save_case_png_plots(case_outdir::AbstractString;
             @warn "PNG plot field not found in ic_fields.csv; skipping" field=String(f) case_outdir=String(case_outdir)
             continue
         end
-        # base field
         y  = _col_as_f64(fields_csv, f)
         d1 = Symbol("d", String(f))
         d2 = Symbol("d2", String(f))
@@ -294,9 +277,7 @@ function _save_case_png_plots(case_outdir::AbstractString;
     return nothing
 end
 
-# ----------------------------
-# EOS selection
-# ----------------------------
+# --- EOS ---
 function build_eos(kind::String)
     k = lowercase(kind)
     if k in ("lattice", "latticehrg", "lhrg")
@@ -310,9 +291,7 @@ function build_eos(kind::String)
     end
 end
 
-# ----------------------------
-# Build state for IC analysis
-# ----------------------------
+# --- initial state ---
 function build_ic_state(; Nr::Int, rmax::Float64, nghost::Int, τ0::Float64,
                         init_csv::Union{Nothing,String},
                         fugacity_kind::Symbol, taper_width::Float64,
@@ -358,17 +337,14 @@ function build_ic_state(; Nr::Int, rmax::Float64, nghost::Int, τ0::Float64,
         χ=hydro.χ_SrE,
     )
 
-    # The initializer already applies BC + floors + Sr constraint.
-    # Still, we prime work once so dt stats match the solver path.
+    # initialize! has applied the boundaries and floors; this fills `work` as the solver does
     work = hydro.make_work(U)
     hydro.prime_work_from_U!(work, U, grid, τ0, model)
 
     return (; U, grid, model)
 end
 
-# ----------------------------
-# Suite definition
-# ----------------------------
+# --- suite ---
 function default_suite(; init_csv_default::String)
     return [
         (label="physical_csv", init_csv=init_csv_default, taper_width=0.5, fugacity_kind=:alpha),
@@ -377,9 +353,7 @@ function default_suite(; init_csv_default::String)
     ]
 end
 
-# ----------------------------
-# Runner
-# ----------------------------
+# --- runner ---
 function run_one!(rows::Vector{Any}; outdir::String, case, common)
     label = case.label
     case_outdir = joinpath(outdir, _sanitize_label(label))
@@ -570,7 +544,7 @@ function main()
 
         if print_table
             println("\n=== IC suite summary (", outdir, ") ===")
-            # Re-read per-case run summaries to show full dt breakdown.
+            # the run summaries of the cases have all the contributions to dt
             suite_rows = NamedTuple[]
             for r in rows
                 case_outdir = r.outdir

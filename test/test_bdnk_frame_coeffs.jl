@@ -1,22 +1,14 @@
 #!/usr/bin/env julia
-# test_bdnk_frame_coeffs.jl — the BDNK general-frame coefficients of the charm current.
-# Run as an isolated subprocess from runtests.jl. Exits 0 on pass, 1 on failure.
+# test_bdnk_frame_coeffs.jl: the general-frame BDNK coefficients of the charm current. Exits 0 on pass, 1 on
+# failure.
 #
-# Why this exists (2026-08-29). `FiVoBenchmark/CAUSAL_HYDRO_AUDIT.md` finding B-4 records
-# that both shipped BDNK backgrounds have ∂_rT = 0 and u^r = 0. Those two conditions kill
-# the Soret term *and* the acceleration term identically, so no existing gate can see either
-# coefficient. G5 below reproduces that blindness explicitly, which is the point: the gate is
-# only worth anything on a background carrying both gradients.
+# The Chapman–Enskog vector source is k^<μ>( ∇_μα + (E/T)[∇_μ lnT ∓ u̇_μ] ), in which the acceleration has the
+# same moment weight E/T as the temperature gradient. Hence σ_T = κ_n z K₃/K₂ = n τ_n and σ_a = −σ_T = −n τ_n.
+# The coefficient functions are compared with each other and with two exact currents (Fick's law and the lag
+# in an accelerating flow). They are also tested on a hydrostatic background with u^r ≠ 0 and ∂_rT ≠ 0, where
+# the current vanishes.
 #
-# The physics, verified symbolically in `Julia/tools/derive_bdnk_frame_coeffs.wl` (19/19):
-#   the Chapman–Enskog vector source is  k^<μ>( ∇_μα + (E/T)[∇_μ lnT ∓ u̇_μ] ),
-#   i.e. the acceleration carries the same moment weight E/T as the temperature gradient.
-#   Hence  σ_T = κ_n z K₃/K₂ = n τ_n   and   σ_a = -σ_T = -n τ_n,
-#   the second being the terminal-velocity lag −n τ_n a^r that `AttractorHydro`
-#   App. app:overdamped derives independently from the Smoluchowski limit.
-#
-# Gate flags live inside a function on purpose: `ok = false` inside a top-level `for` makes a
-# new local and the gate then prints its failures and reports PASS (a known Julia soft-scope trap; it has bitten twice).
+# The flag `ok` is inside a function because an assignment in a top-level `for` would make a new local.
 
 include(joinpath(@__DIR__, "..", "main2.jl"))
 using .hydro_current
@@ -29,18 +21,16 @@ function run_gate()
 
     eos  = HC.ConformalHQEOS(g_eff=40.0, m_hq=1.5, g_hq=6.0)
     M    = HC.hq_mass(eos)
-    DsT  = 0.116                      # the constant prescription, LangevinPaper1 §II
+    DsT  = 0.116                      # constant D_s T
     Ts   = [0.16, 0.20, 0.25, 0.30, 0.40, 0.50]
 
     println("="^70)
     println(" BDNK general-frame coefficients of the charm current   (M = $M GeV)")
     println("="^70)
 
-    # ---------------------------------------------------------------- G1
-    # σ_T = n τ_n : ties two independently coded shipped functions.
-    # diff_sigmaT_bg builds κ·z·K₃/K₂ directly; diff_tauN_bg builds
-    # (DsT/48)(z³/T)(2K₁−3K₃+K₅)/K₂, which equals D_s z K₃/K₂ only through the
-    # LatticeHRG degeneracy identity 2K₁−3K₃+K₅ = (48/z³)(4K₂ + K₁z).
+    # --- G1: σ_T = n τ_n ---
+    # diff_sigmaT_bg computes κ z K₃/K₂ and diff_tauN_bg computes (DsT/48)(z³/T)(2K₁−3K₃+K₅)/K₂. They agree
+    # through the identity 2K₁−3K₃+K₅ = (48/z³)(4K₂ + K₁z).
     let worst = 0.0
         for T in Ts
             n  = 1.0
@@ -52,9 +42,8 @@ function run_gate()
                         fail("G1  σ_T != n·τ_n : max rel = $worst")
     end
 
-    # ---------------------------------------------------------------- G2
-    # |σ_a| == |σ_T|. Forced by Tolman–Ehrenfest: ∇_μ lnT ∓ u̇_μ is the combination
-    # that vanishes in global equilibrium, so the two coefficients cannot be independent.
+    # --- G2: |σ_a| = |σ_T| ---
+    # ∇_μ lnT ∓ u̇_μ vanishes in global equilibrium (Tolman–Ehrenfest), so the two coefficients are not independent.
     let worst = 0.0, tbl = String[]
         for T in Ts
             n  = 1.0
@@ -72,25 +61,15 @@ function run_gate()
         end
     end
 
-    # ---------------------------------------------------------------- A1/A2
-    # The two invariant anchors. Everything above is a relation between coefficients; these two
-    # pin the coefficients themselves to physics, in a form that no transcription, signature or
-    # unit convention can rotate. The repo carried three readings of κ_n (D_s n/T, D_s n,
-    # D_s P₀/T) and two overall sign conventions for the σ terms; A1 and A2 decide between them
-    # by measurement instead of by reading. Adopt whichever convention passes them.
-    #
-    #   A1  Fick.  Static, isothermal, no flow  ⇒  ν^r = -D_s ∂_r n   exactly.
-    #             This is what fixes κ_n = D_s n (and kills the D_s n/T reading, which is
-    #             2.0-6.3x too large over T = 0.5 -> 0.16 GeV).
-    #   A2  The lag.  Uniform n and T, flowing and accelerating  ⇒  ν^r = -n τ_n a^r  exactly.
-    #             The tracer drifts behind the accelerating fluid at the terminal velocity where
-    #             drag balances inertia. This is what fixes σ_a, sign and magnitude, and it is
-    #             the same statement AttractorHydro App. app:overdamped reaches independently.
+    # --- A1/A2: two exact currents that fix the coefficients ---
+    #   A1  Fick's law. Static, isothermal, no flow: ν^r = −D_s ∂_r n, which fixes κ_n = D_s n.
+    #   A2  The lag. Uniform n and T in an accelerating flow: ν^r = −n τ_n a^r, the terminal velocity at which drag
+    #       balances inertia. It fixes the sign and the size of σ_a.
     let worst = 0.0
         for T in Ts, n in (0.5, 2.0)
             κ  = HC.diff_kappa_bg(T, 0.0, n, DsT, eos)
             Ds = DsT/T*0.1973269804                       # the spatial diffusion coefficient [fm]
-            # ν^r = -κ ∂_rα ; isothermal ⇒ ∂_rα = ∂_r ln n = (∂_r n)/n. Take ∂_r n = 1 fm^-4.
+            # ν^r = −κ ∂_rα with ∂_rα = (∂_r n)/n at constant T, for ∂_r n = 1 fm⁻⁴
             νr   = -κ * (1.0/n)
             want = -Ds * 1.0
             worst = max(worst, abs(νr/want - 1))
@@ -104,21 +83,17 @@ function run_gate()
             n  = 1.0
             σa = HC.diff_sigmaa_bg(T, 0.0, n, DsT, eos)
             τn = HC.diff_tauN_bg(T, 0.0, DsT, eos)
-            # uniform n, T ⇒ only the acceleration term survives: ν^r = σ_a a^r, want -n τ_n a^r
+            # uniform n, T: only the acceleration term is left, ν^r = σ_a a^r
             worst = max(worst, abs(σa/(-n*τn) - 1))
         end
         worst < 1e-12 ? pass("A2  lag:  ν^r = -n τ_n a^r on a uniform accelerating cell  max rel = $worst") :
                         fail("A2  σ_a is not -n·τ_n : max rel dev = $worst")
     end
 
-    # ---------------------------------------------------------------- G3/G4
-    # The hydrostatic null. Static (∂_τ = 0), α = const, u^r = sinh θ(r), and T chosen so
-    # the Tolman combination vanishes:  (u^τ)² ∂_r lnT = -u^r ∂_r u^r  ⇒  T = T₀/cosh θ.
-    # A medium in hydrostatic equilibrium carries no diffusion current, at any flow velocity.
-    # This is the constitutive-relation twin of ConventionNote's equilibrium null.
-    #
-    # ν^r is the shipped constitutive relation, eq:milne_bdnk_current with ∂_τ = 0:
-    #     ν^r = -κ (u^τ)² ∂_rα  -  σ_T (u^τ)² ∂_r lnT  +  σ_a (u^r ∂_r u^r)
+    # --- G4: hydrostatic equilibrium ---
+    # Static (∂_τ = 0), α = const, u^r = sinh θ(r), and T = T₀/cosh θ, so that (u^τ)² ∂_r lnT = −u^r ∂_r u^r.
+    # In hydrostatic equilibrium the diffusion current vanishes at any flow velocity. The current is
+    #     ν^r = −κ (u^τ)² ∂_rα − σ_T (u^τ)² ∂_r lnT + σ_a (u^r ∂_r u^r).
     nu_r(θ, dθ, T0, n0) = begin
         uτ, ur = cosh(θ), sinh(θ)
         T      = T0/cosh(θ)                       # hydrostatic
@@ -129,8 +104,7 @@ function run_gate()
         (-σT*uτ^2*dlnT + σa*(ur*cosh(θ)*dθ), κ, σT, σa, T, uτ)
     end
 
-    # θ(r) = θ_max * tanh(r/w) : smooth, u^r up to ~1.2 (the Pb+Pb freeze-out surface runs
-    # at u^r ≃ 0.4–1, ConventionNote §III), and ∂_rT ≠ 0 everywhere it matters.
+    # θ(r) = θ_max tanh(r/w), with u^r up to ~1.2 and ∂_rT ≠ 0
     θmax, w, T0, n0 = 1.0, 4.0, 0.30, 1.0
     rs = range(0.5, 12.0; length = 200)
     let worst = 0.0, scale = 0.0, urmax = 0.0, dTmax = 0.0
@@ -143,23 +117,20 @@ function run_gate()
             dTmax = max(dTmax, abs(-tanh(θ)*dθ))
         end
         println("        background: max u^r = $(round(urmax, digits=3)), " *
-                "max |∂_r lnT| = $(round(dTmax, digits=4)) fm⁻¹  (both nonzero — this is the point)")
+                "max |∂_r lnT| = $(round(dTmax, digits=4)) fm⁻¹  (both nonzero)")
         rel = worst/max(scale, eps())
         rel < 1e-12 ? pass("G4  hydrostatic null: ν^r ≡ 0 at α = const   max|ν^r|/scale = $rel") :
                       fail("G4  hydrostatic null violated: max|ν^r|/scale = $rel " *
                            "(a medium in equilibrium is carrying a diffusion current)")
     end
 
-    # ---------------------------------------------------------------- G5
-    # The blindness proof. On the two shipped BDNK backgrounds (u^r = 0, ∂_rT = 0) the
-    # Soret and acceleration terms vanish identically, so any value of σ_a passes. This is
-    # why B-4 could not see it, and why G4 must be run on a flowing, non-isothermal cell.
+    # --- G5: u^r = 0, ∂_rT = 0 ---
+    # Both terms vanish here, so this background does not constrain σ_T and σ_a.
     let θ = 0.0, dθ = 0.0
         ν, κ, σT, σa, T, uτ = nu_r(θ, dθ, T0, n0)
         if abs(ν) < 1e-14
             pass("G5  blindness reproduced: on u^r = 0, ∂_rT = 0 the current is ν^r = $ν")
-            println("        ⇒ σ_T and σ_a are unconstrained there. B-4's backgrounds " *
-                    "could not have caught this.")
+            println("        σ_T and σ_a are unconstrained there")
         else
             fail("G5  expected an identically zero current on the flat background, got $ν")
         end

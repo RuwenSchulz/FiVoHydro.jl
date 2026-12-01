@@ -1,16 +1,12 @@
 #!/usr/bin/env julia
-# ==============================================================================
-# bench/bench1d.jl — what the 1+1D solvers cost, per sector. The 1-D twin of bench2d.jl.
+# bench/bench1d.jl: run time of the 1+1D solvers.
 #
-#   julia -t 8 --project=Julia/FiVoHydro.jl Julia/FiVoHydro.jl/bench/bench1d.jl
+#   julia -t 8 --project=. bench/bench1d.jl
 #
-# Reports ns per cell-step (wall time / (cells × steps)), best of three after a
-# warm-up run (the first run carries the compilation), for:
-#   * the bulk solver on the production-like IC, sector by sector, at two resolutions;
-#   * the charm IS2 solver on an analytic background, shipped vs consistent closures,
-#     and its allocation per step (README.md "Known open items" #4 quoted ~41 MB/step).
-# A throughput number is meaningless on a loaded machine: run it alone.
-# ==============================================================================
+# Prints ns per cell and step, best of three after a warm-up run, for
+#   * the bulk solver, sector by sector, at two resolutions;
+#   * the charm IS2 solver on an analytic background with the different closures, and its allocation per step.
+# Run it on an idle machine.
 using Printf
 
 const _ROOT = normpath(joinpath(@__DIR__, ".."))
@@ -33,7 +29,7 @@ end
 best3(f) = minimum(first(f()) for _ in 1:3)
 
 function main()
-    @printf("FiVo 1+1D cost — %d threads, %s\n\n", Threads.nthreads(), gethostname())
+    @printf("FiVo 1+1D cost — %d threads\n\n", Threads.nthreads())
     visc = (enable_shear = true, eta_over_s = 0.1, enable_bulk = true, zeta_over_s = 0.1)
     diff = (enable_diff = true, kappa_coeff = 0.1163)
     configs = [("ideal", NamedTuple()), ("+ shear", (enable_shear = true, eta_over_s = 0.1)),
@@ -57,7 +53,7 @@ function main()
         println()
     end
 
-    # the charm IS2 solver on an analytic Bjorken-like background
+    # charm IS2 solver on an analytic expanding background
     bg = HI.analytic_background(; T = (τ, r) -> (0.08 + 0.35*exp(-r^2/18))*(0.6/τ)^(1/3),
                                   ur = (τ, r) -> 0.1*r*(τ - 0.5)/(1 + 0.04r^2),
                                   r_grid = collect(0.0:0.05:16.0), t_grid = collect(0.5:0.01:4.0))

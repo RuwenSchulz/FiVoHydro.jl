@@ -1,6 +1,4 @@
-# ------------------------------------------------------------
-# Admissibility (MOOD)
-# ------------------------------------------------------------
+# --- admissibility of a state (MOOD) ---
 @inline function _sr_bound_max(E::Float64,
                               Pguess::Float64,
                               Pi_phys::Float64,
@@ -33,7 +31,6 @@ end
     piR_phys = (L.hasPiR ? phys_from_stored(U[L.iPiR,i]) : 0.0)
     piEta_phys = (L.hasPiEta ? phys_from_stored(U[L.iPiEta,i]) : 0.0)
 
-    # Use cached Newton guess stored in work.
     tid = Threads.threadid()
     wpr = model.primrec.work[tid]
     T, μ, ur, n, e, P, ok = cons_to_prim_ideal_phi_diff_visc!(
@@ -64,7 +61,7 @@ end
         work.x0_phi[i] = work.phi[i]
         work.x0_y[i]   = work.y[i]
     else
-        # Consistent vacuum fallback.
+        # vacuum state
         Tv = T_MIN
         μv = 0.0
         Pv, _, ev = eos_Pne(Tv, μv, eos)
@@ -92,7 +89,7 @@ function _repair_Dtau_positivity!(Unew::AbstractMatrix,
                                   Ubase::AbstractMatrix,
                                   grid,
                                   model::IdealDiffViscModel;
-                                  mask::Union{Nothing,BitVector}=nothing)
+                                  mask::Union{Nothing,AbstractVector{Bool}}=nothing)
     L = layout(model)
     ng = grid.nghost
     i0 = ng + 1
@@ -153,7 +150,7 @@ function _repair_theta_admissibility!(Unew::AbstractMatrix,
                                      work::Work1D;
                                      Emin::Float64=E_FLOOR,
                                      χ::Float64=χ_SrE,
-                                     mask::Union{Nothing,BitVector}=nothing,
+                                     mask::Union{Nothing,AbstractVector{Bool}}=nothing,
                                      diag::Union{Nothing,DiagCounters}=nothing)
     hydro_flags().repair_theta || return false
 
@@ -163,7 +160,6 @@ function _repair_theta_admissibility!(Unew::AbstractMatrix,
     iL = size(Unew,2) - ng
     Nvars = size(Unew,1)
 
-    # If we modify anything, we update work caches for those cells.
     modified_any = false
     scaled = 0
     maxratio = 0.0
@@ -174,14 +170,14 @@ function _repair_theta_admissibility!(Unew::AbstractMatrix,
             continue
         end
 
-        # Base state is assumed admissible (it came from a previous accepted stage).
+        # The base state is the last accepted stage and is taken as admissible.
         E1  = Unew[L.iE,i]
         Sr1 = Unew[L.iSr,i]
         if !(isfinite(E1) && isfinite(Sr1))
             continue
         end
         if E1 < Emin
-            # Floors should have handled this; fall back to base.
+            # below the floor: take the base state
             for a in 1:Nvars
                 Unew[a,i] = Ubase[a,i]
             end
@@ -194,16 +190,14 @@ function _repair_theta_admissibility!(Unew::AbstractMatrix,
         piR1  = (L.hasPiR   ? phys_from_stored(Unew[L.iPiR,i])   : 0.0)
         piEta1 = (L.hasPiEta ? phys_from_stored(Unew[L.iPiEta,i]) : 0.0)
 
-        # Conservative quick check (P=0) to decide whether we need to do anything.
+        # quick check with P = 0
         χeff = sr_margin() * χ
         Srmax_quick = _sr_bound_max(E1, 0.0, Pi1, piR1, piEta1, χeff)
         if abs(Sr1) <= Srmax_quick
             continue
         end
 
-        # Use actual primitive recovery (pressure) at θ=1 to decide whether this cell
-        # really violates the bound (important with shear/bulk where P is not well
-        # approximated by interpolation).
+        # check again with the recovered pressure
         tid = Threads.threadid()
         wpr = model.primrec.work[tid]
 
@@ -219,7 +213,7 @@ function _repair_theta_admissibility!(Unew::AbstractMatrix,
 
         Srmax1 = _sr_bound_max(E1, P1, Pi1, piR1, piEta1, χeff)
         if !(isfinite(Srmax1) && Srmax1 > 0.0)
-            # Degenerate: revert.
+            # no valid bound: take the base state
             for a in 1:Nvars
                 Unew[a,i] = Ubase[a,i]
             end
@@ -228,12 +222,12 @@ function _repair_theta_admissibility!(Unew::AbstractMatrix,
             continue
         end
         if abs(Sr1) <= Srmax1
-            # It's actually fine: update cache (so v/P are consistent for later checks).
+            # admissible: only update the cache
             _update_work_cell_from_U!(work, Unew, i, grid.rC[i], τ, model)
             continue
         end
 
-        # Now we do θ-bisection between base and new state.
+        # otherwise find the largest θ for which base + θ (new - base) is admissible
         Dtau0 = Ubase[L.iDtau,i]
         Sr0   = Ubase[L.iSr,i]
         E0    = Ubase[L.iE,i]
@@ -243,15 +237,14 @@ function _repair_theta_admissibility!(Unew::AbstractMatrix,
         piR0   = (L.hasPiR   ? phys_from_stored(Ubase[L.iPiR,i])   : 0.0)
         piEta0 = (L.hasPiEta ? phys_from_stored(Ubase[L.iPiEta,i]) : 0.0)
 
-        # Ensure base is at least floor-admissible.
         if E0 < Emin
             E0 = Emin
         end
 
-        # For diagnostics: how far over the bound θ=1 is.
+        # excess over the bound at θ = 1, for the diagnostics
         ratio_pre = abs(Sr1) / max(Srmax1, 1e-300)
 
-        # Check function using *actual* primitive recovery for the interpolated state.
+        # admissibility of the interpolated state, with the recovered pressure
         @inline function ok_theta(θ::Float64)
             Dtauθ = Dtau0 + θ*(Dtau1 - Dtau0)
             Eθ  = E0  + θ*(E1  - E0)
@@ -268,7 +261,6 @@ function _repair_theta_admissibility!(Unew::AbstractMatrix,
             piEtaθ = piEta0 + θ*(piEta1 - piEta0)
             nurθ   = nur0   + θ*(nur1   - nur0)
 
-            # Primrec for pressure
             Tθ, μθ, urθ, nθ, eθ, Pθ, okP = cons_to_prim_ideal_phi_diff_visc!(
                 wpr, safe_div(Dtauθ, τ), Srθ, Eθ, nurθ, Piθ, piRθ, piEtaθ, grid.rC[i], τ, model.eos;
                 yT0=work.x0_yT[i], φ0=work.x0_phi[i], y0=work.x0_y[i],
@@ -280,7 +272,7 @@ function _repair_theta_admissibility!(Unew::AbstractMatrix,
             return (isfinite(Srmaxθ) && Srmaxθ > 0.0 && abs(Srθ) <= Srmaxθ)
         end
 
-        # If even θ=0 is bad (shouldn't happen), hard reset to base anyway.
+        # base state not admissible: take it anyway
         if !ok_theta(0.0)
             for a in 1:Nvars
                 Unew[a,i] = Ubase[a,i]
@@ -295,7 +287,7 @@ function _repair_theta_admissibility!(Unew::AbstractMatrix,
             continue
         end
 
-        # Bisection for the largest admissible θ.
+        # bisection
         lo = 0.0
         hi = 1.0
         for _ in 1:18
@@ -308,13 +300,12 @@ function _repair_theta_admissibility!(Unew::AbstractMatrix,
         end
         θ = lo
 
-        # Apply blend.
         for a in 1:Nvars
             Unew[a,i] = Ubase[a,i] + θ*(Unew[a,i] - Ubase[a,i])
         end
         modified_any = true
 
-        # Update work cache for this cell so MOOD sees consistent v/P.
+        # update the cache, so that later checks see the new v and P
         _update_work_cell_from_U!(work, Unew, i, grid.rC[i], τ, model)
 
         scaled += 1
@@ -348,10 +339,8 @@ end
     if L.hasPiR   && !isfinite(U[L.iPiR,i]);   return false; end
     if L.hasPiEta && !isfinite(U[L.iPiEta,i]); return false; end
 
-    # If a work cache is available (it is in the time stepper), use it to
-    # reject near-/superluminal states even when the cheap Sr/E gate would
-    # skip primitive recovery. This matters especially with shear enabled,
-    # where stresses can make the mapping from (Dtau,Sr,E) to v ill-conditioned.
+    # The cached velocity rejects superluminal states that the bound on S_r below lets pass. With
+    # shear the map from (Dtau,Sr,E) to v can be ill-conditioned.
     if work !== nothing && work.ok[i]
         v = work.vC[i]
         if !(isfinite(v) && abs(v) < (1 - v_eps))
@@ -410,7 +399,7 @@ function mark_bad!(bad, U, grid, τ, model::IdealDiffViscModel, work::Work1D;
     return nothing
 end
 
-function expand_bad!(bad::BitVector, tmp::BitVector, grid; radius::Int=1)
+function expand_bad!(bad::AbstractVector{Bool}, tmp::AbstractVector{Bool}, grid; radius::Int=1)
     ng = grid.nghost
     N  = length(bad)
     phys_lo = ng+1

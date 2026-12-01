@@ -1,33 +1,14 @@
-# =================================================================================================
-# gubser_tolman_gap.jl — AttractorHydro's gap coefficient, on the minimal transversally expanding
-# background where it is exactly computable.
+# gubser_tolman_gap.jl: the combination Δ^{μν} ∂_ν ln T + a^μ on Gubser flow, where it is known in closed form.
 #
-# AH's closed form (derived 2026-08-31) is
+# The Navier-Stokes charm current −κ∇α and the current of kinetic theory differ by n τ_n (Δ^{μν} ∂_ν ln T + a^μ). In
+# an ideal fluid at μ_B = 0 the Euler equation (e+P) a^μ = −∇^μ P, with ∇^μ P = s ∇^μ T and e+P = Ts, makes this vanish.
+# Viscous Gubser flow adds π^{μν} to the Euler equation, with η/s as a parameter.
 #
-#       nu_NS - nu_kin  =  n tau_n ( Delta^{mu nu} grad_nu ln T  +  a^mu )
+# The ideal part uses the closed form T̂ = T̂₀/(cosh ρ)^{2/3} and no interpolation. The viscous part uses the de
+# Sitter ODE. The solver is not run. The combination vanishes for every η/s (see the end of the file), so the script
+# is a null test.
 #
-# and the bracket is the Tolman-Ehrenfest combination. For any ideal fluid at mu_B = 0 the Euler
-# equation (e+P) a^mu = -grad^mu P together with grad^mu P = s grad^mu T and e+P = Ts forces
-# a^mu = -grad^mu ln T identically, so the bracket vanishes at every gradient order -- and it
-# vanishes on any Bjorken flow trivially, which is why the whole boost-invariant attractor
-# literature is blind to it. AH measured |grad^r lnT|/a^r = 0.87-0.95 on its Pb+Pb background:
-# two channels 5-20x the gap, cancelling to a tenth.
-#
-# Gubser is the minimal test of that statement. It is an exact, transversally expanding, conformal
-# solution, so:
-#   * ideal Gubser is an ideal conformal mu_B = 0 fluid  =>  the bracket must be exactly zero,
-#     not small. That is a null with no tolerance to argue about.
-#   * viscous Gubser adds pi^{mu nu} to the Euler equation, so whatever survives is the viscous
-#     force and nothing else -- with eta/s as a dial that turns the gap on continuously.
-#
-# This is the analytic toy AH does not have. Nothing here runs the solver: T and u are closed form
-# and pi comes from the de Sitter ODE that gate G1v already validates three ways.
-#
-# The ideal check uses the closed form T_hat = T_hat0/(cosh rho)^(2/3), never the ODE
-# interpolant, so "exactly zero" is not limited by a lookup table.
-#
-# Run: julia --project=Julia/FiVoHydro.jl Julia/FiVoHydro.jl/tools/gubser_tolman_gap.jl
-# =================================================================================================
+# Run: julia --project=. tools/gubser_tolman_gap.jl
 
 const _ROOT = normpath(joinpath(@__DIR__, ".."))
 include(joinpath(_ROOT, "main.jl"))
@@ -41,15 +22,13 @@ const INVFMGEV = 1/0.1973269804
 ρ_of(τ, r) = asinh(-(1 - QG^2*τ^2 + QG^2*r^2)/(2QG*τ))
 urana(τ, r) = hydro.gubser_ur(τ, r, QG)
 
-"""Ideal Gubser temperature, closed form (no ODE, no interpolation)."""
+"""Ideal Gubser temperature in closed form."""
 T_ideal(τ, r) = (TH0 / cosh(ρ_of(τ, r))^(2/3)) / τ
 
-# ------------------------------------------------------------------------------------------------
-# The two channels and their sum. Cylindrical Milne (τ, r, φ, η), u = (u^τ, u^r, 0, 0):
+# --- The two terms and their sum ---
+# Cylindrical Milne coordinates (τ, r, φ, η), u = (u^τ, u^r, 0, 0):
 #   a^r                    = u^τ ∂_τ u^r + u^r ∂_r u^r        (Γ^r_{ττ}=Γ^r_{τr}=Γ^r_{rr}=0)
 #   Δ^{rν} ∂_ν lnT         = ∂_r lnT + u^r (u^τ ∂_τ + u^r ∂_r) lnT
-# and the Tolman combination is their sum.
-# ------------------------------------------------------------------------------------------------
 function channels(Tfun, τ, r; h = 1e-4)
     lnT(a, b) = log(Tfun(a, b))
     dτ_lnT = (lnT(τ+h, r) - lnT(τ-h, r)) / (2h)
@@ -63,7 +42,6 @@ function channels(Tfun, τ, r; h = 1e-4)
     return grad_r, a_r, grad_r + a_r
 end
 
-# ------------------------------------------------------------------------------------------------
 println("="^96)
 println("Ideal Gubser — the Tolman combination must be exactly zero (ideal conformal, mu_B = 0)")
 println("="^96)
@@ -81,9 +59,7 @@ function ideal_scan()
 end
 worst = ideal_scan()
 @printf("\n  ⇒ worst |Tolman| / |a^r| over the scan: %.3e\n", worst)
-# Is that zero, or just small?  A central difference truncates at O(h^2): if the
-# residual falls like h^2 it IS the FD floor and the true value is zero. If it
-# plateaus, the combination is genuinely non-zero and small.
+# the residual of the central difference falls like h² if the combination is zero
 println("\n  h-scaling of the residual at (tau,r) = (1.5,1.5) -- O(h^2) proves it is the FD floor:")
 @printf("  %10s %16s %10s\n", "h", "|sum|", "ratio")
 let prev = 0.0
@@ -96,16 +72,12 @@ let prev = 0.0
 end
 println("  (ratio ~4 per halving = O(h^2) = the combination is EXACTLY zero)\n")
 
-# ------------------------------------------------------------------------------------------------
-# Viscous: reuse G1v's ODE. dT_hat/drho = -(2/3)T_hat tanh - (1/3)T_hat pibar tanh
-#          dpibar/drho = (4/3)pibar^2 tanh - pibar/tau_pi_hat - (4/15) tanh
-# tau_pi_hat = 5 (eta/s)/T_hat_nat, T_hat_nat = T_hat*INVFMGEV.
-# ------------------------------------------------------------------------------------------------
+# --- Viscous Gubser flow ---
+# The ODE of test/test_gubser_viscous2d.jl, with the opposite sign of π̄.
+# dT̂/dρ = −(2/3)T̂ tanh ρ − (1/3)T̂ π̄ tanh ρ
+# dπ̄/dρ = (4/3)π̄² tanh ρ − π̄/τ̂_π − (4/15) tanh ρ,   τ̂_π = 5 (η/s)/(T̂·INVFMGEV)
 function solve_ode(ηs; ρmin = -6.0, ρmax = 3.0, n = 200_000)
-    # eta/s = 0  =>  tau_pi = 5(eta/s)/T_hat_nat = 0, i.e. relaxation is infinitely
-    # fast and pibar is pinned to its NS value 0 -- not "no relaxation". Writing
-    # tau_pi = Inf there leaves the -(4/15)tanh source undamped and integrates up a
-    # spurious pibar = 0.45 on a run that is supposed to be the ideal solution.
+    # η/s = 0 means τ_π = 0, so π̄ stays at its Navier-Stokes value 0
     if ηs <= 0
         return (ρ -> TH0 / cosh(ρ)^(2/3)), (ρ -> 0.0)
     end
@@ -141,8 +113,7 @@ println("="^96)
 @printf("  %8s %6s %6s %14s %14s %14s %10s %10s\n",
         "eta/s", "tau", "r", "Δ^{rν}∂_ν lnT", "a^r", "TOLMAN SUM", "|g|/|a|", "pibar")
 function visc_scan()
-    # G1v's validated seeding range. At eta/s >= 0.08 the NS seed at rho = -6 is
-    # already |pibar| = 1.2, i.e. off the attractor before the first step.
+    # for η/s ≥ 0.08 the Navier-Stokes value at ρ = −6 is too large (|π̄| = 1.2) as a starting point
     for ηs in (0.0, 0.002, 0.005, 0.02)
         That, pibar = solve_ode(ηs)
         Tv(τ, r) = That(ρ_of(τ, r))/τ
@@ -155,15 +126,10 @@ function visc_scan()
 end
 visc_scan()
 
-# ------------------------------------------------------------------------------------------------
-# Why the viscosity does not move it -- and this is the real result.
-#
-# On Gubser the kinematics are viscosity-independent (conformal fixed point), so a^mu is exactly the
-# ideal one and the whole viscous effect enters through T. But the viscous correction to T is a
-# function of rho alone:  d/drho [ln T_hat_visc - ln T_hat_ideal] = -(1/3) pibar tanh(rho).
-# So it can only reach the Tolman combination through the transverse gradient of rho -- and the
-# fluid is static in de Sitter, i.e. u is along d/drho, so that gradient vanishes identically.
-# ------------------------------------------------------------------------------------------------
+# --- Why the viscosity does not change the combination ---
+# u does not depend on the viscosity on Gubser flow, so a^μ is the ideal one and the viscosity enters through T only.
+# The correction to ln T̂ obeys d/dρ [ln T̂_visc − ln T̂_ideal] = −(1/3) π̄ tanh ρ, a function of ρ alone. The fluid is
+# at rest in de Sitter space, so u points along ∂/∂ρ and the transverse gradient of ρ vanishes.
 println("\n" * "="^96)
 println("Why: the transverse gradient of the de Sitter time rho")
 println("="^96)
@@ -180,18 +146,6 @@ function rho_scan(h = 1e-4)
 end
 rho_scan()
 println("""
-  ⇒ Δ^{rν}∂_ν rho = 0 to the finite-difference floor. The fluid is static in de Sitter, so rho is
-    the proper time along the flow and has no transverse gradient. Every viscous correction on
-    Gubser is a function of rho alone, therefore it cannot enter the Tolman combination.
-
-  Gubser is blind to the AH gap, at every eta/s -- for the same structural reason Bjorken is.
-    Both are symmetry orbits: the flow is generated by a Killing-type direction, the dissipative
-    correction depends only on the coordinate along it, and the transverse gradient that the gap
-    is built from does not exist. AH's claim that the boost-invariant literature cannot see this
-    is therefore stronger than stated -- adding transverse expansion is not enough if the
-    transverse expansion is itself a symmetry. It needs a background with no such symmetry, i.e.
-    a real fireball, which is what AH measures on.
-
-  So Gubser is not the analytic toy for the AH gap. It is a sharp null test: any implementation
-    that reports a non-zero gap on Gubser has a bug. That is worth having, and it is what this
-    file should be used for.""")
+  Δ^{rν}∂_ν ρ vanishes to the finite-difference floor. ρ is the proper time along the Gubser flow and has no transverse
+  gradient. Viscous corrections depend on ρ alone, so they cannot enter the Tolman combination, as on Bjorken flow. A
+  nonzero value from a code on Gubser flow is an error of that code.""")

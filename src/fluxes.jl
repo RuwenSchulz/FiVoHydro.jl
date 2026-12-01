@@ -1,6 +1,4 @@
-# ------------------------------------------------------------
-# Fluxes + sources + wavespeeds
-# ------------------------------------------------------------
+# --- fluxes, signal speeds and sources ---
 @inline function flux_cell!(F::AbstractVector, prim::PrimIdealVisc, r::Float64, τ::Float64, model::IdealDiffViscModel)
     L = layout(model)
     fill!(F, 0.0)
@@ -39,8 +37,7 @@ end
                                        Pi_phys::Float64=0.0, piR_phys::Float64=0.0,
                                        e::Float64=0.0, P::Float64=0.0)
     cs2 = clamp(eos_cs2(T, μ, eos), 0.0, 0.999)
-    # Viscous correction: frozen bulk + shear modify the flux Jacobian eigenvalues.
-    # Add a conservative bound so HLLE signal speeds are never under-estimated.
+    # Bulk and shear raise the signal speed. (|Π| + |π|)/(e+P) is added to c_s² when e and P are given.
     w = e + P
     if w > TINY
         cs2 = min(cs2 + (abs(Pi_phys) + abs(piR_phys)) / w, 0.999)
@@ -53,9 +50,6 @@ end
     return am, ap
 end
 
-# ------------------------------------------------------------
-# prim->cons into column, HLLE, source
-# ------------------------------------------------------------
 @inline function hlle_flux_col_cons!(Fh::AbstractMatrix, col::Int,
                                     ULc::AbstractMatrix, URc::AbstractMatrix,
                                     primL::PrimIdealVisc, primR::PrimIdealVisc,
@@ -92,8 +86,32 @@ end
             UR = URc[a,col]
             Fh[a,col] = (sR*tmpFL[a] - sL*tmpFR[a] + sR*sL*(UR - UL)) * inv
         end
+        _drop_stress_jump!(Fh, col, model)
         return true
     end
+end
+
+"""
+    HLLE_JUMP_ON_STRESS[]
+
+With `advect_* = false` (the default) ν^r, Π and π have no flux, but the jump term of the HLLE flux
+still acts on them as a numerical diffusion with coefficient ≈ c_s Δr/2. `true` (default) keeps it
+and reproduces older results, `false` removes it.
+"""
+const HLLE_JUMP_ON_STRESS = Ref(true)
+
+@inline function _drop_stress_jump!(Fh::AbstractMatrix, col::Int, model::IdealDiffViscModel)
+    HLLE_JUMP_ON_STRESS[] && return nothing
+    L = layout(model)
+    @inbounds begin
+        L.hasNur && !model.advect_nur && (Fh[L.iNur, col] = 0.0)
+        L.hasPi && !model.advect_Pi && (Fh[L.iPi, col] = 0.0)
+        if !model.advect_pi
+            L.hasPiR && (Fh[L.iPiR, col] = 0.0)
+            L.hasPiEta && (Fh[L.iPiEta, col] = 0.0)
+        end
+    end
+    return nothing
 end
 
 @inline function hlle_flux_lr_U!(Fh::AbstractMatrix, col::Int,
@@ -132,6 +150,7 @@ end
             UR = U[a,iR]
             Fh[a,col] = (sR*tmpFL[a] - sL*tmpFR[a] + sR*sL*(UR - UL)) * inv
         end
+        _drop_stress_jump!(Fh, col, model)
         return true
     end
 end
@@ -152,8 +171,7 @@ end
         uτ = sqrt(1 + ur^2)
         Π = shear_tensor_contravariant(ur, uτ, rC, τ, piR_phys, piEta_phys)
 
-        # Convert contravariant Π^{ηη}, Π^{φφ} back into the effective mixed-diagonal
-        # pieces used in the geometric source terms.
+        # mixed components of the geometric sources
         piEta_eff = (τ*τ) * Π.etaeta
         piPhi_eff = (rC*rC) * Π.phph
 

@@ -1,21 +1,9 @@
-# ==============================================================================
-# src/gubser.jl
+# src/gubser.jl: ideal Gubser flow, S. S. Gubser, Phys. Rev. D82 (2010) 085027
 #
-# Ideal Gubser flow (boost-invariant, azimuthally symmetric) analytic solution
-# in Milne coordinates (τ, r, ϕ, η).
-#
-# References for formulas:
-# - S. S. Gubser, Phys. Rev. D82 (2010) 085027
-#
-# Conventions used here (ideal conformal):
-#   v_r(τ,r) = (2 q^2 τ r) / (1 + q^2 τ^2 + q^2 r^2)
-#   T(τ,r)   = Tscale * (2q)^(2/3) / ( τ^(1/3) * Den(τ,r)^(1/3) )
-#   Den(τ,r) = 1 + 2 q^2(τ^2+r^2) + q^4(τ^2-r^2)^2
-# where q has units 1/fm.
-#
-# The solver uses ur = u^r (contravariant component), with u^τ = sqrt(1+ur^2)
-# and v = ur/u^τ.
-# ==============================================================================;
+#   v_r(τ,r) = (2 q² τ r) / (1 + q² τ² + q² r²)
+#   T(τ,r)   = Tscale (2q)^(2/3) / ( τ^(1/3) Den(τ,r)^(1/3) )
+#   Den(τ,r) = 1 + 2 q²(τ²+r²) + q⁴(τ²-r²)²
+# with q in 1/fm. The solver uses u^r, with u^τ = sqrt(1 + (u^r)²) and v = u^r/u^τ.
 
 @inline function gubser_den(τ::Float64, r::Float64, q::Float64)
     q2 = q*q
@@ -38,16 +26,13 @@ end
 
 @inline function gubser_temperature(τ::Float64, r::Float64, q::Float64, Tscale::Float64)
     Den = gubser_den(τ, r, q)
-    # Keep q strictly positive in the scaling to avoid complex (2q)^(2/3)
+    # q > 0, so that (2q)^(2/3) is real
     qpos = posden(abs(q))
     return Tscale * (2.0*qpos)^(2/3) / (posden(τ)^(1/3) * posden(Den)^(1/3))
 end
 
 """
-Compute the normalization Tscale given a desired central temperature Tc0
-at (τ0, r=0).
-
-At r=0 one has Den(τ,0) = (1 + q^2 τ^2)^2.
+Normalisation Tscale for the central temperature `Tc0` at (τ0, r=0), where Den = (1 + q² τ0²)².
 """
 @inline function gubser_Tscale_from_center_T(τ0::Float64, q::Float64, Tc0::Float64)
     qpos = posden(abs(q))
@@ -55,7 +40,7 @@ At r=0 one has Den(τ,0) = (1 + q^2 τ^2)^2.
     return posden(Tc0) * fac / (2.0*qpos)^(2/3)
 end
 
-"""Return ideal (dissipation-free) primitive state for Gubser flow at (τ,r)."""
+"""Ideal primitive state of Gubser flow at (τ, r)."""
 @inline function gubser_prim_ideal(τ::Float64, r::Float64, eos;
                                   q::Float64,
                                   Tscale::Float64,
@@ -66,11 +51,9 @@ end
     return PrimIdealVisc(T, μ, ur, n, e, P, 0.0, 0.0, 0.0, 0.0, true)
 end
 
-"""Initialize the conservative state U to ideal Gubser flow at τ0.
-
-This sets dissipatives to zero and uses the provided EOS to compute (P,n,e).
-Recommended for validation: use a conformal EOS without charge sector, e.g.
-`ConformalHQEOS(g_eff=40.0, m_hq=0.0, g_hq=0.0)`.
+"""
+Set U to ideal Gubser flow at τ0, with zero dissipative fields. The solution needs a conformal
+equation of state, for example `ConformalHQEOS(g_eff=40.0, m_hq=0.0, g_hq=0.0)`.
 """
 function initialize_gubser!(U, grid::Grid1D, τ0::Float64, model::IdealDiffViscModel;
                            q::Float64,
@@ -93,7 +76,6 @@ function initialize_gubser!(U, grid::Grid1D, τ0::Float64, model::IdealDiffViscM
         uτ = sqrt(1.0 + prim.ur^2)
         w  = prim.e + prim.P
 
-        # dissipatives are zero for ideal Gubser
         D = prim.n * uτ
 
         U[L.iDtau, i] = τ0 * D
@@ -112,10 +94,8 @@ function initialize_gubser!(U, grid::Grid1D, τ0::Float64, model::IdealDiffViscM
     return nothing
 end
 
-"""Compute relative L2 errors (area-weighted) of numeric state vs ideal Gubser analytic.
-
-Returns a named tuple: (err_T, err_e, err_ur).
-Weights are proportional to transverse area element: w(r) = r * dr (constant factors cancel).
+"""
+Relative L2 errors `(err_T, err_e, err_ur)` against ideal Gubser flow, weighted with r dr.
 """
 function gubser_relL2_errors(U, grid::Grid1D, τ::Float64, model::IdealDiffViscModel;
                             q::Float64,
@@ -123,7 +103,7 @@ function gubser_relL2_errors(U, grid::Grid1D, τ::Float64, model::IdealDiffViscM
                             τref::Float64,
                             μ0::Float64 = 0.0)
 
-    # normalize analytic using the same reference definition as initialization
+    # same reference as in the initial state
     Tscale = gubser_Tscale_from_center_T(τref, q, Tc0)
 
     ng = grid.nghost
@@ -162,12 +142,9 @@ function gubser_relL2_errors(U, grid::Grid1D, τ::Float64, model::IdealDiffViscM
     )
 end
 
-"""Relative L2 errors for *conserved* variables U vs analytic ideal Gubser.
-
-This avoids any dependence on primitive recovery and therefore cleanly validates
-the flux + source update.
-
-Returns: (err_E, err_Sr, err_Dtau)
+"""
+Relative L2 errors `(err_E, err_Sr, err_Dtau)` of the conserved variables against ideal Gubser flow,
+independent of the primitive recovery. The exact state is taken at φ = 0; `μ0` is not used.
 """
 function gubser_relL2_errors_cons(U, grid::Grid1D, τ::Float64, model::IdealDiffViscModel;
                                  q::Float64,
@@ -186,14 +163,14 @@ function gubser_relL2_errors_cons(U, grid::Grid1D, τ::Float64, model::IdealDiff
     numS = 0.0; denS = 0.0
     numD = 0.0; denD = 0.0
 
-    # 1-cell scratch for analytic U
+    # scratch column for the exact U
     Uana = zeros(Float64, length(L.names), 1)
 
     @inbounds for i in i0:iL
         r = max(grid.rC[i], 0.0)
         wgt = r * grid.dr
 
-        # Analytic primitives (ideal)
+        # exact primitives
         T  = gubser_temperature(τ, grid.rC[i], q, Tscale)
         ur = gubser_ur(τ, grid.rC[i], q)
 

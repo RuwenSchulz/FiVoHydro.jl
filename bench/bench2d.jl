@@ -1,14 +1,9 @@
-# ==============================================================================
-# bench/bench2d.jl — cost model for the 2+1D solver.
+# bench/bench2d.jl: run time of the 2+1D solver.
 #
-#   julia -t auto --project=Julia/FiVoHydro.jl Julia/FiVoHydro.jl/bench/bench2d.jl
+#   julia -t auto --project=. bench/bench2d.jl
 #
-# Reports ns per cell-update, so numbers are comparable across grid sizes, plus
-# the marginal cost of each dissipative sector and the scaling with resolution.
-# All runs use the production IC so the primitive recovery does the work it
-# actually does (a uniform state would flatter the recovery, which is the
-# dominant cost).
-# ==============================================================================
+# Prints ns per cell and step, the scaling with the resolution and the cost of each dissipative sector. The runs start
+# from data/initial_profiles_physical.csv, because the cost of the primitive recovery depends on the state.
 
 using Printf
 using Statistics
@@ -58,8 +53,7 @@ end
 function main()
     println("Threads: ", Threads.nthreads(), "   (", Sys.CPU_THREADS, " CPU threads)\n")
 
-    # Warm-up. Without it the first row carries the compilation of the whole solver and reads
-    # ~6x the steady cost (measured: N=100 at 4107 ns/cell-step against 594 at N=300, 2026-09-11).
+    # warm-up, so that the first row does not include the compilation
     bench(60, 0.6; label = "warm-up (discarded)")
     println()
 
@@ -72,19 +66,17 @@ function main()
             rs[end].nsteps/rs[1].nsteps, 3.0)
     println("  depends on the box and the tau range: steps ~ N means the transverse CFL binds (cost ~N^3),")
     println("  steps flat means the Bjorken clock does (cost ~N^2). On +-14 fm to tau = 2 the clock binds")
-    println("  below N ~ 150 (COMPARISON_2P1D.md 34.2). This line asserted ~N^3 until 2026-09-10.")
+    println("  below N ~ 150.")
 
     println("\nMarginal cost of each sector at N=200, tau 0.4 -> 4.0")
-    # reps = 3 (best of): with one repetition this section reported diffusion as cheaper than
-    # ideal and "all three" cheaper than shear alone — noise, not a measurement (2026-09-11).
+    # best of three, because a single run is too noisy for this comparison
     b0 = bench(200, 4.0; shear=false, bulk=false, diff=false, label = "ideal only",  reps = 3)
     bs = bench(200, 4.0; shear=true,  bulk=false, diff=false, label = "+ shear",     reps = 3)
     bb = bench(200, 4.0; shear=false, bulk=true,  diff=false, label = "+ bulk",      reps = 3)
     bd = bench(200, 4.0; shear=false, bulk=false, diff=true,  label = "+ diffusion", reps = 3)
     ba = bench(200, 4.0; label = "all sectors", reps = 3)
-    # the charm closures (2026-09-08/09): the consistent first moment adds four source
-    # terms per cell; the second moment adds five fields and five source evaluations per
-    # cell per step (one plus one per channel, to measure the implicit coefficient).
+    # The consistent first moment adds four source terms per cell. The second moment adds five fields and five
+    # source evaluations per cell and step (one, plus one per channel for the implicit coefficient).
     bf = bench(200, 4.0; cfm = true,            label = "all + consistent_fm",      reps = 3)
     bm = bench(200, 4.0; cfm = true, m2 = true, label = "all + consistent_fm + m2", reps = 3)
     println()
@@ -96,7 +88,7 @@ function main()
     println("\nProjection to a production-resolution run:")
     ns = ba.ns
     for (N, τf) in ((400, 13.0), (800, 13.0))
-        # steps scale ~ N (CFL) x the tau range
+        # the number of steps scales with N (CFL) times the τ range
         steps = ba.nsteps * (N/200) * (13.0-0.4)/(4.0-0.4)
         cells = N*N
         secs = ns*1e-9*steps*cells

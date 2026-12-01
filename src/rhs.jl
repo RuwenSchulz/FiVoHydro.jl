@@ -1,9 +1,7 @@
-# ------------------------------------------------------------
-# RHS
-# ------------------------------------------------------------
+# --- right-hand side: dU/dτ = -(1/r) ∂_r (r F) + S ---
 function rhs!(dU, U, grid, τ, model::IdealDiffViscModel, work::Work1D;
               Emin::Float64=E_FLOOR,
-              force_first_order::Union{Nothing,BitVector}=nothing,
+              force_first_order::Union{Nothing,AbstractVector{Bool}}=nothing,
               diag::Union{Nothing,DiagCounters}=nothing)
 
     apply_bc!(U, grid, τ, model)
@@ -74,7 +72,7 @@ function rhs!(dU, U, grid, τ, model::IdealDiffViscModel, work::Work1D;
             primfail_tls[tid] += 1
 
             if diag !== nothing && primfail_i_tls[tid] == 0
-                # Record one failing cell per thread (race-free), reduced below.
+                # one failing cell per thread, reduced after the loop
                 primfail_i_tls[tid] = i
                 primfail_tau_tls[tid] = τ
                 primfail_Dtau_tls[tid] = U[L.iDtau,i]
@@ -96,7 +94,7 @@ function rhs!(dU, U, grid, τ, model::IdealDiffViscModel, work::Work1D;
             work.yT[i]    = log(Tv)
             work.phi[i]   = 0.0
             work.mu[i]    = μv
-            work.alpha[i] = 0.0#μv / Tv
+            work.alpha[i] = 0.0
             work.y[i]     = 0.0
 
             work.P[i]     = Pv
@@ -106,7 +104,7 @@ function rhs!(dU, U, grid, τ, model::IdealDiffViscModel, work::Work1D;
 
             work.vC[i]    = 0.0
 
-            # Reset Newton initial guess caches to safe values.
+            # reset the initial guess of the Newton solver
             work.x0_yT[i]  = work.yT[i]
             work.x0_phi[i] = 0.0
             work.x0_y[i]   = 0.0
@@ -118,7 +116,7 @@ function rhs!(dU, U, grid, τ, model::IdealDiffViscModel, work::Work1D;
     if diag !== nothing
         diag_add!(diag; primfail=sum(primfail_tls))
 
-        # Deterministic representative: choose the smallest failing i across threads.
+        # report the smallest failing i, independent of the thread schedule
         i_min = 0
         tid_min = 0
         @inbounds for tid in eachindex(primfail_i_tls)
@@ -222,8 +220,7 @@ function rhs!(dU, U, grid, τ, model::IdealDiffViscModel, work::Work1D;
         hlle_flux_lr_U!(work.Fh, i, U, i, i+1, primL, primR, eos, grid.rC[i], grid.rC[i+1], τ, model, tmpFL, tmpFR)
     end
 
-    # Density-frame charge sector: add the first-order parabolic diffusion flux
-    # J^r_D = -κ (u^τ)^2 ∂_r α to the (purely advective) HLLE charge flux.
+    # The density frame adds J^r_D = -κ (u^τ)² ∂_r α to the advective HLLE charge flux.
     if model.charge_mode === :density_frame && model.enable_diff
         add_density_frame_charge_flux!(work, grid, τ, model)
     end

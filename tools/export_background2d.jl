@@ -1,29 +1,11 @@
-# =================================================================================================
-# export_background2d.jl — write a FiVo 2+1D run as a background the transport can read.
+# export_background2d.jl: write a 2+1D run as a background for a transport code such as LangevInMedium.
 #
-# This is the bridge that was missing. `LangevInMedium` can now propagate on a genuine transverse
-# plane (a 3-element (xgrid, ygrid, tgrid), T[x,y,t] and a velocity vector pair), but nothing built
-# such a table from a FiVo 2-D solve, so nothing hydro-vs-transport was possible in 2+1D.
-#
-# The one conversion that matters: FiVo stores the four-velocity u^x, u^y (u^tau = sqrt(1+u^2)),
-# while the transport reads a velocity -- it clamps |v| < 1 and forms gamma = 1/sqrt(1-v^2).
-# Handing it u^i would be silently wrong wherever the flow is relativistic: at u = 1.4 (routine at
-# the rim by tau ~ 6) the transport would clamp to |v| = 1 and boost with a garbage gamma instead
-# of the correct v = 0.81. So this writes
-#
-#       v^i = u^i / u^tau
-#
-# and asserts max |v| < 1 on what it wrote. Getting this backwards is the single most likely way to
-# produce a plausible-looking but wrong 2-D transport run.
-#
-# Also written, so a consumer never has to guess: T in GeV, the Milne times in fm/c, the charm
-# density n (not needed by the transport, but it is what a sampler would draw production points
-# from), and the run's provenance.
+# FiVo stores the four-velocity u^x, u^y with u^τ = sqrt(1+u²). The transport reads a velocity and forms
+# γ = 1/sqrt(1−v²), so the file holds v^i = u^i/u^τ, and max |v| < 1 is checked. It also holds T in GeV, the Milne
+# times in fm, the charm density n (for sampling production points) and the parameters of the run.
 #
 # Usage:
-#   julia -t auto --project=Julia/FiVoHydro.jl Julia/FiVoHydro.jl/tools/export_background2d.jl \
-#         [ic.csv] [out.jld2] [N] [tau_final]
-# =================================================================================================
+#   julia -t auto --project=. tools/export_background2d.jl [ic.csv] [out.jld2] [N] [tau_final]
 
 const _ROOT = normpath(joinpath(@__DIR__, ".."))
 include(joinpath(_ROOT, "main2D.jl"))
@@ -37,11 +19,8 @@ const DEFAULT_IC = normpath(joinpath(_ROOT, "..", "Projects", "ALICE_IC_Creation
 """
     export_background2d(ic; out, N, τ0, τf, nt, DsT, ...) -> path
 
-Run the 2-D solver and write `(xgrid, ygrid, tgrid, T_grid, vx_grid, vy_grid, n_grid)`.
-
-The snapshots are taken on a uniform tau grid because the consumer interpolates trilinearly and a
-non-uniform time axis would be silently under-resolved between widely spaced early snapshots --
-where the flow is changing fastest.
+Run the 2-D solver and write `(xgrid, ygrid, tgrid, T_grid, vx_grid, vy_grid, n_grid)`. The snapshots are taken on
+a uniform τ grid of `nt` points, because the consumer interpolates linearly in τ.
 """
 function export_background2d(ic::AbstractString;
                              out::AbstractString = joinpath(_ROOT, "data", "background2d.jld2"),
@@ -81,7 +60,7 @@ function export_background2d(ic::AbstractString;
         for (i, ix) in enumerate((ng+1):(ng+g.Nx)), (j, iy) in enumerate((ng+1):(ng+g.Ny))
             l = H.lin(g, ix, iy)
             ux = wk.ux[l]; uy = wk.uy[l]; uτ = sqrt(1 + ux*ux + uy*uy)
-            # four-velocity -> velocity. See the header: the transport reads v, not u.
+            # four-velocity to velocity (see the header)
             T[i,j,k]  = exp(wk.yT[l])
             vx[i,j,k] = ux/uτ
             vy[i,j,k] = uy/uτ
@@ -91,7 +70,7 @@ function export_background2d(ic::AbstractString;
         end
     end
 
-    # the assertion that makes the conversion checkable rather than assumed
+    # a velocity
     maxv < 1.0 || error("export_background2d: |v| = $(maxv) >= 1 — the four-velocity conversion is wrong")
     @printf("  max |u| = %.3f  ->  max |v| = %.4f   (a table of u would have been clamped to 1)\n",
             maxu, maxv)
@@ -102,7 +81,7 @@ function export_background2d(ic::AbstractString;
         label = "fivo_2d_background",
         xgrid = xs, ygrid = ys, tgrid = ts,
         T_grid = T, vx_grid = vx, vy_grid = vy, n_grid = nn,
-        # provenance: what produced it and under which conventions
+        # parameters of the run
         ic = ic, N = N, xmax = xmax, tau0 = τ0, tauf = τf,
         DsT = DsT, eta_over_s = ηs, zeta_over_s = ζs,
         velocity_convention = "v^i = u^i/u^tau (VELOCITY, not four-velocity)",

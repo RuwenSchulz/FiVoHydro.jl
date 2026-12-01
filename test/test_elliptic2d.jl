@@ -1,32 +1,15 @@
-# ==============================================================================
-# test/test_elliptic2d.jl — gate G6: a genuinely non-axisymmetric initial condition.
+# test/test_elliptic2d.jl: a deformed initial state in the 2+1D solver.
 #
-# Every other gate in the ladder runs an azimuthally symmetric problem, because
-# that is the only case with an independent trusted answer (the 1-D solver). But
-# azimuthal structure is the entire point of a 2+1D code, so it has to be
-# exercised even though nothing can be compared against.
+# There is no reference solution for this problem. The test checks that
 #
-# ---------------------------------------------------------------------------
-# What can and cannot BE checked here
+#   1. the momentum anisotropy vanishes for ε₂ = 0,
+#   2. the anisotropy converges with the resolution,
+#   3. the reflection symmetries in x and y are kept,
+#   4. charge is conserved and the state stays admissible.
 #
-# There is no reference solution for a deformed IC anywhere in this repo — that
-# is precisely why the 2-D solver is being built. So this gate cannot check
-# correctness against an oracle. It checks the four things that are decidable:
+# The initial state is the radial profile data/initial_profiles_physical.csv on an area-preserving elliptical radius.
 #
-#   1. the deformation is what produces the anisotropy — the ε₂ = 0 control must
-#      give identically zero, so the scheme is not manufacturing it;
-#   2. the anisotropy converges with resolution, so it is a property of the
-#      equations and not of the grid;
-#   3. reflection in x and in y are exact symmetries of this IC, so any breaking
-#      is the scheme's;
-#   4. conservation and admissibility hold as they do on the symmetric problem.
-#
-# The IC is the production radial profile evaluated on an area-preserving
-# elliptical radius, so it inherits the real profile's steep gradient and vacuum
-# tail — the features that exposed D6 and D7 — while adding ε₂ ≠ 0.
-#
-# Run: julia -t auto --project=Julia/FiVoHydro.jl Julia/FiVoHydro.jl/test/test_elliptic2d.jl
-# ==============================================================================
+# Run: julia -t auto --project=. test/test_elliptic2d.jl
 
 using Printf
 using Test
@@ -43,7 +26,7 @@ const TAU0   = 0.4
 const TAUF   = 6.0
 const RMAX   = 20.0
 const THOT   = 0.05
-const T_FO   = 0.1565      # freeze-out temperature; above this is what produces observables
+const T_FO   = 0.1565      # freeze-out temperature [GeV]
 
 function run_elliptic(N; eps2 = 0.25, τf = TAUF)
     itpT, itpF, _, _ = hydro.load_initial_interpolants(IC_CSV;
@@ -79,22 +62,15 @@ function run_elliptic(N; eps2 = 0.25, τf = TAUF)
         i = H.lin(g, ix, iy)
         Q1 += U[L.iDtau, i]
         exp(res.work.yT[i]) < THOT && continue
-        w = U[L.iE, i]                                # energy-weighted, as v₂ is
+        w = U[L.iE, i]                                # energy weight
         sx += w*res.work.ux[i]^2
         sy += w*res.work.uy[i]^2
         maxu = max(maxu, hypot(res.work.ux[i], res.work.uy[i]))
         minPtot = min(minPtot, res.work.P[i] + H.phys_from_stored(U[L.iPi,i]))
     end
 
-    # Reflection symmetry, measured twice: globally, and restricted to the region
-    # that produces observables (T > T_fo). The distinction is not cosmetic —
-    # measured at N=300, eps2=0.25 the global figure is 1.8e-3 while above
-    # freeze-out it is 5.3e-15. Every cell contributing to the global number sits
-    # at r in [18.6, 24.7] with T in [0.067, 0.116], i.e. in the box corners
-    # (outside r = rmax, a region the 1-D grid does not have) and below freeze-out.
-    # Gating on the global number would be gating on cells nobody uses; reporting
-    # only the restricted one would hide a real feature of the scheme. So: assert
-    # on the physics region, report both.
+    # Reflection symmetry over the box and for T > T_fo. In the cold corners of the box (r > 18 fm) it holds
+    # to ~1e-3 only, and above freeze-out to round-off. Only the latter is tested, both are printed.
     refx = 0.0; refy = 0.0; refx_fo = 0.0; refy_fo = 0.0
     for k in 0:(g.Nx-1), l in 0:(g.Ny-1)
         i  = H.lin(g, ng+1+k,        ng+1+l)
@@ -130,22 +106,20 @@ end
     end
 
     @testset "anisotropy converges with resolution" begin
-        # No oracle exists for this problem, so resolution-independence is the
-        # substitute: a grid artefact would not converge.
+        # without a reference solution, convergence shows that the result does not come from the grid
         a = run_elliptic(150)
         b = run_elliptic(300)
         d1 = abs(b.aniso - a.aniso)/abs(a.aniso)
         @printf("  anisotropy %.5f -> %.5f  (change %.2f%%)\n", a.aniso, b.aniso, 100*d1)
-        @test a.aniso > 0.15            # an oblate IC must give a positive, sizeable signal
-        @test d1 < 0.02                 # converged to better than 2%
+        @test a.aniso > 0.15            # the deformation gives a sizeable positive signal
+        @test d1 < 0.02
 
         for r in (a, b)
             @test r.res.nprimfail < 5_000
             @test r.maxu < 3.0
             @test r.minPtot > 0.0
             @test r.dQ < 1e-3
-            # Reflection in x and y are exact symmetries of this IC. Asserted in
-            # the observable-producing region; see the note in run_elliptic.
+            # reflection symmetry for T > T_fo (see run_elliptic)
             @test r.refx_fo < 1e-11
             @test r.refy_fo < 1e-11
         end

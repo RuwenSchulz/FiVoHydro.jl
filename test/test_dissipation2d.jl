@@ -1,19 +1,12 @@
-# ==============================================================================
-# test/test_dissipation2d.jl — gate G2, the dissipative sector.
+# test/test_dissipation2d.jl: shear in the 2+1D solver.
 #
-# Three independent things have to be right, and they are tested separately so a
-# failure says which:
+#   (a) the Navier-Stokes target is traceless and orthogonal to u
+#   (b) it equals the 1-D target in the axisymmetric limit
+#   (c) viscous Bjorken flow against an ODE integrated with RK4
+#   (d) the sign of the viscous correction
+#   (e) the order of the operator split
 #
-#   (a) the NS target derivation      — analytic identity, no time evolution
-#   (b) agreement with the 1-D solver — in the azimuthally symmetric limit
-#   (c) the implementation            — viscous Bjorken vs an independently
-#                                       integrated ODE, plus the physical sign
-#
-# (a) and (b) test the derivation; (c) tests the code. Passing (c) alone would not
-# rule out a consistently wrong σ.
-#
-# Run: julia -t auto --project=Julia/FiVoHydro.jl Julia/FiVoHydro.jl/test/test_dissipation2d.jl
-# ==============================================================================
+# Run: julia -t auto --project=. test/test_dissipation2d.jl
 
 using Printf
 using Random
@@ -25,15 +18,8 @@ const H = hydro2d
 
 const RNG = MersenneTwister(20260901)
 
-# ------------------------------------------------------------------------------
-# (a) NS target: projecting π_NS^{ij} must reproduce π_NS^{η}_{η} = -2η σ^η_η
-#
-# σ^{μν} is traceless and u-orthogonal by construction, so π_NS = -2ησ satisfies
-# the same constraints the storage closure assumes. The two routes to `pieta` —
-# projection of the transverse block, and the direct formula -2η(u^τ/τ - θ/3) —
-# are therefore the same number. They are computed by different code paths, so
-# agreement is a real check on the σ^{ij} expression, not a tautology.
-# ------------------------------------------------------------------------------
+# (a) σ^{μν} is traceless and orthogonal to u, so the projection of the transverse block of π_NS must reproduce
+#     π_NS^η_η = −2η(u^τ/τ − θ/3).
 @testset "G2a — NS target is traceless: projection reproduces sigma^eta_eta" begin
     worst = 0.0
     for _ in 1:4000
@@ -42,7 +28,7 @@ const RNG = MersenneTwister(20260901)
         uτ = sqrt(1 + ux^2 + uy^2)
         η  = 0.5 + rand(RNG)
 
-        # independent random kinematics; θ must be the same θ used inside
+        # random kinematics, with the θ that follows from them
         dxux = 2*(2rand(RNG)-1); dxuy = 2*(2rand(RNG)-1)
         dyux = 2*(2rand(RNG)-1); dyuy = 2*(2rand(RNG)-1)
         dtux = 2*(2rand(RNG)-1); dtuy = 2*(2rand(RNG)-1)
@@ -61,14 +47,8 @@ const RNG = MersenneTwister(20260901)
     @test worst < 1e-11
 end
 
-# ------------------------------------------------------------------------------
-# (b) 1-D limit. src/shear_tensor.jl's `shear_NS_target_contravariant` uses
-#         sigma_phi = u^r/r - theta/3 ,  sigma_eta = u^tau/tau - theta/3
-#     for the two components it evolves. For a radial flow u = u_r(r) r-hat laid
-#     out on the Cartesian grid, u^y = u_r(r) y/r, so at a point on the x-axis
-#     d(u^y)/dy = u_r/r. Our sigma^{yy} must therefore equal the 1-D sigma_phi
-#     there — and the acceleration term must drop out on its own, because u^y = 0.
-# ------------------------------------------------------------------------------
+# (b) src/shear_tensor.jl uses σ_φ = u^r/r − θ/3 and σ_η = u^τ/τ − θ/3. On the x-axis of a radial flow
+#     d(u^y)/dy = u_r/r, so σ^{yy} equals σ_φ there.
 @testset "G2b — reduces to the 1-D NS target on the symmetry axis" begin
     worst_phi = 0.0; worst_eta = 0.0
     for _ in 1:2000
@@ -92,7 +72,7 @@ end
 
         nsxx, nsxy, nsyy, nseta = H.ns_shear_target_2d(ux, uy, uτ, τ, θ, ax, ay,
                                                        dxux, dxuy, dyux, dyuy, η)
-        # the 1-D targets, written out independently
+        # the 1-D targets
         σφ_1d = ur/r      - θ/3
         ση_1d = uτ/τ      - θ/3
         worst_phi = max(worst_phi, abs(nsyy - (-2η*σφ_1d)))
@@ -105,27 +85,16 @@ end
     @test worst_eta < 1e-12
 end
 
-# ------------------------------------------------------------------------------
-# (c) Viscous Bjorken.
+# (c) Viscous Bjorken flow. For a transversely uniform state u = 0, θ = 1/τ, a = 0, so
+#     σ^{xx} = σ^{yy} = −1/(3τ),   σ^η_η = 2/(3τ),   π^η_η = −2 π^{xx},
+# and the equations reduce to
 #
-# For a transversely uniform state u = 0, θ = 1/τ, a = 0, so
-#     sigma^{xx} = sigma^{yy} = -1/(3τ),   sigma^eta_eta = 2/(3τ)
-#     pi_NS^{xx} = +2η/(3τ),               pi_NS^eta_eta = -4η/(3τ)
-# and tracelessness gives pieta = -2 pi^{xx}. The system reduces to two ODEs,
+#     de/dτ = −(e + P + Π + π^η_η)/τ
+#     τ_π dπ^{xx}/dτ = −π^{xx}(1 + δ_π θ) + π_NS^{xx},   π_NS^{xx} = 2η/(3τ).
 #
-#     de/dtau     = -(e + P + Pi + pieta)/tau
-#     tau_pi dpi^{xx}/dtau = -pi^{xx}(1 + delta_pi*theta) + pi_NS^{xx}
-#
-# integrated below by RK4 at a step ~100x smaller than the solver's (RK4 at
-# dtau ~ 1e-4 has truncation error far below the 1e-3 tolerances here), with the
-# transport coefficients taken from the same models the solver uses. This checks
-# the implementation (geometric source, relaxation discretisation, projection);
-# the derivation is checked by (a) and (b).
-# ------------------------------------------------------------------------------
+# The reference integrates them with RK4 at a small step, with the transport coefficients of the solver and Π = 0.
 
-"""Invert e(T) at fixed alpha for T (monotone). 60 bisections resolve a
-double-precision T over [1e-4, 5]; this sits in the RK4 inner loop, so the count
-matters for runtime."""
+"""Invert e(T) at fixed α by bisection."""
 function T_of_e(e_target, alpha, eos)
     lo, hi = 1e-4, 5.0
     for _ in 1:60
@@ -149,7 +118,7 @@ function bjorken_visc_reference(; τ0, τf, T0, alpha0, eos, model, nsub = 20_00
         η, τπ, δπ = H.shear_coeffs_2d(T, μ, n, e, P, model)
         θ   = 1/τ
         pieta = -2*pxx
-        nsxx  = -2η*(-θ/3)              # sigma^{xx} = -theta/3 at u = 0
+        nsxx  = -2η*(-θ/3)              # σ^{xx} = −θ/3 at u = 0
         de    = -(e + P + pieta)/τ
         dpxx  = τπ > 0 ? (-pxx*(1 + δπ*θ) + nsxx)/τπ : 0.0
         return [de, dpxx]
@@ -219,10 +188,8 @@ end
 end
 
 @testset "G2d — the physical sign: shear slows Bjorken cooling" begin
-    # pi^eta_eta < 0 lowers the longitudinal pressure, so the viscous run must be
-    # hotter than the ideal one at the same tau. This is the check that fixes the
-    # pi_NS = -2*eta*sigma sign convention; getting it backwards passes every
-    # algebraic test above and fails here.
+    # π^η_η < 0 lowers the longitudinal pressure, so the viscous run is hotter than the ideal one at the same τ.
+    # This fixes the sign π_NS = −2ησ, which the algebraic tests above do not.
     ideal = run_visc_bjorken(; eta_over_s = 0.0)
     visc  = run_visc_bjorken(; eta_over_s = 0.15)
     @printf("  e(ideal) = %.6e    e(eta/s=0.15) = %.6e    ratio %.5f\n",
@@ -233,7 +200,7 @@ end
 end
 
 @testset "G2e — convergence of the operator splitting" begin
-    # Relaxation is backward Euler applied once per step: first order overall.
+    # backward Euler relaxation once per step, first order
     errs = [run_visc_bjorken(; CFLτ = c).eerr for c in (0.016, 0.008, 0.004)]
     p = log2(errs[2]/errs[3])
     @printf("  errors %.3e %.3e %.3e   observed order %.2f\n", errs..., p)

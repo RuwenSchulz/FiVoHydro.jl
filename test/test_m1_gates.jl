@@ -1,21 +1,17 @@
 #!/usr/bin/env julia
-# ═════════════════════════════════════════════════════════════════════════════════════════════════
-# test_m1_gates.jl — the validation ladder for main2M1.jl, in order.
+# test_m1_gates.jl: tests of the M1 charm solver (main2M1.jl).
 #
-# Steps 1-4 use synthetic backgrounds built from closures (M1Background's spline fields are `Any` and
-# only ever called as spl(r, τ)), so they need no data products and test the formulation alone.
-# Step 5 runs on the shipped LP1 background and step 6 turns the regulators off — except there are no
-# regulators to turn off, which is the point of the exercise.
+# G1 to G4 and G6 use synthetic backgrounds made of functions (the spline fields of M1Background are only called
+# as spl(r, τ)). G5 needs a background file and is skipped without it.
 #
-#   G1  static uniform background, no gradient  ⇒  nothing moves (the fixed point)
-#   G2  charm number is conserved to round-off
-#   G3  the Navier-Stokes limit reproduces D_s = D_sT/T
-#   G4  the boosted IC is recovered exactly: (n, ν^r) in ⇒ (n, ν^r) out
-#   G5  the production LP1 background runs, with no cell ever leaving the realizability cone
-#   G6  strong-gradient stress test: |w| stays inside the cone with no clamp anywhere
+#   G1  uniform static background: n falls as 1/τ and no current appears
+#   G2  charm number is conserved
+#   G3  the Navier-Stokes limit gives D_s = D_sT/T
+#   G4  the boosted initial state returns its own (n, ν^r)
+#   G5  on a realistic background |w| < 1 everywhere, without the realizability floor
+#   G6  a sharp edge keeps |w| < 1 without the floor
 #
-# Run: julia --project=Julia/FiVoHydro.jl Julia/FiVoHydro.jl/test/test_m1_gates.jl   (also run by test/runtests.jl)
-# ═════════════════════════════════════════════════════════════════════════════════════════════════
+# Run: julia --project=. test/test_m1_gates.jl   (also run by test/runtests.jl)
 
 include(joinpath(@__DIR__, "..", "main2M1.jl"))
 using .hydro_current_M1
@@ -27,7 +23,7 @@ using Printf
 const RES = Tuple{String,Bool,String}[]
 check(n, ok, d="") = (push!(RES, (n, ok, String(d))); ok)
 
-const T0BG  = 0.30                      # GeV, hot enough that the whole grid is fluid
+const T0BG  = 0.30                      # GeV, so that the whole grid is fluid
 const MASS  = 1.5
 const RG    = collect(range(0.0, 30.0; length = 2))
 const TG    = collect(range(0.1, 40.0; length = 2))
@@ -36,7 +32,7 @@ const TG    = collect(range(0.1, 40.0; length = 2))
 mk_bg(; T = T0BG, ur = (r, τ) -> 0.0, α = (r, τ) -> 0.0) =
     M1Background(RG, TG, (r, τ) -> T, ur, α, nothing, nothing)
 
-"""⟨r²⟩ over the Milne measure τ r dr, from a snapshot row of `n`."""
+"""⟨r²⟩ over the measure r dr, from a snapshot row of `n`."""
 function r2_of(r, n)
     num = sum(i -> r[i]^2 * n[i] * r[i], eachindex(r))
     den = sum(i -> n[i] * r[i], eachindex(r))
@@ -45,17 +41,15 @@ end
 
 println("═"^96); println("main2M1.jl — validation ladder"); println("═"^96)
 
-# ── G1 : the fixed point ────────────────────────────────────────────────────────────────────────
-# Uniform α, no flow, uniform T.  The only thing left in the equations is the Milne 1/τ dilution, so
-# n must fall exactly as 1/τ and w must stay identically zero.  Anything else is a bug in the
-# geometry source terms, which is precisely where a Milne port goes wrong.
+# --- G1: uniform state ---
+# Only the 1/τ dilution is left, which tests the geometric source terms.
 let
     bg = mk_bg()
     grid = M1Grid1D(200, 20.0)
     res = solve_M1(grid, zeros(200), zeros(200), 1.0, 5.0, bg;
                    CFL = 0.25, save_dt = 4.0, DsT = 0.1163, log_every = 0)
     n = res["n"]; w = res["w"]; τ = res["t_grid"]
-    core = 20:150                                        # away from both boundaries
+    core = 20:150                                        # away from the boundaries
     ratio = n[core, end] ./ n[core, 1]
     expect = τ[1]/τ[end]
     dev = maximum(abs.(ratio ./ expect .- 1))
@@ -66,7 +60,7 @@ let
     check("G1b no current is generated without a gradient", wmax < 1e-10, @sprintf("max|w| %.2e", wmax))
 end
 
-# ── G2 : conservation ───────────────────────────────────────────────────────────────────────────
+# --- G2: conservation ---
 let
     bg = mk_bg(α = (r, τ) -> -r^2/(2*4.0^2))
     grid = M1Grid1D(300, 25.0)
@@ -80,10 +74,8 @@ let
     check("G2 charm number is conserved", drift < 1e-6, @sprintf("drift %.2e", drift))
 end
 
-# ── G3 : the Navier-Stokes limit ────────────────────────────────────────────────────────────────
-# A wide blob on a static uniform bath spreads diffusively: in the 2-D transverse plane
-# ⟨r²⟩ = ⟨r²⟩₀ + 4 D_s Δτ.  This is the one gate that checks the source normalisation against the
-# transport coefficient the rest of the pipeline is calibrated to.
+# --- G3: the Navier-Stokes limit ---
+# A wide profile on a static uniform background spreads as ⟨r²⟩ = ⟨r²⟩₀ + 4 D_s Δτ.
 let
     σ = 5.0; DsT = 0.1163
     Ds_fm = DsT/T0BG*0.1973269804                        # D_s = D_sT/T, GeV⁻¹ → fm
@@ -92,9 +84,8 @@ let
     res = solve_M1(grid, [-grid.r[i]^2/(2σ^2) for i in 1:400], zeros(400), 2.0, 10.0, bg;
                    CFL = 0.25, save_dt = 2.0, DsT = DsT, log_every = 0)
     r = res["r_grid"]; n = res["Ntau"]; τ = res["t_grid"]
-    # Measure D after the transient.  The current starts at zero and builds up on
-    # τ_rel = h/(η_D M) ≈ 0.6 fm/c here; including that in the fit biases D low by ~τ_rel/Δτ, which
-    # is most of the discrepancy the first version of this gate reported.
+    # D is taken after the transient, because the current starts at zero and builds up over
+    # τ_rel = h/(η_D M) ≈ 0.6 fm/c.
     println()
     for j in 2:length(τ)
         @printf("G3  τ %5.2f → %5.2f : ⟨r²⟩ %.3f → %.3f fm²  ⇒ D = %.4f fm  (D_s = %.4f)\n",
@@ -108,15 +99,14 @@ let
           @sprintf("D %.4f vs %.4f fm (%.1f%%)", D_meas, Ds_fm, 100*abs(D_meas/Ds_fm - 1)))
 end
 
-# ── G4 : the IC round trip ──────────────────────────────────────────────────────────────────────
-# The boosted-Jüttner IC is built from (n, ν^r) and the recovery must return them.  Run zero steps by
-# asking for τf = τ0 + one CFL step and reading the first snapshot.  A flowing background is used on
-# purpose: this is where the Milne↔LRF boost composition of eq:boostsubs can go wrong silently.
+# --- G4: initial state ---
+# The boosted Jüttner initial state is built from (n, ν^r) and the recovery must return them, here with flow. The
+# first snapshot of a run of negligible length is read.
 let
     grid = M1Grid1D(200, 20.0)
     bg = mk_bg(ur = (r, τ) -> 0.4*r/10, α = (r, τ) -> -r^2/(2*4.0^2))
     α0 = [-grid.r[i]^2/(2*4.0^2) for i in 1:200]
-    # w is prescribed directly as a fraction of the bound, so the IC is realizable by construction
+    # w is prescribed as a fraction of its bound
     wtgt(r) = 0.35*sin(π*min(r/12, 1.0))
     eos0 = LatticeHRGEOS(canon_factor = 1.0)
     νr0 = map(1:200) do i
@@ -128,21 +118,20 @@ let
                    DsT = 0.1163, log_every = 0)
     νout = res["nur"][:, 1]
     core = 5:180
-    # Scale the residual by the profile, not pointwise.  wtgt vanishes at r = 0 and r ≥ 12, so a
-    # pointwise relative error divides round-off by zero and reports nonsense — it did (6.5), while
-    # the absolute residual was 6e-12.
+    # relative to the maximum of the profile, because wtgt vanishes at r = 0 and r ≥ 12
     scale = maximum(abs, νr0[core])
     dev = maximum(abs.(νout[core] .- νr0[core]))/scale
     @printf("\nG4  ν^r round trip on a flowing background: max rel dev = %.2e\n", dev)
     check("G4 the boosted IC returns its own (n, ν^r)", dev < 1e-8, @sprintf("max rel dev %.2e", dev))
 end
 
-# ── G5 : the production LP1 background ──────────────────────────────────────────────────────────
+# --- G5: realistic background ---
+const G5_BG = normpath(joinpath(@__DIR__, "..", "..", "Projects", "LangevinPaper1", "data",
+                                "hydro_splines_matchedIC", "charm_physical_constFluidum.jld2"))
 let
-    p = normpath(joinpath(@__DIR__, "..", "..", "Projects", "LangevinPaper1", "data",
-                          "hydro_splines_matchedIC", "charm_physical_constFluidum.jld2"))
+    p = G5_BG
     if !isfile(p)
-        @printf("\nG5  skipped — %s not found\n", p)
+        @printf("\nSKIP: G5, %s not found\n", p)
     else
         res = run_static_M1_test(background_file = p, DsT = 0.1163, τ0 = 0.4, τfinal = 8.0,
                                  Nr = 300, rmax = 25.0, dump_dt = 2.0, log_every = 0)
@@ -160,10 +149,8 @@ let
     end
 end
 
-# ── G6 : strong-gradient stress test ────────────────────────────────────────────────────────────
-# A sharp edge on a weakly coupled charm sector is the configuration that makes IS2 leave the cone
-# and forces the vacuum ramp.  There is no ramp, no α clamp and no ν bound in this module, so if the
-# formulation needs one it will show up here.
+# --- G6: sharp edge ---
+# A sharp edge in n with weak coupling, without vacuum ramp, α clamp or bound on ν.
 let
     grid = M1Grid1D(400, 25.0)
     edge(r) = log(max(0.5*(1 - tanh((r - 6.0)/0.4)), 1e-40))
@@ -185,3 +172,8 @@ for (n, ok, d) in RES
     @printf("  %-4s %-52s %s\n", ok ? "PASS" : "FAIL", n, d)
 end
 @printf("\n%d/%d passed\n", count(r -> r[2], RES), length(RES))
+# The exit status needs all checks to be evaluated: 9, or 7 without the G5 background.
+let expected = isfile(G5_BG) ? 9 : 7
+    length(RES) == expected || @printf("FAIL  %d checks evaluated, expected %d\n", length(RES), expected)
+    exit(all(r -> r[2], RES) && length(RES) == expected ? 0 : 1)
+end

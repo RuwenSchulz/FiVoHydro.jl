@@ -1,8 +1,9 @@
-# Gubser flow: the 2-D solver against the exact solution, and the convergence of
-# the error. This is the figure behind gate G1.
-#   julia -t auto --project=Julia Julia/FiVoHydro.jl/plot_gubser2d.jl
+# scripts/plot_gubser2d.jl: Gubser flow in the 2+1D solver against the exact solution, and the convergence of the error (the
+# test is test/test_gubser2d.jl).
+#
+#   julia -t auto --project=. scripts/plot_gubser2d.jl
 using Printf, Plots
-const _ROOT = @__DIR__
+const _ROOT = normpath(joinpath(@__DIR__, ".."))
 include(joinpath(_ROOT, "main.jl")); include(joinpath(_ROOT, "main2D.jl"))
 using .hydro; using .hydro2d; const H = hydro2d
 
@@ -76,7 +77,7 @@ function main()
         scatter!(p2, d.xs[sel], d.ux[sel]; c=cols[k], ms=2.6, msw=0, label="")
     end
 
-    # convergence panel
+    # convergence
     Ns = [100, 200, 400]
     L2 = Float64[]
     for N in Ns

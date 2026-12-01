@@ -1,30 +1,18 @@
-# ==============================================================================
-# test/run2d_gates.jl — run the whole 2+1D validation ladder.
+# test/run2d_gates.jl: run the 2+1D tests.
 #
-#   julia -t auto --project=Julia/FiVoHydro.jl Julia/FiVoHydro.jl/test/run2d_gates.jl
+#   julia -t auto --project=. test/run2d_gates.jl
 #
-# Each gate runs in its own subprocess: several of them include main.jl-side files
-# and main2D.jl, whose modules would otherwise collide in one Julia process. Exits 1 if
-# any gate fails, so this is usable as a CI step.
-#
-# The ladder and what each gate is for: TWOD_PROGRAM.md §6.
-# ==============================================================================
+# Each test runs in its own process, because several include main.jl and main2D.jl together. The exit code
+# is 1 if any test fails.
 
 using Printf
 
 const HERE = @__DIR__
 const PROJ = normpath(joinpath(HERE, ".."))
 
-# FIVO2D_TIER=fast runs only the gates marked `true` below: algebra, primitive recovery and the
-# charm closures, ~30 s in total (measured 2026-09-10, six gates). Three of them take a few
-# short solves — Gc5/Gm5 (the flags are inert when off), Gc7 (the first moment's sign on a
-# Bjorken solve, which no algebraic gate can see) and Gt6 (the term switches act on a solve) —
-# so "no time evolution", which this said until 2026-09-10, is no longer true of the tier; it
-# still exercises no fluxes on a physical IC and no regulators. That is the tier CI runs on every push
-# (.github/workflows/ci.yml) — the full ladder does real 2-D solves and takes tens of minutes,
-# which is why it stayed out of CI entirely until 2026-09-08. `fast` is a smoke test, not the
-# validation ladder: it cannot see anything the timestepper, the fluxes or the regulators do.
-# Run the full ladder by hand after touching src2d/ or main2D.jl, and read TWOD_PROGRAM.md §6.
+# FIVO2D_TIER=fast runs only the tests marked `true` below: algebra, primitive recovery, the charm moment
+# closures and a few short solves. It does not test the fluxes on a physical initial state or the regulators.
+# Run the full set after changing src2d/ or main2D.jl.
 const TIER = lowercase(get(ENV, "FIVO2D_TIER", "full"))
 TIER in ("fast", "full") || error("FIVO2D_TIER must be \"fast\" or \"full\", got \"$TIER\"")
 
@@ -36,6 +24,7 @@ const GATES = [
     ("Gc  consistent first moment",        "test_consistent_fm2d.jl",         true),
     ("Gm  consistent second moment",       "test_consistent_m22d.jl",         true),
     ("Gt  per-term switches + vorticity",  "test_terms2d.jl",                 true),
+    ("Gb  evolved second moment on Bjorken", "test_bjorken_m2_2d.jl",          true),
     ("Gd  medium DNMR couplings vs 0+1D ODEs", "test_dnmr2d.jl",               false),
     ("G0  Bjorken",                        "test_bjorken2d.jl", false),
     ("G0b Bjorken + nonlinear bulk",       "test_bjorken_bulk2d.jl", false),
@@ -57,19 +46,17 @@ const GATES = [
 function main()
     nfail = 0
     nrun  = 0
+    nskip = 0
     println("="^74)
     println("FiVo 2+1D validation ladder" * (TIER == "fast" ? "  [FAST TIER — smoke only]" : ""))
-    TIER == "fast" && println("Note: algebra + recovery only; no time evolution is exercised. " *
-                              "Run FIVO2D_TIER=full before trusting src2d/ changes.")
+    TIER == "fast" && println("Algebra, recovery and a few short solves. No fluxes on a physical initial state and no regulators.")
     println("="^74)
     for (name, file, in_fast) in GATES
         TIER == "fast" && !in_fast && continue
         nrun += 1
         path = joinpath(HERE, file)
         if !isfile(path)
-            # A listed gate whose file is gone is a failure, not a skip: this script is the only
-            # thing that runs the 2-D ladder, so a silent skip is how a gate stops existing without
-            # anyone noticing. (Before 2026-09-08 this printed SKIP and still counted as passed.)
+            # a listed test whose file is missing counts as a failure
             @printf("  %-38s  %s\n", name, "FAIL (file missing: $file)")
             nfail += 1
             continue
@@ -83,16 +70,18 @@ function main()
             false
         end
         out = String(take!(io))
-        @printf("  %-38s  %s\n", name, ok ? "PASS" : "FAIL")
+        skipped = ok && occursin("SKIP:", out)          # a test without its input has not passed
+        skipped && (nskip += 1)
+        @printf("  %-38s  %s\n", name, skipped ? "SKIP" : ok ? "PASS" : "FAIL")
         for ln in split(out, '\n')
-            # echo the measurement lines, which are what the gates are actually for
+            # print the result lines of the test
             (startswith(ln, "  ") && !startswith(ln, "   ")) && !isempty(strip(ln)) &&
                 println("      ", strip(ln))
         end
         ok || (nfail += 1; println(out))
     end
     println("="^74)
-    @printf("%d/%d gates passed  (tier: %s)\n", nrun - nfail, nrun, TIER)
+    @printf("%d/%d gates passed%s  (tier: %s)\n", nrun - nfail - nskip, nrun, nskip > 0 ? ", $nskip skipped" : "", TIER)
     exit(nfail == 0 ? 0 : 1)
 end
 

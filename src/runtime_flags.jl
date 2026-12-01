@@ -1,18 +1,6 @@
-# ==============================================================================
-# src/runtime_flags.jl
-#
-# Centralized runtime flag / debugging / logging controls.
-#
-# Policy:
-# - Only this file reads ENV for FiVoHydro runtime toggles.
-# - Downstream code calls `hydro_flags()` (cached) or helper accessors.
-# - Defaults are conservative: debugging/logging/abort features are off unless enabled.
-#
-# Boolean ENV parsing:
-# - true  values: "1", "true", "yes", "on" (case-insensitive)
-# - false values: "0", "false", "no", "off" (case-insensitive)
-# - anything else falls back to the default.
-# ==============================================================================
+# src/runtime_flags.jl: debugging, logging and repair switches read from the environment.
+# They are read once and cached (`hydro_flags()`), and are all off by default.
+# Booleans accept 1/true/yes/on and 0/false/no/off; anything else gives the default.
 
 @inline function _env_bool(name::AbstractString, default::Bool)
     v = get(ENV, name, nothing)
@@ -37,44 +25,43 @@ end
     return x === nothing ? default : x
 end
 
-"""Runtime/debug flags for FiVoHydro.
+"""
+    HydroFlags
 
-This struct is intentionally the single source of truth for ENV-driven toggles.
-Use `hydro_flags()` to obtain a cached instance.
-
-See the generated ENV_FLAGS.md (tools/list_env_flags.jl) for the user-facing list.
+Debugging, logging and repair switches. `hydro_flags()` returns the cached instance and
+`hydro_flags(refresh=true)` reads the environment again. `tools/list_env_flags.jl` lists the variables.
 """
 Base.@kwdef struct HydroFlags
-    # Admissibility / repair knobs
+    # admissibility and repair
     repair_theta::Bool = false                   # HYDRO_REPAIR_THETA
     srscale_margin::Float64 = 0.999              # HYDRO_SRSCALE_MARGIN
 
-    # Debug checks
+    # debug checks
     check_tcons::Bool = false                    # HYDRO_CHECK_TCONS
     check_tcons_every::Int = 50                  # HYDRO_CHECK_TCONS_EVERY
     check_tcons_i::Int = -1                      # HYDRO_CHECK_TCONS_I
     check_tcons_tol_rel::Float64 = 1e-6          # HYDRO_CHECK_TCONS_TOL_REL
     check_tcons_tol_abs::Float64 = 1e-10         # HYDRO_CHECK_TCONS_TOL_ABS
 
-    # Sr scaling/clamp logging
+    # rescaling of S_r
     log_srscale::Bool = false                    # HYDRO_LOG_SRSCALE
     log_srscale_eps::Float64 = 0.01              # HYDRO_LOG_SRSCALE_EPS
     log_srscale_every::Int = 50                  # HYDRO_LOG_SRSCALE_EVERY
     dump_srscale::Bool = false                   # HYDRO_DUMP_SRSCALE
 
-    # Primitive recovery failure logging
+    # primitive recovery failures
     log_primfail::Bool = false                   # HYDRO_LOG_PRIMFAIL
     log_primfail_every::Int = 20                 # HYDRO_LOG_PRIMFAIL_EVERY
     dump_primfail::Bool = false                  # HYDRO_DUMP_PRIMFAIL
 
-    # Abort-on-first-event debugging
+    # abort on the first event
     abort_on_first_primfail::Bool = false        # HYDRO_ABORT_ON_FIRST_PRIMFAIL
     abort_on_first_srscale::Bool = false         # HYDRO_ABORT_ON_FIRST_SRSCALE
     abort_srscale_min_tau::Float64 = 0.0         # HYDRO_ABORT_SRSCALE_MIN_TAU
     abort_srscale_eps::Float64 = 0.0             # HYDRO_ABORT_SRSCALE_EPS
     abort_srscale_post_eps::Float64 = 1e-6       # HYDRO_ABORT_SRSCALE_POST_EPS
 
-    # Debug artifact output
+    # debug output
     write_badmask::Bool = false                  # HYDRO_WRITE_BADMASK
 end
 
@@ -116,13 +103,9 @@ end
 
 @inline sr_margin() = hydro_flags().srscale_margin
 
-# ── the axis cell ────────────────────────────────────────────────────────────────────────────────
-# The first physical cell sits at r = dr/2, not at r = 0. Until 2026-09-15 three places treated it
-# as if it were on the axis: `apply_bc!` zeroed its conserved radial momentum S_r, `rhs!` zeroed
-# its u^r, and `reconstruct_muscl_prims!` left its face first order. u^r(dr/2) = dr/2
-# on Gubser — an O(dr) quantity being discarded, which is exactly the first-order error cell 1 used
-# to show. Setting this to "0" restores the pre-2026-09-15 arithmetic bit for bit.
-# Measured (viscous Gubser, eta/s = 0.02, tau = 1 -> 2): RHS error in cell 1 -18.7 % -> +4.5e-5,
-# L2(T) at Nr = 800  2.614e-04 -> 2.780e-05, order in T 1.77 -> 2.12. Ladder 10/10 either way.
-# The three act together. Reconstruction alone makes cell 1 worse (-18.7 % -> -38 %).
+# --- axis cell ---
+# The first physical cell sits at r = dr/2. With the default "1" it is treated like every other
+# cell. With "0" its S_r and u^r are set to zero and its face is first order, which reproduces
+# older results and makes that cell first-order accurate. The three changes are only consistent
+# together (`apply_bc!`, `rhs!`, `reconstruct_muscl_prims!`).
 const AXIS_CELL_EXACT = get(ENV, "FIVO_AXIS_CELL_EXACT", "1") == "1"

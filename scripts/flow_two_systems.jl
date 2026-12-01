@@ -1,73 +1,39 @@
 #!/usr/bin/env julia
-# ==============================================================================
-# flow_two_systems.jl — Pb+Pb vs O+O: does the small system have time to flow?
+# scripts/flow_two_systems.jl: momentum anisotropy of Pb+Pb and O+O as a function of centrality.
 #
-#   julia -t auto --project=Julia/FiVoHydro.jl Julia/FiVoHydro.jl/flow_two_systems.jl
+#   julia -t auto --project=. scripts/flow_two_systems.jl [--refresh]
 #
-# Extends `physics_scans.jl`'s centrality scan to both systems. It became possible
-# on 2026-09-05, when ALICE_IC_Creation's 2-D builder stopped needing an external
-# per-system alpha0 table (the charm A(T) is now the closed-form EOS) — that table
-# was the only thing blocking an O+O 2-D initial condition.
+# ε_p = ∫(T^xx − T^yy)/∫(T^xx + T^yy) over the transverse plane, and R = ε_p/ε_2 is the response to the initial
+# deformation. ε_p is the anisotropy of the fluid and not the v_2 of particles (no Cooper-Frye here), and the 2-D
+# initial states are not normalised to a measured yield.
 #
-# The observable. eps_p = <T^xx - T^yy>/<T^xx + T^yy> over the whole transverse
-# plane, and R = eps_p/eps2 is the hydrodynamic response: how much of the initial
-# spatial deformation the medium managed to convert. The fireball area (cells above
-# T_fo) is tracked separately, and only to define a lifetime.
-#
-# eps_p is not v2. There is no 2-D Cooper-Frye yet, so nothing here is a particle
-# spectrum and none of it is comparable to an ALICE measurement. It is the fluid's
-# own anisotropy. The 2-D normalisation is inherited from the 1-D calibration and
-# has never been checked against a measured yield either (BuildIC2D.jl header).
-#
-# When to read it. Each class is read at its own lifetime: tau_life is where the
-# freeze-out area falls back through 90% of its initial value, found by linear
-# interpolation between samples, and eps_p is interpolated to the same instant.
-# Later samples are a small, highly anisotropic dying remnant on which eps_p jumps
-# by a factor of two — that is the T > T_fo cut, not physics.
-#
-# Two earlier versions of this got it wrong, and both failures were in the sampling
-# rather than the solver:
-#   * reading every class at a fixed tau reported eps_p = 0 for four of twelve,
-#     because those fireballs were already gone;
-#   * reading at the last grid point still healthy, on a grid that stepped
-#     3.5 -> 4.0 -> 5.0, put O+O 0-5% at tau=5 and its neighbours at tau=4 while
-#     eps_p was still climbing steeply. That produced a 50% spike in central O+O
-#     that looked like physics and was arithmetic. Hence the uniform fine grid and
-#     the interpolation.
-#
-# Censoring. A class whose fireball outlives TAU_MAX has no measurable lifetime
-# here; it is reported with `censored = true` and drawn as an open marker, never as
-# a data point at TAU_MAX. Pb+Pb 0-5% was censored at 10 fm/c in the first pass and
-# plotted as though 10.0 were its lifetime.
-# ==============================================================================
+# Each class is read at its own lifetime τ_life, where the area above T_fo has fallen to 90 % of its initial value, with
+# interpolation between the samples. Later the hot region is small and its ε_p fluctuates. A class that outlives the
+# τ grid has only a lower bound for τ_life (`censored = true`, open marker).
 using Printf, Statistics, Plots, LaTeXStrings, Colors
 
-const _ROOT = @__DIR__
+const _ROOT = normpath(joinpath(@__DIR__, ".."))
 include(joinpath(_ROOT, "main2D.jl")); using .hydro2d; const H = hydro2d
 
 const IC    = normpath(joinpath(_ROOT, "..", "Projects", "ALICE_IC_Creation"))
 const OUT   = joinpath(_ROOT, "plots2d")
 const T_FO  = 0.1565
 const TAU0  = 0.4
-const TAUS  = collect(0.4:0.25:16.0)      # uniform and fine: the read-out is interpolated on it
-const CACHE = joinpath(@__DIR__, "plots2d", "flow_two_systems_scan.csv")
+const TAUS  = collect(0.4:0.25:16.0)      # uniform and fine, because the result is interpolated on it
+const CACHE = joinpath(_ROOT, "plots2d", "flow_two_systems_scan.csv")
 const CENT  = ["00-05","05-10","10-20","20-30","30-40","40-50"]
-const XC    = [2.5, 7.5, 15.0, 25.0, 35.0, 45.0]      # class centres, for the x axis
+const XC    = [2.5, 7.5, 15.0, 25.0, 35.0, 45.0]      # class centres
 
-# Pb+Pb firebrick is kept; O+O navy is REPLACED by a lighter blue. The pair
-# (#B22222, #000080) fails a lightness-band check — navy sits at L = 0.271, below
-# the 0.43 floor, so it reads as near-black on a projector and in print. #1F5FBF
-# keeps the same identity and passes every check, with CVD separation dE 24.7
-# (protan) against firebrick.
+# Colours with enough contrast also for colour-blind readers.
 const COL = Dict("PbPb" => colorant"#B22222", "OO" => colorant"#1F5FBF")
 const LBL = Dict("PbPb" => "Pb+Pb 5.02 TeV", "OO" => "O+O 5.36 TeV")
-const MRK = Dict("PbPb" => :circle, "OO" => :diamond)   # identity is never colour alone
+const MRK = Dict("PbPb" => :circle, "OO" => :diamond)   # the systems also differ in the marker
 
 read_meta(p) = (d = Dict{String,String}();
     for ln in eachline(p); f = split(ln, "="; limit=2)
         length(f) == 2 && (d[strip(f[1])] = strip(split(f[2], "#")[1])); end; d)
 
-"""Evolve one IC on `TAUS`; return eps_p, <u_T> and the freeze-out area at each."""
+"""Evolve one initial state on `TAUS`. Returns ε_p, ⟨u_T⟩ and the area above T_fo at each time."""
 function run_one(sys, tag; N, box)
     g = H.make_grid2d(N, N; xmax = box, ymax = box)
     m = H.build_model_2d(; eos = H.LatticeHRGEOS(),
@@ -83,17 +49,8 @@ function run_one(sys, tag; N, box)
     function sample(τ)
         H.update_primitives_2d!(U, g, τ, m, wk)
         pxx = 0.0; pyy = 0.0; su = 0.0; sw = 0.0; a = 0.0
-        # eps_p over the whole grid, with no freeze-out cut.
-        #
-        # Cutting on T > T_fo — which an earlier version of this file did — makes eps_p blow up as
-        # the fireball dies: the cut removes the cool, nearly isotropic outside first and leaves the
-        # most anisotropic cells behind, so eps_p turns sharply upward in the last fm/c of every
-        # class. O+O 0-5% went 0.24 -> 0.44 over its final step, and reading the
-        # "saturated" value anywhere near there reports the artefact rather than the flow. The whole
-        # -grid T^{ij} has no such bias; the vacuum contributes nothing because it carries no energy.
-        #
-        # The T_fo cut is still used for the area, which is what defines a fireball and hence a
-        # lifetime — that is the one thing it is the right tool for.
+        # ε_p over the whole grid. A cut T > T_fo would remove the nearly isotropic outside first and raise ε_p late
+        # in the run. The cut is used for the area only.
         for i in idx
             T = exp(wk.yT[i])
             e = wk.e[i]; P = wk.P[i]; ux = wk.ux[i]; uy = wk.uy[i]
@@ -117,28 +74,24 @@ end
 """
     lifetime(taus, area, epsp) -> (tau_life, eps_p, censored)
 
-The instant the freeze-out area falls back through 90% of its initial value, by linear
-interpolation, with eps_p interpolated to the same instant. `censored = true` means the fireball
-outlived the grid, so `tau_life` is a lower bound and must not be plotted as a measurement.
+Time at which the area above T_fo falls through 90 % of its initial value for the last time, by linear interpolation,
+and ε_p at that time. With `censored = true` the area stays above the threshold up to the end of the grid, and
+`tau_life` is a lower bound.
 """
 function lifetime(taus, area, epsp)
     thr = 0.9*area[1]
-    # The last crossing, not the first. The freeze-out area dips early — A/A0 falls to ~0.89
-    # around tau = 1 fm/c as the hot core cools through T_fo while the edge is still expanding —
-    # and only then grows and finally collapses. A `findfirst(area < thr)` catches that birth
-    # transient and reports a "lifetime" of 0.6-1.1 fm/c with eps_p ~ 0, which is what the first
-    # version of this function did to all twelve classes.
+    # The last crossing, because the area also dips below 90 % at τ ~ 1 fm, while the edge still expands.
     healthy = findall(k -> area[k] >= thr, eachindex(area))
     isempty(healthy) && return (taus[1], epsp[1], false)
     k = maximum(healthy)
-    k == length(area) && return (taus[end], epsp[end], true)   # outlived the grid
-    f = (area[k] - thr) / (area[k] - area[k+1])                # in [0,1]
+    k == length(area) && return (taus[end], epsp[end], true)   # outlives the grid
+    f = (area[k] - thr) / (area[k] - area[k+1])                # between 0 and 1
     τ = taus[k] + f*(taus[k+1] - taus[k])
     e = epsp[k] + f*(epsp[k+1] - epsp[k])
     return (τ, e, false)
 end
 
-"Write the scan to `CACHE` so a re-plot does not re-run twelve hydro simulations."
+"Write the scan to `CACHE`, so that a new plot does not repeat the runs."
 function save_cache(res)
     open(CACHE, "w") do io
         println(io, "system,cent,eps2,eps3,tau_life,eps_p,R,censored,ep_tau3,R_tau3,uT,series_tau,series_ep,series_area")
@@ -156,9 +109,7 @@ function load_cache()
     res = Dict{String,Any}("PbPb" => NamedTuple[], "OO" => NamedTuple[])
     for ln in Iterators.drop(eachline(CACHE), 1)
         f = split(ln, ",")
-        # The cache stores the raw series and the derived scalars are recomputed here. A cache
-        # written while the read-out was wrong would otherwise survive the fix and keep serving
-        # the wrong numbers from a file that looks like data.
+        # the file holds the time series; the derived values are computed again here
         st = parse.(Float64, split(f[12],";")); se = parse.(Float64, split(f[13],";"))
         sa = parse.(Float64, split(f[14],";"))
         e2 = parse(Float64,f[3])
@@ -210,9 +161,7 @@ function plot_all(res)
             legend_background_color = RGBA(1,1,1,0.85), legend_foreground_color = RGBA(0,0,0,0.15))
 
     mk(sys, f) = (getfield.(res[sys], f))
-    """A panel. `censor_aware` draws points whose fireball outlived the grid as open markers with
-    an up-arrow: those are lower bounds, and plotting them as filled points would assert a lifetime
-    the run never measured."""
+    """A panel. With `censor_aware` the censored classes are open markers."""
     function panel(ylab, title, f; leg = false, censor_aware = false)
         p = plot(; xlabel = "centrality [%]", ylabel = ylab, title = title, titlefontsize = 9,
                    legend = leg ? :topleft : false)
@@ -232,9 +181,8 @@ function plot_all(res)
     end
 
     p1 = panel(L"\varepsilon_2", "(a) initial eccentricity", :e2; leg = true)
-    # (b) carries a legend only if something is censored — that legend exists to explain the open
-    # markers, and with nothing to explain it just sits on top of the Pb+Pb 0-5% point.
-    p2 = panel(L"\tau_{\rm life}\ \mathrm{[fm/}c]", "(b) fireball lifetime", :τlife;
+    # legend in (b) only if there are open markers to explain
+    p2 = panel(L"\tau_{\rm life}\ \mathrm{[fm/}c]", "(b) lifetime", :τlife;
                leg = any(r -> r.censored, vcat(res["PbPb"], res["OO"])), censor_aware = true)
     p3 = panel(L"\varepsilon_p", "(c) momentum anisotropy, saturated", :epsp)
     p4 = panel(L"\varepsilon_p/\varepsilon_2", "(d) response", :R)
@@ -244,11 +192,10 @@ function plot_all(res)
     savefig(fig, joinpath(OUT, "flow_two_systems.png"))
     println("\n  wrote ", joinpath(OUT, "flow_two_systems.pdf"))
 
-    # eps_p(tau): the reason the two orderings differ
+    # ε_p(τ)
     pt = plot(; xlabel = L"\tau\ \mathrm{[fm/}c]", ylabel = L"\varepsilon_p",
                 title = "momentum anisotropy builds; the small system runs out of time",
-                # :bottomright, not :topleft — the curves climb into the top-left corner and the
-                # legend box was sitting on top of the O+O 20-30% curve, hiding its peak entirely.
+                # the curves reach into the upper left corner
                 titlefontsize = 9, legend = :bottomright, size = (620, 430),
                 left_margin = 6Plots.mm, bottom_margin = 5Plots.mm)
     for sys in ("PbPb", "OO"), row in res[sys]

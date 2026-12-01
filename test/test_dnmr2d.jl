@@ -1,27 +1,15 @@
-# ==============================================================================
-# test/test_dnmr2d.jl — gate Gd: the medium's second-order (DNMR) couplings in 2+1D.
-#
-# Until 2026-09-11 the 2-D solver refused τ_ππ, λ_πΠ, δ_ΠΠ and λ_Ππ (`_UNWIRED_KNOBS_2D`):
-# the knobs existed for parity with the 1-D model, and nothing read them. They are now
-# wired (src2d/dissipation2d.jl) with the same equations as the 1-D solver, which had
-# its own signs corrected the same day (EQUATIONS1D.md §2–3):
+# test/test_dnmr2d.jl: the second-order (DNMR) couplings of shear and bulk in the 2+1D solver,
 #
 #     τ_π Δ Dπ + π = −2ησ − δ_ππθπ − τ_ππ π^{λ⟨i}σ^{j⟩}_λ − λ_πΠ Π σ     (mostly plus)
 #     τ_Π DΠ + Π   = −ζθ − δ_ΠΠ θΠ − λ_Ππ π:σ
 #
-# Gd1  a transversely uniform 2-D state is Bjorken: every configuration against the
-#      0+1D DNMR ODEs (analytic_referees.jl `bjorken_dnmr`, the referee gate A2 uses
-#      for 1-D), at three steps — first order, Richardson-extrapolated error < 1e-3 —
-#      and a wrong-sign referee must miss.
-# Gd2  the same uniform state through the 1-D solver: 1-D and 2-D agree at each step
-#      (they integrate the same split scheme in 0+1D).
-# Gd3  the contractions: π:σ and the ⟨⟩-projected π·σ used by the medium are the
-#      charm second moment's (gated there against the 1-D reduction, Gm1) — the shared
-#      helper `pi_sigma_contractions_2d` is checked against brute-force index algebra
-#      with the metric at random flowing states.
+# Gd1  Transversely uniform (Bjorken) flow against the 0+1D DNMR ODEs (`bjorken_dnmr` in analytic_referees.jl) at
+#      three step sizes. The error must be first order and the Richardson extrapolation correct to 1e-3. A
+#      reference with the opposite sign of the coupling must disagree.
+# Gd2  The same state in the 1-D solver, which must agree with the 2-D solver.
+# Gd3  `pi_sigma_contractions_2d` (π:σ and π·σ) against index algebra with the metric at random flowing states.
 #
-#   julia --project=Julia/FiVoHydro.jl Julia/FiVoHydro.jl/test/test_dnmr2d.jl
-# ==============================================================================
+#   julia --project=. test/test_dnmr2d.jl
 
 using Printf
 using Test
@@ -112,14 +100,13 @@ function gate_Gd3()
         ux, uy = 1.2u(), 1.2u(); uτ = sqrt(1 + ux^2 + uy^2); τ = 0.6 + 2(u() + 0.5)
         pxx, pxy, pyy = 0.2u(), 0.2u(), 0.2u()
         pe, _ = H2.project_shear_traceless_2d(ux, uy, uτ, pxx, pxy, pyy, 0.0)
-        # a traceless, u-orthogonal σ from consistent random kinematics
+        # a traceless σ, orthogonal to u, from random kinematics
         dtux, dtuy, dxux, dxuy, dyux, dyuy = 0.3u(), 0.3u(), 0.3u(), 0.3u(), 0.3u(), 0.3u()
         ax = uτ*dtux + ux*dxux + uy*dyux; ay = uτ*dtuy + ux*dxuy + uy*dyuy
         θ = (ux*dtux + uy*dtuy)/uτ + dxux + dyuy + uτ/τ
         σxx, σxy, σyy, ση = H2.ns_shear_target_2d(ux, uy, uτ, τ, θ, ax, ay, dxux, dxuy, dyux, dyuy, -0.5)
         πσ, cxx, cxy, cyy = H2.pi_sigma_contractions_2d(ux, uy, pxx, pxy, pyy, pe, σxx, σxy, σyy, ση)
-        # brute force on the (τ, x, y) block, g = diag(−1, 1, 1); τ-rows from orthogonality;
-        # the η-η pieces enter π:σ as π^η_η σ^η_η
+        # index sums on the (τ, x, y) block with g = diag(−1, 1, 1), τ rows from orthogonality, and π^η_η σ^η_η
         P = H2.shear_tensor_contravariant_2d(ux, uy, uτ, τ, pxx, pxy, pyy, pe)
         Π3 = [P.tt P.tx P.ty; P.tx P.xx P.xy; P.ty P.xy P.yy]
         stx = (ux*σxx + uy*σxy)/uτ; sty = (ux*σxy + uy*σyy)/uτ; stt = (ux*stx + uy*sty)/uτ

@@ -1,12 +1,5 @@
-# ==============================================================================
-# src/primrec.jl
-#
-# Primitive recovery loop (Newton-Raphson) and helpers.
-# ==============================================================================
-
-# ------------------------------------------------------------
-# Primitive recovery work (Newton unknowns: yT, φ, y)
-# ------------------------------------------------------------
+# src/primrec.jl: recovery of (T, μ, u^r) from the conserved variables
+# Newton in x = (log T, φ, y) with φ = (μ - m)/T and y = asinh u^r.
 
 mutable struct PrimRecWork
     x::Vector{Float64}
@@ -21,10 +14,12 @@ mutable struct PrimRecWork
     last_reason::PrimRecReason
     last_iters::Int
     last_resnorm::Float64
+
+    eos::EOSCache
 end
 PrimRecWork() = PrimRecWork(
     zeros(3), zeros(3), zeros(3), zeros(3,3), zeros(3), zeros(3), zeros(3,4), zeros(3),
-    PRR_UNSET, 0, NaN,
+    PRR_UNSET, 0, NaN, EOSCache(),
 )
 
 @inline function _allfinite3(v::Vector{Float64})
@@ -55,7 +50,7 @@ end
             return m
         end
         A   = g * m^2 / (2π^2)
-        K2x = SpecialFunctions.besselkx(2, x)
+        K2x = safe_besselkx(2, x)
         F   = A * Tuse * max(K2x, 0.0)
         if !(isfinite(F)) || F <= 0.0
             return m
@@ -95,7 +90,7 @@ end
                                            D::Float64, Sr::Float64, E::Float64, nur_phys::Float64,
                                            Pi_phys::Float64, piR_phys::Float64, piEta_phys::Float64,
                                            r::Float64, τ::Float64,
-                                           eos)
+                                           eos, cache::EOSCache)
     yT = x[1]; φ = x[2]; y = x[3]
     if !(isfinite3(yT, φ, y))
         F .= Inf
@@ -108,10 +103,7 @@ end
     uτ = cosh(y)
     v  = safe_div(ur, uτ)
 
-    #T < 1e-100 && @warn "evalF_ideal_phi_diff_visc! very small T=$(T),yT=$(yT)" 
-    #T > 1e100  && @warn "evalF_ideal_phi_diff_visc! very large T=$(T),yT=$(yT)" 
-
-    P, n, e = eos_Pne(T, μ, eos)
+    P, n, e = eos_Pne(T, μ, eos, cache)
     if !(isfinite3(P, n, e))
         F .= Inf
         return
@@ -129,17 +121,14 @@ end
     return
 end
 
-# ------------------------------------------------------------
-# Charge-less EOS handling
-#
-# If the EOS has no μ dependence (effectively n(T,μ) ≡ 0), the full (yT,φ,y)
-# Newton system becomes singular because F[1] does not constrain φ.
-# For such cases we solve only (yT,y) with φ fixed to 0 (μ = hq_mass(eos)).
-# ------------------------------------------------------------
+# --- equations of state without charge ---
+# If n does not depend on μ, the first residual does not constrain φ and the Newton system is
+# singular. Then only (log T, y) are solved, with φ = 0 (μ = hq_mass(eos)).
 
 @inline eos_has_charge(eos) = true
 @inline eos_has_charge(eos::ConformalHQEOS) = (eos.g_hq > 0.0)
 @inline eos_has_charge(eos::RunningConformalHQEOS) = (eos.g_hq > 0.0)
+@inline eos_has_charge(eos::LatticeHRGEOS) = (eos.g_hq > 0.0)
 @inline eos_has_charge(::TabulatedHQEOS) = true
 
 @inline function _is_baryonless_conformal_eos(eos)
@@ -147,18 +136,14 @@ end
 end
 
 @inline function _is_baryonless_conformal_eos(eos::ConformalHQEOS)
-    # With g_hq==0 the EOS becomes conformal, μ-independent, and baryonless.
+    # conformal and independent of μ
     return eos.g_hq <= 0.0
 end
 
-"""Exact inversion for ideal *conformal baryonless* hydro from (Sr, E) -> (T, ur).
+"""
+    cons_to_prim_conformal_baryonless_ideal(Sr, E, r, τ, eos) -> (T, μ, ur, n, e, P, ok)
 
-Assumes:
-- EOS is conformal with e=3P and μ-independent
-- no charge diffusion (n=0, nur=0)
-- dissipatives are negligible (Pi=piR=piEta=0)
-
-This is used as a robust primitive recovery path for Gubser validation.
+Closed-form inversion of (Sr, E) for e = 3P, no charge and no dissipative fields.
 """
 @inline function cons_to_prim_conformal_baryonless_ideal(
     Sr::Float64,
@@ -167,7 +152,7 @@ This is used as a robust primitive recovery path for Gubser validation.
     τ::Float64,
     eos,
 )
-    # Guard vacuum-ish
+    # vacuum
     if !isfinite(E) || E <= E_VAC
         T  = T_MIN
         μ  = 0.0
@@ -181,7 +166,7 @@ This is used as a robust primitive recovery path for Gubser validation.
         a = 0.0
     end
 
-    # Solve a*v^2 - 4v + 3a = 0 with the root that gives v≈3a/4 for small |a|.
+    # S/E = 4v/(3+v²), so a v² - 4v + 3a = 0; the root with v ≈ 3a/4 at small |a|
     v = 0.0
     if abs(a) > 1e-14
         disc = 16.0 - 12.0*a*a
@@ -193,11 +178,11 @@ This is used as a robust primitive recovery path for Gubser validation.
     uτ = 1.0 / sqrt(1.0 - v*v)
     ur = uτ * v
 
-    # For conformal ideal: E = P*(3+v^2)/(1-v^2)  => P = E*(1-v^2)/(3+v^2)
+    # E = P (3+v²)/(1-v²)
     P = E * (1.0 - v*v) / (3.0 + v*v + TINY)
     P = max(P, 0.0)
 
-    # Invert EOS: P = a_SB * T^4 * fmGeV3
+    # P = a_SB T⁴ fmGeV3
     T = (P / (a_SB(eos) * fmGeV3 + TINY))^(0.25)
     T = max(T, T_MIN)
 
@@ -298,18 +283,9 @@ function _cons_to_prim_ideal_phi0_y0_nocharge!(w::PrimRecWork,
 
     y_sol = best_y
     f_sol = best_f
-    # Fixed 2026-09-11. The bisection gets its own iteration budget, not the caller's
-    # Newton `maxit`. The bracket starts (log T_SOLVE_MAX − log T_MIN)/64 ≈ 0.76 wide
-    # and halving it to float resolution takes ~55 steps; `relax_dissipative!` passes
-    # maxit = 40, which stops at a width of ~7e-13 in log T — a residual of ~8e-11 on
-    # E ~ 40, above tolF ~ 4e-13 — so a correct root was reported as a failure, and
-    # the relaxation's fail-safe then zeroed Π and π in that cell. Only charge-free
-    # EOSs at exactly zero velocity reach this branch (the production EOS carries
-    # charm and takes the Newton path), i.e. every uniform baryonless Bjorken run:
-    # there π was zeroed on every other step, the viscous heating came out 4× too
-    # small (1.1 % vs 4.1 %), and FiVoBenchmark's bench_bjorken still passed at 5 %.
-    # A sign change across adjacent floats is a root located to machine precision,
-    # so a collapsed bracket is converged by definition (`collapsed` below).
+    # The bisection has its own iteration limit. Halving the first bracket (0.76 wide in log T) to
+    # float resolution takes about 55 steps, more than the `maxit` of the relaxation step. A bracket
+    # of adjacent floats counts as converged.
     collapsed = false
     if bracket_found
         for it in 1:max(maxit, 200)
@@ -355,23 +331,11 @@ end
 
 """
     cons_to_prim_ideal_phi0_nocharge!(w, Sr, E, Pi, piR, piEta, r, τ, eos; yT0, y0, maxit, tol, tol_res)
+        -> (T, μ, ur, n, e, P, ok)
 
-Primitive recovery for an EOS without charge dependence: a 2-variable Newton in (yT, y) with φ = 0.
-
-2026-10-18: two defects, found by the FiVo–Fluidum benchmark (Projects/FiVoFluidumBench, `sound_1d`
-with `RunningConformalHQEOS(g_hq = 0)`): a cell failed once and then failed forever, its T reset to T_MIN —
-74 / 852 failures at Nr = 100 / 400 on a 10⁻³ sound mode, each a spike δT/T = −1.
-  1. The trigger: a converged root rejected by the final residual test at round-off level (measured:
-     residual 4.648e-13 against a threshold 4.617e-13 = 1e-14 (1 + |Sr| + |E|), T and u^r exact to all
-     digits; about 1 in 20 000 poor warm starts). One more Newton step takes it to 2.8e-14.
-  2. The persistence: the failed cell's cached guess becomes yT = log(T_MIN), and unlike the charged
-     3-variable path (`cons_to_prim_ideal_phi_diff_visc!`, "If we previously failed and fell back to
-     vacuum…") this path had no guard, so every later recovery started from vacuum and failed: 144 / 144.
-The fix only changes outcomes that failed: a vacuum cache is discarded for a non-vacuum state, and a failed
-attempt is retried — first polished from where it stopped, then from the cold guess. Every recovery that
-succeeds on its first attempt is bit-for-bit what it was — the retry the 2-D recovery already had
-(`cons_to_prim_2d!`, src2d/primrec2d.jl). Conformal charge-free EOSs (ideal) take the exact
-inversion and never reach this function; the production EOS carries charge and never reaches it either.
+Primitive recovery for an equation of state without charge, by Newton in (log T, y) with φ = 0.
+A vacuum guess is discarded if the state is not vacuum. A failed attempt is repeated from where it
+stopped and then from a cold guess.
 """
 function cons_to_prim_ideal_phi0_nocharge!(w::PrimRecWork,
                                           Sr::Float64, E::Float64,
@@ -380,19 +344,19 @@ function cons_to_prim_ideal_phi0_nocharge!(w::PrimRecWork,
                                           eos;
                                           yT0::Float64=NaN, y0::Float64=NaN,
                                           maxit::Int=80, tol::Float64=1e-15, tol_res::Float64=1e-14)
-    if isfinite(yT0) && yT0 <= log(T_MIN) + 1e-12 && E > 1e6 * E_VAC      # (2) a vacuum cache
+    if isfinite(yT0) && yT0 <= log(T_MIN) + 1e-12 && E > 1e6 * E_VAC      # guess from a vacuum cell
         yT0 = NaN; y0 = NaN
     end
     res = _cons_to_prim_ideal_phi0_nocharge_once!(w, Sr, E, Pi_phys, piR_phys, piEta_phys, r, τ, eos;
                                                   yT0, y0, maxit, tol, tol_res)
     res[7] && return res
-    # (1) polish from where the attempt stopped, if it stopped at a physical temperature …
+    # start again from where the attempt stopped, if that temperature is physical
     if res[1] > 10 * T_MIN
         res2 = _cons_to_prim_ideal_phi0_nocharge_once!(w, Sr, E, Pi_phys, piR_phys, piEta_phys, r, τ, eos;
                                                        yT0 = log(res[1]), y0 = asinh(res[3]), maxit, tol, tol_res)
         res2[7] && return res2
     end
-    # … then from the cold guess, unless that is where the first attempt already started
+    # then from the cold guess, if the first attempt did not start there
     if isfinite(yT0)
         res3 = _cons_to_prim_ideal_phi0_nocharge_once!(w, Sr, E, Pi_phys, piR_phys, piEta_phys, r, τ, eos;
                                                        maxit, tol, tol_res)
@@ -416,7 +380,7 @@ function _cons_to_prim_ideal_phi0_nocharge_once!(w::PrimRecWork,
     w.last_iters = 0
     w.last_resnorm = NaN
 
-    # Initial guess
+    # initial guess
     if isfinite(yT0) && isfinite(y0)
         yT = clamp(yT0, yT_lo, yT_hi)
         y  = clamp(y0,  -Y_CAP, Y_CAP)
@@ -433,7 +397,7 @@ function _cons_to_prim_ideal_phi0_nocharge_once!(w::PrimRecWork,
     F2 = Ref{Float64}(NaN)
     F3 = Ref{Float64}(NaN)
 
-    # Scratch Refs (avoid per-iteration allocations in the FD Jacobian)
+    # scratch for the finite-difference Jacobian
     F2p = Ref{Float64}(NaN); F3p = Ref{Float64}(NaN)
     F2m = Ref{Float64}(NaN); F3m = Ref{Float64}(NaN)
     F2f = Ref{Float64}(NaN); F3f = Ref{Float64}(NaN)
@@ -503,13 +467,13 @@ function _cons_to_prim_ideal_phi0_nocharge_once!(w::PrimRecWork,
             break
         end
 
-        # Solve 2x2 system for update δ
+        # solve the 2x2 system
         b1 = -F2[]
         b2 = -F3[]
         δyT = ( b1*dF3_dy - b2*dF2_dy ) / det
         δy  = ( dF2_dyT*b2 - dF3_dyT*b1 ) / det
 
-        # Mild damping if steps are huge
+        # damp large steps
         α = 1.0
         if abs(δyT) > 1.0
             α = min(α, 1.0/abs(δyT))
@@ -530,7 +494,6 @@ function _cons_to_prim_ideal_phi0_nocharge_once!(w::PrimRecWork,
 
     w.last_resnorm = last_nrm
     if !converged
-        # best-effort return
         T  = clamp(exp(yT), T_MIN, T_SOLVE_MAX)
         μ  = hq_mass(eos)
         ur = sinh(y)
@@ -539,7 +502,7 @@ function _cons_to_prim_ideal_phi0_nocharge_once!(w::PrimRecWork,
         return (T, μ, ur, 0.0, max(e, 0.0), P, ok)
     end
 
-    # Residual-based acceptance
+    # accept on the residual
     T  = clamp(exp(yT), T_MIN, T_SOLVE_MAX)
     μ  = hq_mass(eos)
     ur = sinh(y)
@@ -564,21 +527,15 @@ function cons_to_prim_ideal_phi_diff_visc!(w::PrimRecWork,
                                           yT0::Float64=NaN, φ0::Float64=NaN, y0::Float64=NaN,
                                           maxit::Int=100, tol::Float64=1e-15, tol_res::Float64=1e-14)
 
-    # ---- Newton domain guards (prevents T=exp(yT) from going insane) ----
-    # Pick this comfortably above anything physical you expect.
-    # If you know your EOS validity range, set it accordingly.
-
     yT_lo = log(T_MIN)
     yT_hi = log(T_SOLVE_MAX)
+    reset!(w.eos)
 
     w.last_reason = PRR_UNSET
     w.last_iters = 0
     w.last_resnorm = NaN
 
-    # Important: allow charge-less (D==0) matter.
-    # Many validations (e.g. ideal Gubser flow) are for a baryonless conformal fluid.
-
-    # We only treat the cell as vacuum if energy is vacuum-ish or D is invalid/negative.
+    # A cell is vacuum if E is at the vacuum value or D is negative. D = 0 is matter without charge.
     if !isfinite(E) || E <= E_VAC || !isfinite(D) || D < D_VAC
         w.last_reason = PRR_VACUUM
         w.last_iters = 0
@@ -592,24 +549,22 @@ function cons_to_prim_ideal_phi_diff_visc!(w::PrimRecWork,
         return (T, μ, ur, n, e, P, true)
     end
 
-    # If the EOS carries no charge dependence (μ-independent), avoid the singular (yT,φ,y) Newton.
+    # no charge dependence: the (log T, φ, y) system is singular
     if !eos_has_charge(eos)
-        # For the conformal baryonless EOS we can invert primitives *exactly* (ideal, no dissipatives).
+        # closed form without dissipative fields
         if _is_baryonless_conformal_eos(eos) &&
            abs(nur_phys) <= 1e-20 && abs(Pi_phys) <= 1e-20 && abs(piR_phys) <= 1e-20 && abs(piEta_phys) <= 1e-20
             return cons_to_prim_conformal_baryonless_ideal(Sr, E, r, τ, eos)
         end
 
-        # Otherwise fall back to a 2-variable Newton with φ fixed.
         return cons_to_prim_ideal_phi0_nocharge!(w, Sr, E, Pi_phys, piR_phys, piEta_phys, r, τ, eos;
                                                  yT0=yT0, y0=y0, maxit=maxit, tol=tol, tol_res=tol_res)
     end
 
-    # ---- initial guess ----
+    # initial guess
     use_cache = isfinite(yT0) && isfinite(φ0) && isfinite(y0)
-    # If we previously failed and fell back to vacuum (T≈T_MIN), but the current
-    # conservative state is clearly not vacuum, the cached guess can prevent
-    # Newton from ever finding the correct basin of attraction.
+    # A cached vacuum guess is not used for a state that is not vacuum, because Newton may then not
+    # find the solution.
     if use_cache && (yT0 <= log(T_MIN) + 1e-12) && (E > 1e6 * E_VAC)
         use_cache = false
     end
@@ -620,18 +575,17 @@ function cons_to_prim_ideal_phi_diff_visc!(w::PrimRecWork,
         w.x[3] = y0
         _clamp_newton_x!(w.x, yT_lo, yT_hi)
     else
-        # Temperature guess from E, but bounded to EOS domain
+        # T from E
         T0 = clamp(posden(E)^(0.25), T_MIN, T_SOLVE_MAX)
         yTg = log(T0)
 
-        # Use a v-guess (not ur-guess): v must be in (-1,1)
-        # A decent scaling is Sr/(E+P) ~ v for moderate flows.
-        P0, _, _ = eos_Pne(T0, hq_mass(eos), eos)  # μ≈m as a neutral guess
+        # v ≈ Sr/(E+P)
+        P0, _, _ = eos_Pne(T0, hq_mass(eos), eos)
         denom = posden(E + P0 + abs(Pi_phys) + abs(piR_phys) + abs(piEta_phys))
-        v0 = clamp(safe_div(Sr, denom), -0.9999, 0.9999)     # allow near-causal starts (needed when |Sr| is large)
+        v0 = clamp(safe_div(Sr, denom), -0.9999, 0.9999)
         yg = atanh(v0)
 
-        # Charge-density-consistent μ/φ guess using implied n ≈ (D - v*ν)/uτ at the velocity guess.
+        # φ from n = (D - vν)/uτ
         uτ0 = cosh(yg)
         ntarget = safe_div((D - v0*nur_phys), uτ0)
         μg = _μ_guess_from_n(eos, T0, ntarget)
@@ -643,10 +597,9 @@ function cons_to_prim_ideal_phi_diff_visc!(w::PrimRecWork,
         _clamp_newton_x!(w.x, yT_lo, yT_hi)
     end
 
-    evalF_ideal_phi_diff_visc!(w.F, w.x, D, Sr, E, nur_phys, Pi_phys, piR_phys, piEta_phys, r, τ, eos)
+    evalF_ideal_phi_diff_visc!(w.F, w.x, D, Sr, E, nur_phys, Pi_phys, piR_phys, piEta_phys, r, τ, eos, w.eos)
     if !_allfinite3(w.F)
         w.last_reason = PRR_NONFINITE_INITIAL
-        # fallback: don’t crash, but signal failure
         T = clamp(exp(w.x[1]), T_MIN, T_SOLVE_MAX)
         μ = hq_mass(eos)
         P, _, _ = eos_Pne(T, μ, eos)
@@ -667,7 +620,7 @@ function cons_to_prim_ideal_phi_diff_visc!(w::PrimRecWork,
             break
         end
 
-        # ---- numerical Jacobian with clamped trial points ----
+        # finite-difference Jacobian
         for j in 1:3
             xj = w.x[j]
             dx = 1e-8 * max(abs(xj), 1.0)
@@ -681,7 +634,7 @@ function cons_to_prim_ideal_phi_diff_visc!(w::PrimRecWork,
             end
             _clamp_newton_x!(w.xtrial, yT_lo, yT_hi)
 
-            evalF_ideal_phi_diff_visc!(w.Fp, w.xtrial, D, Sr, E, nur_phys, Pi_phys, piR_phys, piEta_phys, r, τ, eos)
+            evalF_ideal_phi_diff_visc!(w.Fp, w.xtrial, D, Sr, E, nur_phys, Pi_phys, piR_phys, piEta_phys, r, τ, eos, w.eos)
             if !_allfinite3(w.Fp)
                 ok = false
                 w.last_reason = PRR_NONFINITE_JACOBIAN
@@ -702,8 +655,8 @@ function cons_to_prim_ideal_phi_diff_visc!(w::PrimRecWork,
         end
         ok || break
 
-        # ---- trust region (caps the step so yT can't jump by 1e200) ----
-        dyT_cap = 0.5   # exp(±0.5) ~ ×1.65 change in T per Newton attempt
+        # cap the step
+        dyT_cap = 0.5   # factor 1.65 in T
         dφ_cap  = 2.0
         dy_cap  = 0.7
 
@@ -713,7 +666,7 @@ function cons_to_prim_ideal_phi_diff_visc!(w::PrimRecWork,
         s = min(s, dy_cap  / max(abs(w.δ[3]), 1e-300))
         w.δ .*= s
 
-        # ---- backtracking line search with clamped candidate ----
+        # backtracking line search
         αls = 1.0
         improved = false
         for _ in 1:12
@@ -724,7 +677,7 @@ function cons_to_prim_ideal_phi_diff_visc!(w::PrimRecWork,
             end
             _clamp_newton_x!(w.xtrial, yT_lo, yT_hi)
 
-            evalF_ideal_phi_diff_visc!(w.Fp, w.xtrial, D, Sr, E, nur_phys, Pi_phys, piR_phys, piEta_phys, r, τ, eos)
+            evalF_ideal_phi_diff_visc!(w.Fp, w.xtrial, D, Sr, E, nur_phys, Pi_phys, piR_phys, piEta_phys, r, τ, eos, w.eos)
             if _allfinite3(w.Fp)
                 nrm2 = sqrt(w.Fp[1]^2 + w.Fp[2]^2 + w.Fp[3]^2)
                 if nrm2 < (1 - 1e-6*αls)*nrm
@@ -752,7 +705,7 @@ function cons_to_prim_ideal_phi_diff_visc!(w::PrimRecWork,
         w.last_resnorm = last_nrm
     end
 
-    # ---- final primitives ----
+    # final primitives
     _clamp_newton_x!(w.x, yT_lo, yT_hi)
     yT = w.x[1]; φ = w.x[2]; y = w.x[3]
 
@@ -760,7 +713,7 @@ function cons_to_prim_ideal_phi_diff_visc!(w::PrimRecWork,
     μ  = hq_mass(eos) + T*φ
     ur = sinh(y)
 
-    P, n, e = eos_Pne(T, μ, eos)
+    P, n, e = eos_Pne(T, μ, eos, w.eos)
     if !(isfinite(T) && isfinite(n) && isfinite(e) && isfinite(P) && T > 0 && e > 0)
         w.last_reason = PRR_EOS_INVALID
         return (T, 0.0, 0.0, 0.0, 0.0, 0.0, false)
@@ -769,7 +722,7 @@ function cons_to_prim_ideal_phi_diff_visc!(w::PrimRecWork,
     @inbounds begin
         w.xtrial[1] = yT; w.xtrial[2] = φ; w.xtrial[3] = y
     end
-        evalF_ideal_phi_diff_visc!(w.Fres, w.xtrial, D, Sr, E, nur_phys, Pi_phys, piR_phys, piEta_phys, r, τ, eos)
+        evalF_ideal_phi_diff_visc!(w.Fres, w.xtrial, D, Sr, E, nur_phys, Pi_phys, piR_phys, piEta_phys, r, τ, eos, w.eos)
     resnorm = sqrt(w.Fres[1]^2 + w.Fres[2]^2 + w.Fres[3]^2)
     w.last_resnorm = resnorm
     if !(_allfinite3(w.Fres) &&
@@ -786,15 +739,15 @@ end
 mutable struct IdealPrimRec
     work::Vector{PrimRecWork}
 end
-# Size per-thread scratch to the full thread-id range, not just the default pool:
-# Threads.@threads can run on the :interactive pool too, so threadid() may reach
-# nthreads(:default)+nthreads(:interactive).  Using only Threads.nthreads() (default
-# pool) under-sizes and triggers a BoundsError in the threaded primitive loops
-# whenever an interactive thread exists.
+# One slot per possible thread id. Threads.@threads may use the :interactive pool, so threadid() can
+# exceed Threads.nthreads().
 _primrec_nslots() = Threads.nthreads() + Threads.nthreads(:interactive)
 IdealPrimRec() = IdealPrimRec([PrimRecWork() for _ in 1:_primrec_nslots()])
 
-@inline function cons_to_prim_col(U::AbstractMatrix, i::Int, r::Float64, τ::Float64, model::IdealDiffViscModel)
+# `guess = (yT, φ, y)` is tried when the cold start fails, then T = (E/3a)^{1/4} of a conformal gas with
+# a = (π²/90)·40·fmGeV3.
+@inline function cons_to_prim_col(U::AbstractMatrix, i::Int, r::Float64, τ::Float64, model::IdealDiffViscModel;
+                                  guess::Union{Nothing, NTuple{3,Float64}} = nothing)
     L = model.layout
     tid = Threads.threadid()
     w = model.primrec.work[tid]
@@ -809,12 +762,24 @@ IdealPrimRec() = IdealPrimRec([PrimRecWork() for _ in 1:_primrec_nslots()])
     piEta_phys = (L.hasPiEta ? phys_from_stored(U[L.iPiEta,i]) : 0.0)
 
     T, μ, ur, n, e, P, ok = cons_to_prim_ideal_phi_diff_visc!(w, D, Sr, E, nur_phys, Pi_phys, piR_phys, piEta_phys, r, τ, model.eos)
+    if !ok && eos_has_charge(model.eos) && isfinite(E) && E > E_VAC
+        T0 = clamp((E / (3 * (π2/90) * 40.0 * fmGeV3))^0.25, T_MIN, T_SOLVE_MAX)
+        v0 = clamp(safe_div(Sr, posden(4E/3)), -0.9999, 0.9999)
+        μ0 = _μ_guess_from_n(model.eos, T0, safe_div(D - v0*nur_phys, cosh(atanh(v0))))
+        conformal = (log(T0), (μ0 - hq_mass(model.eos)) / T0, atanh(v0))
+        for (a, b, c) in (guess === nothing ? (conformal,) : (guess, conformal))
+            res = cons_to_prim_ideal_phi_diff_visc!(w, D, Sr, E, nur_phys, Pi_phys, piR_phys, piEta_phys, r, τ, model.eos;
+                                                    yT0=a, φ0=b, y0=c)
+            if res[7]
+                T, μ, ur, n, e, P, ok = res
+                break
+            end
+        end
+    end
     return PrimIdealVisc(T, μ, ur, n, e, P, nur_phys, Pi_phys, piR_phys, piEta_phys, ok)
 end
 
-# ------------------------------------------------------------
-# prim->cons into column
-# ------------------------------------------------------------
+# --- primitives to conserved variables ---
 @inline function prim_to_cons_col_ideal_phi_diff_visc!(Umat::AbstractMatrix, col::Int,
                                                       yT::Float64, φ::Float64, y::Float64,
                                                       nur_phys::Float64, Pi_phys::Float64, piR_phys::Float64, piEta_phys::Float64,

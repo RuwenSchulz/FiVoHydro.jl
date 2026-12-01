@@ -1,6 +1,6 @@
 using Test
 
-# Load the solver module as currently defined by the repo entrypoint.
+# main.jl defines the 1+1D solver module `hydro`.
 include(joinpath(@__DIR__, "..", "main.jl"))
 using .hydro
 
@@ -105,8 +105,7 @@ end
         τ = 0.4
         r = 1.0
 
-        # 1) round-trip: prim -> cons -> prim for a few extreme states
-        # Keep within caps (PHI_CAP/Y_CAP), but include near-causal v and large μ.
+        # 1) round trip prim -> cons -> prim for states within PHI_CAP and Y_CAP, with v near 1 and large μ
         states = [
             (T=0.18, φ=0.0,   y=atanh(0.0)),
             (T=0.25, φ=5.0,   y=atanh(0.95)),
@@ -144,7 +143,7 @@ end
             @test isfinite(P) && P >= 0
             @test isfinite(e) && e >= 0
 
-            # Consistency: reconstructed conserved vars match within a loose tolerance.
+            # the recovered primitives give the same conserved variables back
             Uchk = zeros(length(layout.names), 1)
             yT1 = log(T)
             φ1 = (μ - hydro.hq_mass(eos)) / max(T, hydro.T_MIN)
@@ -162,8 +161,7 @@ end
             @test isapprox(Uchk[layout.iE,1],    Utmp[layout.iE,1];    rtol=1e-8, atol=1e-12)
         end
 
-        # 2) deliberately inconsistent conservative state: large |Sr| at tiny E.
-        # Should fail cleanly and record a reason.
+        # 2) an inconsistent state with large |Sr| at tiny E has to fail and record a reason
         D = 0.1
         Sr = 10.0
         E  = 1e-6
@@ -177,9 +175,58 @@ end
         @test isfinite(wpr.last_iters)
     end
 
+    @testset "Primitive recovery from a cold start, with dissipative fields" begin
+        eos = hydro.LatticeHRGEOS()
+        layout = hydro.StateLayout([:Dtau,:Sr,:E,:nur,:Pi,:piR,:piEta]; odd_syms=[:Sr,:nur])
+        w = hydro.PrimRecWork(); U = zeros(length(layout.names), 1); τ, r = 1.3, 2.0; nbad = 0
+        for i in 1:400
+            u(k) = (i * k) % 1
+            T, α, y = 0.14 + 0.36u(0.6180339887), -6.0 + 5.0u(0.7548776662), 1.6*(u(0.5698402910) - 0.5)
+            P, n, e = hydro.eos_Pne(T, α*T, eos)
+            ν, Π, πr, πη = 0.3n*(u(0.31) - 0.5), 0.2P*(u(0.47) - 0.5), 0.2P*(u(0.83) - 0.5), 0.2P*(u(0.21) - 0.5)
+            ok, _ = hydro.prim_to_cons_col_ideal_phi_diff_visc!(U, 1, log(T), α - 1.5/T, y, ν, Π, πr, πη, r, τ, eos, layout)
+            res = hydro.cons_to_prim_ideal_phi_diff_visc!(w, U[layout.iDtau,1]/τ, U[layout.iSr,1], U[layout.iE,1], ν, Π, πr, πη, r, τ, eos)
+            (ok && res[7] && abs(res[1]/T - 1) < 1e-9 && abs(res[3] - sinh(y)) < 1e-9 && abs(res[2]/T - α) < 1e-8) || (nbad += 1)
+        end
+        @test nbad == 0
+    end
+
+    @testset "Charge-free lattice equation of state" begin
+        g = hydro.make_grid_1d(60; rmax = 10.0); m = hydro.build_model_1d(; eos = hydro.LatticeHRGEOS(g_hq = 0.0))
+        U = hydro.allocate_state(g, m)
+        hydro.initialize_from_radial!(U, g, m, 0.4, r -> 0.1 + 0.3exp(-r^2/18), r -> 0.0)
+        res = hydro.run_sim_1d!(U, g, m; τ0 = 0.4, τfinal = 0.8)
+        f = hydro.fields_1d(g, U, m; τ = res.τ, work = res.work)
+        @test res.ok && all(f.ok) && res.primfail == 0
+        @test 0.2 < f.T[1] < 0.4
+    end
+
+    @testset "Bulk pressure without relaxation advection" begin
+        # uniform Bjorken flow has no gradients, so the advection of Π cannot matter
+        Πend(adv) = begin
+            g = hydro.make_grid_1d(40; rmax = 8.0)
+            m = hydro.build_model_1d(; enable_bulk = true, zeta_over_s = 0.1, relax_advect_Pi = adv)
+            U = hydro.allocate_state(g, m); hydro.initialize_uniform!(U, g, m, 0.4; T0 = 0.35, alpha0 = -20.0)
+            hydro.run_sim_1d!(U, g, m; τ0 = 0.4, τfinal = 1.0)
+            U[m.layout.iPi, 20]
+        end
+        @test isapprox(Πend(true), Πend(false); rtol = 1e-10)
+    end
+
+    @testset "Grid-scale measure of ∂_τ u^r" begin
+        g = hydro.make_grid_1d(60; rmax = 12.0)
+        U = zeros(5, length(g.rC)); work = hydro.make_work(U)
+        work.yT .= log.(0.05 .+ 0.30 .* exp.(-abs2.(g.rC) ./ 18))        # hot inside, cold outside
+        smooth = sin.(g.rC ./ 4)
+        zigzag = [(-1.0)^i for i in eachindex(g.rC)]
+        cold   = work.yT .< log(0.15)
+        @test hydro.gridscale_ratio(smooth, work, g) < 0.01
+        @test hydro.gridscale_ratio(zigzag, work, g) ≈ 4
+        @test hydro.gridscale_ratio(smooth .+ 5 .* zigzag .* (cold .& circshift(cold, 1)), work, g) < 0.01    # the cold edge does not count
+    end
+
     @testset "Primitive recovery, charge-free non-conformal EOS near rest" begin
-        # 2026-10-18 (src/primrec.jl, cons_to_prim_ideal_phi0_nocharge!): a converged root rejected at
-        # round-off, then a vacuum cache that was never discarded — one cell failed for the rest of a run.
+        # One cell must not stay failed for the rest of a run (cons_to_prim_ideal_phi0_nocharge! in src/primrec.jl).
         eos = hydro.RunningConformalHQEOS(g_eff = 47.5, δ = 0.5, T0 = 0.15, m_hq = 0.0, g_hq = 0.0)
         w = hydro.PrimRecWork()
         function cons(T, ur)
@@ -189,10 +236,10 @@ end
         recover(Sr, E; kw...) = hydro.cons_to_prim_ideal_phi_diff_visc!(w, 0.0, Sr, E, 0.0, 0.0, 0.0, 0.0,
                                                                         1.0, 1.0, eos; kw...)
         exact(r, T, ur) = r[7] && abs(r[1]/T - 1) < 1e-10 && abs(r[3] - ur) < 1e-10
-        # the measured trigger: this warm start used to end in PRR_RESIDUAL_TOO_LARGE at the exact root
+        # a warm start for which the solve stops at the exact root with a round-off residual
         T = 0.38361213616913753; ur = 4.3270160730523765e-7
         @test exact(recover(cons(T, ur)...; yT0 = -0.9435672047992876, φ0 = 0.0, y0 = 0.1296242939551828), T, ur)
-        # a vacuum cache (what a failed cell leaves behind) must not stick
+        # the cache that a failed cell leaves behind (T = T_MIN) must not prevent the next recovery
         @test all(exact(recover(cons(T, s*10.0^k)...; yT0 = log(hydro.T_MIN), φ0 = 0.0, y0 = 0.0), T, s*10.0^k)
                   for T in (0.2, 0.3, 0.4), k in -9:-4, s in (-1, 1))
         # poor warm starts: T off by up to ×2, y off by up to ±0.2
@@ -235,7 +282,7 @@ end
                 Nr=64,
                 rmax=5.0,
                 τ0=0.4,
-                # a couple steps, but still fast enough for default CI
+                # a couple of steps
                 τfinal=0.405,
                 dump_dt=10.0,
                 log_every=10_000,
@@ -254,11 +301,11 @@ end
     end
 
     @testset "relaxation_laws.jl reference vs the solver's backward-Euler update" begin
-        # src/relaxation_laws.jl is a reference (exact-exponential) integrator of the scalar MIS law
-        #   τn uτ dν/dτ + (1 + δθ) ν = ν_NS ;
-        # relax_dissipative! (src/dissipation.jl) discretises the same law with backward Euler,
-        #   ν_new = (A ν_old + ν_NS) / (A + 1 + δθ),  A = τn uτ / Δ   (no advection/λNN/Dy terms here).
-        # Neither calls the other; this test pins that they are two discretisations of one ODE.
+        # src/relaxation_laws.jl integrates the scalar MIS law with the exact exponential,
+        #   τn uτ dν/dτ + (1 + δθ) ν = ν_NS .
+        # relax_dissipative! (src/dissipation.jl) uses backward Euler for the same law,
+        #   ν_new = (A ν_old + ν_NS) / (A + 1 + δθ),  A = τn uτ / Δ,
+        # here without advection, λNN and Dy terms. The test compares the two.
         law = hydro.DefaultRelaxationLaw()
         νold, νNS, τn, δ, θ, uτ = 0.3, -0.05, 1.2, 0.4, 0.8, 1.3
         g = 1 + δ*θ
@@ -267,8 +314,8 @@ end
         νBE(Δ)    = ((τn*uτ/Δ)*νold + νNS) / ((τn*uτ/Δ) + g)
         # same fixed point
         @test isapprox(νexact(1e9), νNS/g; rtol=1e-9)
-        @test isapprox(νBE(1e9),    νNS/g; rtol=1e-6)     # BE fixed-point error ∝ A = τn uτ/Δ ≈ 1.6e-9
-        # first-order consistency: |BE − exact| = O(Δ²) per step ⇒ ratio of errors ≈ 4 when Δ halves
+        @test isapprox(νBE(1e9),    νNS/g; rtol=1e-6)     # backward Euler, error ∝ A = τn uτ/Δ
+        # |BE − exact| = O(Δ²) per step, so the error falls by about 4 when Δ halves
         e(Δ) = abs(νBE(Δ) - νexact(Δ))
         @test 3.5 < e(0.02)/e(0.01) < 4.5
         @test e(0.01) < 1e-4
@@ -281,7 +328,7 @@ end
         @test isapprox(πφ, 0.1*exp(-0.5); rtol=1e-12) && isapprox(πη, -0.2*exp(-0.5); rtol=1e-12)
     end
 
-    # Optional longer run (e.g. local stress testing):
+    # Optional longer run:
     #   FIVOHYDRO_LONG_TESTS=1 julia --project=. -e 'using Pkg; Pkg.test()'
     let long = lowercase(get(ENV, "FIVOHYDRO_LONG_TESTS", "0")) in ("1", "true", "yes", "y")
         if long
@@ -312,27 +359,26 @@ end
     end
 end
 
-# EOS thermodynamic-consistency unit tests (in-process; the `hydro` module is already loaded above).
+# Thermodynamic consistency of the EOS, in this process with the `hydro` module loaded above.
 include(joinpath(@__DIR__, "test_eos_consistency.jl"))
 
-# Charm-solver regression tests run as isolated subprocesses: each (re)builds its own solver
-# module (hydro_current_IS2 / density-frame flux via main2IS2.jl / main.jl), which would clash
-# with the in-process `hydro` module if `include`d here. Subprocesses keep them independent.
+# The other tests run as subprocesses, because each builds its own solver module (main.jl or main2IS2.jl)
+# and the modules would clash with the `hydro` module loaded here.
 let JLBIN = joinpath(Sys.BINDIR, Base.julia_exename()),
-    PROJ  = normpath(joinpath(@__DIR__, "..")),     # FiVoHydro.jl package dir (full dep tree)
+    PROJ  = normpath(joinpath(@__DIR__, "..")),     # package directory
     long  = lowercase(get(ENV, "FIVOHYDRO_LONG_TESTS", "0")) in ("1", "true", "yes", "y")
 
     regression = ["test_is2_drive.jl", "test_density_frame_flux.jl", "test_bdnk_causal.jl",
-                  "test_bdnk_frame_coeffs.jl",   # BDNK general-frame σ_T/σ_a; needs u^r ≠ 0 and ∂_rT ≠ 0
-                  "test_is2_causality.jl", "test_m1_gates.jl",   # M1 validation ladder (9 gates; G5 skips if the LP1 bundle is absent)
-                  # the 1+1D analytic ladder's fast tier (test/run1d_gates.jl), 2026-09-11:
-                  "test_terms1d.jl",            # T  — the shared term switches in the 1-D solvers (~5 s)
-                  "test_gubser_viscous1d.jl",   # A4 — viscous Gubser vs its semi-analytic ODE (~10 s)
-                  # the output format itself — it had no coverage at all until 2026-09-14:
-                  "test_fields_io.jl"]         # IO — save_fields/load_fields, all three solvers (~12 s)
-    long && append!(regression, ["test_is2_stability.jl",   # heavier fresh IS2 solve
-                                 "test_bjorken1d.jl",       # A1/A2 — Bjorken ideal + the full DNMR set (~3 min)
-                                 "test_diffusion_mode.jl"]) # X1 — the diffusion mode, three solvers (~1.5 min)
+                  "test_bdnk_frame_coeffs.jl",   # σ_T/σ_a of the general BDNK frame, at u^r ≠ 0 and ∂_rT ≠ 0
+                  "test_charm_solvers.jl",
+                  "test_is2_causality.jl", "test_m1_gates.jl",   # M1; G5 is skipped without its background file
+                  # the fast tier of test/run1d_gates.jl:
+                  "test_terms1d.jl",            # term switches of the 1-D solvers (~5 s)
+                  "test_gubser_viscous1d.jl",   # viscous Gubser flow against its ODE (~10 s)
+                  "test_fields_io.jl"]         # save_fields/load_fields, all three solvers (~12 s)
+    long && append!(regression, ["test_is2_stability.jl",   # a longer IS2 solve
+                                 "test_bjorken1d.jl",       # ideal Bjorken and the full DNMR set (~3 min)
+                                 "test_diffusion_mode.jl"]) # diffusion mode, three solvers (~1.5 min)
 
     @testset "charm-solver regression (subprocess): $script" for script in regression
         path = joinpath(@__DIR__, script)

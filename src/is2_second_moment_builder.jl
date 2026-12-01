@@ -1,12 +1,7 @@
-# =============================================================================
-# FiVo-local second-moment builder.
+# The matrices of the five-field system At ∂_τU + Ax ∂_rU + src = 0 for U = (α, ν^r, π_Q^r, π_Q^⊥, Π_Q).
 #
-# The copied Fluidum algebra is kept as `_build_IS2_system_legacy_basis!`, but
-# FiVo evolves the physical variables (piQr, piQperp, PiQ). The legacy matrix is
-# written in the transformed basis (-piQr, -piQperp / r^4, -PiQ), so the public
-# `build_IS2_system!` maps into that basis and transforms the derivative columns
-# back to the physical variables.
-# =============================================================================
+# `_build_IS2_system_legacy_basis!` is Fluidum's algebra in the basis (α, ν^r, −π_Q^r, −π_Q^⊥/r⁴, −Π_Q).
+# `build_IS2_system!` maps its state into that basis and the derivative columns back to the physical fields.
 
 function _build_IS2_system_legacy_basis!(
     At::Matrix{Float64}, Ax::Matrix{Float64}, src::Vector{Float64},
@@ -164,13 +159,7 @@ function build_IS2_system!(
         Ax[row,5] = -Ax[row,5]
     end
 
-    # NOTE: the legacy At/Ax[3:5,2] (ν_r-derivative coupling into the second-moment
-    # rows) and the legacy src[3:5] are already the faithful Fluidum values — column 2
-    # (ν_r) is not transformed by the diagonal change of variables M=diag(1,1,-1,-1/r⁴,-1),
-    # so they are kept as-is.  The only physical-basis correction is the ∂_r(−1/r⁴)
-    # Jacobian source term below (Ax_legacy[:,4]·4πQperp/r⁵).  The previously hand-rolled
-    # ur²-coefficient replacement and two-stage source subtraction were spurious and are
-    # removed (they did not match HQ_const_BG_2nd_moment.jl).
+    # Column 2 is not changed by this diagonal change of basis. The r-derivative of 1/r⁴ adds a source.
 
     radial_basis_term = 4.0 * πQperp / r5
     src[1] -= ax14 * radial_basis_term

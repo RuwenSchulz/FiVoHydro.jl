@@ -43,7 +43,7 @@ set -euo pipefail
 #   JULIA:       julia executable                    (default: julia)
 #   THREADS:     julia threads setting               (default: auto)
 
-ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
 ask_yn() {

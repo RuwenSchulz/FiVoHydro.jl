@@ -1,4 +1,6 @@
 #!/usr/bin/env julia
+# tools/analyze_snapshot_causality.jl: maximum flow velocity and maximum characteristic speed λ₊ = (v + c_s)/(1 + v c_s)
+# of each snapshot in a directory, written to snapshot_causality_summary.csv.
 
 using CSV
 using Printf
@@ -60,7 +62,7 @@ function analyze_dir(snapshot_dir::AbstractString; eos=hydro.LatticeHRGEOS())
                 end
 
                 cs2 = hydro.eos_cs2(T, μ, eos)
-                # guard against tiny negatives from numerics; do NOT clamp >1 here
+                # cs² can be slightly negative from round-off; values above 1 are kept
                 cs = sqrt(max(cs2, 0.0))
                 lam = lambda_plus(v, cs)
                 if lam > max_lam

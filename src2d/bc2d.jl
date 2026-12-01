@@ -1,15 +1,13 @@
-# ==============================================================================
 # src2d/bc2d.jl — boundary conditions.
 #
-# Counterpart of src/boundary_conditions.jl, and much shorter: the transverse
-# plane has no axis. The 1-D solver must reflect odd-parity variables across
-# r = 0, pin S_r = 0 on the first face, and impose the axis-regularity condition
-# π^r_r = π^φ_φ; none of that has a 2-D analogue. All four sides are plain
-# outflow (zero-gradient) copies.
-#
-# `:periodic` is provided for the sound-wave benchmark (gate G3), where outflow
-# would pollute a travelling wave.
-# ==============================================================================
+# The transverse plane has no axis, so all four sides are plain outflow (zero-gradient)
+# copies. `:periodic` serves the sound-wave benchmark.
+
+"""
+    apply_bc_2d!(U, g, L; bc = :outflow)
+
+Fill the ghost cells. `bc` is `:outflow` or `:periodic`.
+"""
 
 function apply_bc_2d!(U::AbstractMatrix, g::Grid2D, L::StateLayout2D; bc::Symbol = :outflow)
     ng = g.nghost
@@ -39,10 +37,9 @@ function apply_bc_2d!(U::AbstractMatrix, g::Grid2D, L::StateLayout2D; bc::Symbol
         return nothing
     end
 
-    # ---- outflow: copy the nearest interior cell outward ----
-    # x faces first, over the full y extent including y-ghosts, then y faces over
-    # the full x extent. Doing x first and then y (rather than the reverse) fills
-    # the corner blocks consistently from the x-edge values.
+    # Outflow copies the nearest interior cell outward. The x faces come first, over the
+    # full y extent with ghosts, then the y faces over the full x extent, so the corner
+    # blocks take the x-edge values.
     @inbounds for k in 1:ng
         for iy in 1:g.Nytot
             iL = lin(g, ng + 1 - k, iy); sL = lin(g, ix0, iy)

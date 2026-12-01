@@ -1,8 +1,4 @@
-# ==============================================================================
-# src/work.jl
-#
-# Work arrays and initialization.
-# ==============================================================================
+# src/work.jl: work arrays
 
 mutable struct Work1D
     yT::Vector{Float64}
@@ -14,7 +10,7 @@ mutable struct Work1D
     P::Vector{Float64}
     n::Vector{Float64}
     e::Vector{Float64}
-    ok::BitVector
+    ok::Vector{Bool}          # not a BitVector: threads write single entries
 
     x0_yT::Vector{Float64}
     x0_phi::Vector{Float64}
@@ -33,8 +29,8 @@ mutable struct Work1D
     U1::Matrix{Float64}
     U2::Matrix{Float64}
 
-    bad::BitVector
-    bad_tmp::BitVector
+    bad::Vector{Bool}
+    bad_tmp::Vector{Bool}
 
     tmpFL::Vector{Vector{Float64}}
     tmpFR::Vector{Vector{Float64}}
@@ -72,36 +68,25 @@ mutable struct Work1D
     amax_tls::Vector{Float64}
     kmax_tls::Vector{Float64}
 
-    # Previous-substep charm fugacity α (analogous to y_prev) for the temporal part of the
-    # covariant Navier–Stokes drive ∇^⟨r⟩α = u_τ²∂rα + u^r u^τ ∂τα in the diffusion relaxation.
-    # This is part of Fluidum's covariant gradient projection — required for FiVo's first-order
-    # diffusion to match Fluidum's IS2 charm current (≈2× under-driven without the ∂τα term).
+    # α of the previous step, for the ∂τα part of ∇^⟨r⟩α = u_τ² ∂rα + u^r u^τ ∂τα
     alpha_prev::Vector{Float64}
 
-    # Previous-step temperature, for the ∂_τT of the consistent first moment's sources
-    # (`consistent_fm`, 2026-09-11): the pressure-gradient T channel and D ln h need DT.
-    # NaN-seeded like alpha_prev; the ∂_τT pieces are dropped on the first step.
+    # T of the previous step, for the ∂_τT in the sources of `consistent_fm`
     T_prev::Vector{Float64}
 
-    # ∂_τ u^r, built once per relaxation substep from (y, y_prev) and then shared by the
-    # charge and viscous blocks, which used to recompute it independently.  Held as its
-    # own field because it is band-limited before use when `dtau_u_smooth_len > 0` — see
-    # the long note in `relax_dissipative!` (src/dissipation.jl) for why a raw pointwise
-    # ∂_τ u^r is short-wavelength unstable in an operator-split scheme.
+    # ∂_τ u^r, built once per relaxation step and used by the charge and viscous blocks
     durdtau::Vector{Float64}
     durdtau_tmp::Vector{Float64}
 end
 
 function make_work(U)
     Nvars, Ntot = size(U)
-    # Cover the full thread-id range (default + interactive pools), since
-    # Threads.@threads may schedule onto the interactive thread (threadid() can
-    # exceed Threads.nthreads()).  Under-sizing here BoundsErrors the threaded loops.
+    # `Threads.@threads` may run on the interactive thread, so threadid() can exceed nthreads().
     nt = Threads.nthreads() + Threads.nthreads(:interactive)
     return Work1D(
-        # yT, phi, mu, alpha, y, y_prev — y_prev NaN-seeded: no ∂_τu^r on the first step
+        # yT, phi, mu, alpha, y, y_prev. NaN in y_prev means there is no previous step yet.
         zeros(Ntot), zeros(Ntot), zeros(Ntot), zeros(Ntot), zeros(Ntot), fill(NaN, Ntot),
-        zeros(Ntot), zeros(Ntot), zeros(Ntot), falses(Ntot),
+        zeros(Ntot), zeros(Ntot), zeros(Ntot), fill(false, Ntot),
 
         fill(log(0.25), Ntot), zeros(Ntot), zeros(Ntot),
 
@@ -118,8 +103,8 @@ function make_work(U)
         similar(U),
         similar(U),
 
-        falses(Ntot),
-        falses(Ntot),
+        fill(false, Ntot),
+        fill(false, Ntot),
 
         [zeros(Nvars) for _ in 1:nt],
         [zeros(Nvars) for _ in 1:nt],
@@ -156,15 +141,13 @@ function make_work(U)
         fill(false, nt),
         fill(1e-30, nt),
         fill(0.0, nt),
-        fill(NaN, Ntot),   # alpha_prev — NaN marks "no previous substep yet" (∂τα term skipped then)
-        fill(NaN, Ntot),   # T_prev — same convention, for the consistent first moment's ∂τT
-        zeros(Ntot), zeros(Ntot),   # durdtau, durdtau_tmp — rebuilt every relaxation substep
+        fill(NaN, Ntot),   # alpha_prev
+        fill(NaN, Ntot),   # T_prev
+        zeros(Ntot), zeros(Ntot),   # durdtau, durdtau_tmp
     )
 end
 
-# ------------------------------------------------------------
-# Primitive cache builder (for dt-from-work correctness at t=τ0)
-# ------------------------------------------------------------
+# --- fill the primitive cache from U, needed for the first time step ---
 function prime_work_from_U!(work::Work1D, U, grid, τ, model::IdealDiffViscModel)
     L   = layout(model)
     eos = model.eos
@@ -211,7 +194,7 @@ function prime_work_from_U!(work::Work1D, U, grid, τ, model::IdealDiffViscModel
             work.x0_phi[i] = work.phi[i]
             work.x0_y[i]   = work.y[i]
         else
-            # consistent vacuum fallback
+            # vacuum state
             Tv = T_MIN
             μv = 0.0
             Pv, _, ev = eos_Pne(Tv, μv, eos)
@@ -229,14 +212,14 @@ function prime_work_from_U!(work::Work1D, U, grid, τ, model::IdealDiffViscModel
 
             work.vC[i]    = 0.0
 
-            # Reset Newton initial guess caches to safe values.
+            # reset the initial guess of the Newton solver
             work.x0_yT[i]  = work.yT[i]
             work.x0_phi[i] = 0.0
             work.x0_y[i]   = 0.0
         end
     end
 
-    # axis symmetry cache (safe even for ghosts)
+    # the axis cell starts from u^r = 0
     i0 = grid.nghost + 1
     work.y[i0]  = 0.0
     work.vC[i0] = 0.0

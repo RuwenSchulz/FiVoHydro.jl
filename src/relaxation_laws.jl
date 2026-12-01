@@ -1,31 +1,18 @@
-# ==============================================================================
-# src/relaxation_laws.jl — reference implementation of the scalar MIS relaxation laws.
-#
-# Not a solver hook. `relax_dissipative!` (src/dissipation.jl) does not dispatch through these
-# functions: it discretises the same laws inline with backward Euler plus the advective / λ_NN /
-# projected-derivative couplings and the stabilizers. What lives here is the exact exponential
-# solution of the bare operator-split laws
-#     τn uτ dν/dτ + (1 + δ θ) ν = ν_NS,   τΠ uτ dΠ/dτ + Π = Π_NS,   τπ uτ dπ/dτ + (1 + δπ θ) π = π_NS,
-# used as the analytic reference by FiVoBenchmark/bench_diffusion.jl (B2: "IS relaxation reproduces
-# the analytic exponential") and by test/runtests.jl (pins that the solver's backward-Euler update
-# and this exact form are discretisations of one ODE). Editing this file changes no production
-# result; to change the relaxation equations edit `relax_dissipative!`.
-# ==============================================================================
+# src/relaxation_laws.jl: exact solutions of the scalar relaxation equations
+#     τn uτ dν/dτ + (1 + δ θ) ν = ν_NS,   τΠ uτ dΠ/dτ + Π = Π_NS,   τπ uτ dπ/dτ + (1 + δπ θ) π = π_NS.
+# They are references for the tests and benchmarks. The solver does not call them: it integrates
+# these equations with backward Euler and more couplings in `relax_dissipative!` (src/dissipation.jl).
 
 abstract type RelaxationLaw end
 
-"""Default MIS-like relaxation law (exact exponential relaxation to Navier–Stokes targets).
-
-This matches the current solver behavior:
-- diffusion: ν relaxes to ν_NS = -κ uτ^2 ∂r α with optional δ term
-- bulk: Π relaxes to Π_NS = -ζ θ
-- shear: evolve independent mixed (πφ, πη), reconstruct πr by tracelessness
+"""
+Exact exponential relaxation towards the Navier–Stokes values ν_NS = -κ uτ² ∂r α,
+Π_NS = -ζ θ and π_NS, with all coefficients held fixed during the step. For the shear the mixed
+components (π^φ_φ, π^η_η) are updated and π^r_r follows from tracelessness.
 """
 struct DefaultRelaxationLaw <: RelaxationLaw end
 
-# ------------------------------------------------------------
-# Diffusion
-# ------------------------------------------------------------
+# --- diffusion ---
 @inline function relaxation_update_nur_phys(::DefaultRelaxationLaw;
     νold_phys::Float64,
     νNS_phys::Float64,
@@ -36,11 +23,10 @@ struct DefaultRelaxationLaw <: RelaxationLaw end
     θ::Float64,
     uτ::Float64,
 )
-    # Exact exponential relaxation for: τn uτ dν + ν + δ ν θ = ν_NS (+ transport)
-    # Hold (ν_NS, τn, δ, θ, uτ) fixed during the substep.
+    # τn uτ dν/dτ + (1 + δ θ) ν = ν_NS, after the transport increment `adv_src`
     τeff = posden(τn * uτ)
     g = 1 + δ * θ
-    g = max(g, 1e-12)  # enforce damping even if coefficients get noisy
+    g = max(g, 1e-12)  # keeps the relaxation damping
 
     νpre = νold_phys + adv_src
     νeq  = νNS_phys / g
@@ -48,9 +34,7 @@ struct DefaultRelaxationLaw <: RelaxationLaw end
     return νeq + (νpre - νeq) * exp(-x)
 end
 
-# ------------------------------------------------------------
-# Bulk
-# ------------------------------------------------------------
+# --- bulk ---
 @inline function relaxation_update_Pi_phys(::DefaultRelaxationLaw;
     Πold_phys::Float64,
     ΠNS_phys::Float64,
@@ -60,10 +44,8 @@ end
     θ::Float64,
     uτ::Float64,
 )
-    # Exact exponential relaxation for Eq. (6.8):
-    #   τΠ u^μ ∂_μ Π + Π + ζ θ = 0  ⇔  τΠ uτ dΠ + Π = Π_NS, with Π_NS = -ζ θ
-    # During this (operator-split) substep, hold (Π_NS, τΠ, uτ) fixed.
-    _ = θ  # kept for API symmetry with other hooks
+    # τΠ uτ dΠ/dτ + Π = Π_NS, Π_NS = -ζ θ
+    _ = θ  # kept so that the three functions take the same arguments
     τeff = posden(τΠ * uτ)
 
     Πpre = Πold_phys + adv_src
@@ -72,9 +54,7 @@ end
     return Πeq + (Πpre - Πeq) * exp(-x)
 end
 
-# ------------------------------------------------------------
-# Shear (mixed diagonal components)
-# ------------------------------------------------------------
+# --- shear (mixed diagonal components) ---
 @inline function relaxation_update_pi_phi_eta_phys(::DefaultRelaxationLaw;
     πφ_old_phys::Float64,
     πη_old_phys::Float64,
@@ -88,7 +68,7 @@ end
     θ::Float64,
     uτ::Float64,
 )
-    # Exact exponential relaxation for: τπ uτ dπ + π + δπ π θ = π_NS (+ transport)
+    # τπ uτ dπ/dτ + (1 + δπ θ) π = π_NS
     τeff = posden(τπ * uτ)
     g = 1 + δπ * θ
     g = max(g, 1e-12)

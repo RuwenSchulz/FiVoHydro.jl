@@ -1,60 +1,35 @@
-# ==============================================================================
-# src2d/terms2d.jl — switch individual terms of the 2+1D equations on and off,
-# and print the equations a model actually integrates.
+# src2d/terms2d.jl — switches of single terms, and printing of the equations.
 #
-# Two kinds of switch exist in the 2-D model, and this file is the one place
-# that lists both:
+# Sectors and second-order coefficients are fields of `IdealDiffVisc2DModel` (`enable_shear`,
+# `deltaShear_factor = 0` to drop δ_ππ, `shear_projected_deriv`, `relax_advect_nu`, …). Terms
+# inside the charm closures and the vorticity coupling of the shear are switched by `Terms`
+# (src/terms.jl, shared with the 1+1D solvers), one Bool per term, carried as `model.terms`. The
+# vorticity couplings are off by default.
 #
-#   * sector and numerics knobs that are fields of `IdealDiffVisc2DModel`
-#     (`enable_shear`, `deltaShear_factor = 0` to drop δ_ππ, `shear_projected_deriv`,
-#     `relax_advect_nu`, …). They predate this file and every gate uses them, so
-#     they stay where they are — a second knob for the same term would be a trap.
-#
-#   * term switches inside the closures, which had none: the consistent
-#     first moment was all-or-nothing, and so was every one of the ~ten terms of
-#     the consistent second moment. Those live in `Terms` (src/terms.jl, shared
-#     with the 1+1D solvers since 2026-09-11; `Terms2D` is its alias here), one
-#     Bool per term, carried by the model as `model.terms`. That file also has
-#     the presets (`:homogeneous`, `:full`, `:none`) and `without(ingredients…)`.
-#
-# Defaults reproduce the equations as they stood when the switches were added
-# (2026-09-10), bit for bit — the switch is read as `on ? term : 0.0`, so with
-# every switch on the arithmetic is the same expression in the same order. Two
-# fields are not of that kind:
-#   * `m2_vorticity` (default off) — a term the derivation contains and neither
-#     2-D code carried; off so that turning it on is a decision.
-#   * `m2_projector` (default on) — the Δ-projector on the second moment's
-#     comoving derivative, which was missing (a bug, not a choice; see
-#     hq_consistent_m2_2d.jl). Off reproduces the pre-2026-09-10 rows exactly.
-#
-# Usage:
 #     m = build_model_2d(; enable_diff = true, consistent_fm = true,
 #                          terms = (fm_inertial = false,))        # or :homogeneous,
 #     show_equations(m)                                           # or without(:acceleration)
 #
-# The equations themselves, term by term with their provenance and gates:
-# EQUATIONS2D.md.
-# ==============================================================================
+# The equations are in docs/equations2d.md.
 
 """
     Terms2D
 
-Alias of the shared `Terms` (src/terms.jl) — the per-term switches, now one type
-for the 1+1D and 2+1D solvers. Pass any spec as `build_model_2d(; terms = …)`:
+Alias of the shared `Terms` (src/terms.jl), the switches of single terms. Pass any spec as
+`build_model_2d(; terms = …)`:
 
     terms = :homogeneous
     terms = without(:vorticity, :acceleration)
     terms = (fm_inertial = false, m2_vorticity = true)
 
-Field list, sectors and ingredients: `show_terms()`, or `show_equations(model)`.
+`show_terms()` lists the fields, sectors and ingredients.
 """
 const Terms2D = Terms
 
 """
     TERMS_2D
 
-`(name, sector, what)` for every `Terms` field, in field order — `TERM_REGISTER`
-without the ingredient column, in the shape `show_equations` and gate Gt1 read.
+`(name, sector, what)` for every `Terms` field in field order, from `TERM_REGISTER`.
 """
 const TERMS_2D = Tuple((n, s, w) for (n, s, _, w) in TERM_REGISTER)
 
@@ -62,9 +37,8 @@ const TERMS_2D = Tuple((n, s, w) for (n, s, _, w) in TERM_REGISTER)
     sector_on_2d(; enable_diff, consistent_fm, consistent_m2, enable_shear)
         -> (sector::Symbol -> Bool)
 
-Which term sectors a 2-D model will carry, from the flags `build_model_2d`
-receives — so `terms` can be resolved before the model exists. (For a built
-model the same map is `s -> getfield(model, s)`.)
+Which term sectors a 2-D model will carry, from the flags that `build_model_2d` receives. For a
+built model the same map is `s -> getfield(model, s)`.
 """
 function sector_on_2d(; enable_diff::Bool = false, consistent_fm::Bool = false,
                         consistent_m2::Bool = false, enable_shear::Bool = false)
@@ -75,35 +49,29 @@ end
 """
     terms2d(spec; sector_on = _ -> true) -> Terms
 
-Normalise what a caller passes as `terms` (`resolve_terms`, src/terms.jl): a
-`Terms`, a preset `Symbol`, or a `NamedTuple` of `preset` / `without` / `with` /
-term names. An unknown name is an error that lists the valid ones (a typo must not
-silently leave a term on).
+Normalise what a caller passes as `terms` (`resolve_terms`, src/terms.jl): a `Terms`, a preset
+`Symbol`, or a `NamedTuple` of `preset` / `without` / `with` / term names. An unknown name is an
+error that lists the valid ones.
 """
 terms2d(x; sector_on = _ -> true) = resolve_terms(x; sector_on)
 
 """
     check_terms_2d(model)
 
-Refuse a term switch that cannot act: a term turned off (or, for a default-off
-term, turned on) whose sector is disabled. Called from `reject_unwired_knobs_2d`,
-i.e. from `build_model_2d` and at `run_sim_2d!` entry.
+Refuse a term switch whose sector is disabled. Called from `reject_unwired_knobs_2d`.
 """
 check_terms_2d(m) = check_terms(m.terms, s -> getfield(m, s); solver = "Terms2D")
 
-# ------------------------------------------------------------------------------
-# show_equations
-# ------------------------------------------------------------------------------
+# ---- show_equations ----
 
 _mark(b::Bool) = b ? "[x]" : "[ ]"
 
 """
     show_equations([io,] model)
 
-Print the equations `model` integrates — every sector and every switchable term,
-marked `[x]` when carried and `[ ]` when not, with the knob that controls it.
-Conventions (Milne `(τ,x,y,η)`, `D = u^μ∂_μ`, `θ = ∇_μu^μ`, `a^μ = Du^μ`,
-`X^⟨μ⟩ = Δ^μ_ν X^ν`) and the derivations: EQUATIONS2D.md.
+Print the equations that `model` integrates: every sector and every switchable term, marked `[x]`
+when carried and `[ ]` when not, with the switch that controls it. docs/equations2d.md has the
+conventions.
 """
 show_equations(m) = show_equations(stdout, m)
 function show_equations(io::IO, m)

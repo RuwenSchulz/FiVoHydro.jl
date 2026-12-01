@@ -1,28 +1,15 @@
-# ==============================================================================
 # src2d/reconstruction2d.jl — MUSCL reconstruction in (yT, φ, u^x, u^y).
 #
-# Counterpart of src/reconstruction.jl, which reconstructs (yT, φ, y=asinh u^r).
-# Reconstructing the velocity components rather than a rapidity is the same
-# choice made in primrec2d.jl and for the same reason: a 2-D rapidity would need
-# a magnitude and an angle, and the angle is undefined at u = 0.
-#
-# The scheme is unsplit: x and y slopes are built independently on the same cell
-# data and both flux divergences are summed into one dU per RK stage. That is the
-# structure `Julia/FiVo2DIdeal.jl` already validates on the 2-D
-# Riemann and cylindrical-explosion benchmarks.
-#
-# Directions are handled by stride over the flat index: +1 steps in y (contiguous),
-# +Nytot steps in x. See grid2d.jl.
-# ==============================================================================
+# The scheme is unsplit: x and y slopes are built on the same cell data, and both flux
+# divergences enter one dU per RK stage. A direction is a stride of the flat index, +1 in y and
+# +Nytot in x.
 
 """
     reconstruct_muscl_2d!(UL, UR, σ, yT, φ, ux, uy, g, dir)
 
-Fill face states for every face normal to `dir`. `UL[:,i]` / `UR[:,i]` are the
-left and right states of the face between cell `i` and cell `i + stride`.
-
-Cells without a full 5-point stencil in `dir` fall back to piecewise-constant,
-mirroring the 1-D guard `i <= ng+1 || i >= Ntot-ng-1`.
+Face states for every face normal to `dir`. `UL[:,i]` and `UR[:,i]` are the left and right
+states of the face between cell `i` and cell `i + stride`. Faces on the domain boundary and in
+the ghost layers are piecewise constant.
 """
 function reconstruct_muscl_2d!(UL::AbstractMatrix, UR::AbstractMatrix, σ::AbstractMatrix,
                                yT::Vector{Float64}, φ::Vector{Float64},
@@ -86,8 +73,7 @@ function reconstruct_muscl_2d!(UL::AbstractMatrix, UR::AbstractMatrix, σ::Abstr
             UR[3,i] = ux[ip] - 0.5*σ[3,ip]
             UR[4,i] = uy[ip] - 0.5*σ[4,ip]
 
-            # Monotonicity clamp to local neighbour bounds — the 1-D code's
-            # guard against admissible-but-wrong MUSCL wiggles.
+            # Clamp to the neighbour values, so that the face state stays monotone.
             UL[1,i] = clamp(UL[1,i], min(yT[im],yT[i],yT[ip]), max(yT[im],yT[i],yT[ip]))
             UL[2,i] = clamp(UL[2,i], min(φ[im], φ[i], φ[ip]),  max(φ[im], φ[i], φ[ip]))
             UL[3,i] = clamp(UL[3,i], min(ux[im],ux[i],ux[ip]), max(ux[im],ux[i],ux[ip]))

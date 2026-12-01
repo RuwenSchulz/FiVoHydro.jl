@@ -1,6 +1,4 @@
-# =========================
-# src/io.jl — CSV/JLD2 snapshot writing, initial-profile interpolants, spline export
-# =========================
+# src/io.jl: snapshots (CSV, JLD2), initial profiles and spline export
 
 using CSV
 using Tables
@@ -33,20 +31,15 @@ const SPLINE_EXPORT_EXCLUDED_FIELDS = Set([
     :Sr,
 ])
 
-# Depends on: T_MIN, smoothstep01_5
 
 """
-Load initial profiles from CSV with columns:
-    - Required: r, T0, and either alpha0 (if fugacity_kind=:alpha) or lambda0 (if :lambda).
-    - Optional: one of nu_r0 / nu_r (physical) or nur0 / nur (stored sign convention).
+    load_initial_interpolants(csvfile; fugacity_kind, taper_width, interp_kind, interp_dr, ...)
+        -> (itpT, itpF, itpNurStored, rmax_data)
 
-Returns:
-    itpT(rr)::Float64, itpF(rr)::Float64, itpNurStored(rr)::Float64, rmax_data::Float64
-with a smooth taper to vacuum over taper_width near rmax_data.
-
-Notes:
-    - If the CSV provides physical nu_r (nu_r0/nu_r), it is converted to stored via stored_from_phys.
-    - If no diffusion-current column is present, itpNurStored(rr) returns 0.0.
+Read initial profiles from a CSV with the columns `r`, `T0` and `alpha0` (`fugacity_kind = :alpha`) or
+`lambda0` (`:lambda`), and optionally the diffusion current as `nu_r0`/`nu_r` (physical) or
+`nur0`/`nur` (stored sign convention). Returns functions of r with a smooth taper to vacuum over
+`taper_width` before `rmax_data`. `itpNurStored` gives the stored value, or 0.0 without a column.
 """
 function load_initial_interpolants(csvfile::AbstractString;
                                   fugacity_kind::Symbol = :alpha,
@@ -56,21 +49,19 @@ function load_initial_interpolants(csvfile::AbstractString;
                                   dup_r_tol::Float64 = 0.0,
                                   strict_csv::Bool = true)
 
-    # Parse strictly for consistency (fail fast on malformed / non-numeric entries)
     types = Dict{Symbol,Type}(:r => Float64, :T0 => Float64)
     if fugacity_kind == :alpha
         types[:alpha0] = Float64
     elseif fugacity_kind == :lambda
         types[:lambda0] = Float64
     end
-    # Optional diffusion-current columns (ignored if not present in the file).
+    # optional diffusion-current columns
     types[:nu_r0] = Float64
     types[:nu_r]  = Float64
     types[:nur0]  = Float64
     types[:nur]   = Float64
 
-    # `validate=false` lets us provide type hints for optional columns
-    # without erroring when they are absent from the CSV.
+    # `validate=false` allows types for columns that are absent.
     df = Tables.columntable(CSV.File(csvfile; types=types, strict=strict_csv, validate=false))
     @assert haskey(df, :r)
     @assert haskey(df, :T0)
@@ -88,8 +79,7 @@ function load_initial_interpolants(csvfile::AbstractString;
         error("fugacity_kind must be :alpha or :lambda")
     end
 
-    # Optional: diffusion current profile.
-    # Convention: return an interpolant for the stored value (matches state storage).
+    # diffusion current in the stored convention
     nur_stored = zeros(Float64, length(r))
     have_nur = false
     if haskey(df, :nu_r0)
@@ -122,8 +112,7 @@ function load_initial_interpolants(csvfile::AbstractString;
         nur_stored = nur_stored[p]
     end
 
-    # Drop duplicate r entries (keep first). Optionally tolerate near-equal duplicates.
-    # NOTE: duplicates make the profile non-single-valued in r and will otherwise break gridded interpolation.
+    # Drop duplicate r, keeping the first, because the interpolation needs a single-valued profile.
     keep = trues(length(r))
     ndups = 0
     tol = max(dup_r_tol, 0.0)
@@ -158,7 +147,7 @@ function load_initial_interpolants(csvfile::AbstractString;
         end
     end
 
-    # Base gridded interpolation over the raw (possibly non-uniform) CSV abscissae.
+    # linear interpolation on the points of the CSV
     itpT_lin = interpolate((r,), T0, Gridded(Linear()))
     itpF_lin = interpolate((r,), f0, Gridded(Linear()))
     itpNur_lin = interpolate((r,), nur_stored, Gridded(Linear()))
@@ -167,12 +156,10 @@ function load_initial_interpolants(csvfile::AbstractString;
     itpF0 = itpF_lin
     itpNur0 = itpNur_lin
 
-    # Optional: resample onto a uniform grid and build a cubic B-spline interpolant.
-    # This makes first/second derivatives far more meaningful than with piecewise-linear data,
-    # at the cost of introducing a smooth approximation.
+    # Cubic B-spline on a uniform grid. Its derivatives are smooth, but it approximates the data.
     if interp_kind == :cubic
         dr = if interp_dr === nothing
-            # Robust default spacing.
+            # median spacing
             dif = diff(r)
             isempty(dif) ? (rmax_data - rmin_data) : median(dif)
         else
@@ -187,7 +174,6 @@ function load_initial_interpolants(csvfile::AbstractString;
         Fu = [Float64(itpF_lin(x)) for x in ru]
         Nu = [Float64(itpNur_lin(x)) for x in ru]
 
-        # Build cubic B-splines on a uniform grid.
         itpT_bs = scale(interpolate(Tu, BSpline(Cubic(Line(OnGrid())))), ru)
         itpF_bs = scale(interpolate(Fu, BSpline(Cubic(Line(OnGrid())))), ru)
         itpNur_bs = scale(interpolate(Nu, BSpline(Cubic(Line(OnGrid())))), ru)
@@ -196,7 +182,6 @@ function load_initial_interpolants(csvfile::AbstractString;
         itpF0 = itpF_bs
         itpNur0 = itpNur_bs
     elseif interp_kind == :linear
-        # keep defaults
     else
         error("interp_kind must be :linear or :cubic; got $(interp_kind)")
     end
@@ -205,7 +190,7 @@ function load_initial_interpolants(csvfile::AbstractString;
     f_vac   = (fugacity_kind == :alpha) ? 0.0 : 1.0
 
     tw   = max(taper_width, 0.0)
-    # Ensure taper does not start before available data range.
+    # the taper starts inside the data
     r_t0 = max(rmax_data - tw, rmin_data)
     inv_tw = safe_inv(tw)
 
@@ -240,7 +225,6 @@ function load_initial_interpolants(csvfile::AbstractString;
     end
 
     itpNurStored = function (rr::Float64)
-        # Vacuum value is always 0.0.
         if rr <= rmin_data
             return itpNur0(rmin_data)
         elseif rr <= rmax_data
@@ -272,7 +256,13 @@ function clear_dir!(dir::AbstractString; also_meta::Bool = true)
     return nothing
 end
 
-function write_badmask_csv(fname::AbstractString, bad::BitVector, grid::Grid1D)
+"Directory of the spline bundle of a run: `../../Plot/splines` seen from this file if it exists, else `outdir`."
+function default_splines_dir(outdir::AbstractString)
+    d = normpath(joinpath(@__DIR__, "..", "..", "Plot", "splines"))
+    return isdir(d) ? d : outdir
+end
+
+function write_badmask_csv(fname::AbstractString, bad::AbstractVector{Bool}, grid::Grid1D)
     mkpath(dirname(fname))
     ng = grid.nghost
     Ntot = length(bad)
@@ -288,10 +278,8 @@ function write_badmask_csv(fname::AbstractString, bad::BitVector, grid::Grid1D)
     return nothing
 end
 
-# The two routines below are kept “as-is” to avoid solver coupling changes.
-# They assume `layout(model)`, `cons_to_prim(Uv, τ, model)`, and `charge_integral_Dtau(U, grid, model)`
-# exist in the same module (they can be defined later).
-function write_snapshot_csv(fname, U, grid, τ, model)
+# Needs `layout(model)` and `charge_integral_Dtau(U, grid, model)` from the solver module.
+function write_snapshot_csv(fname, U, grid, τ, model; work = nothing)
     dir = dirname(fname)
     if !isempty(dir) && !isdir(dir)
         mkpath(dir)
@@ -307,7 +295,7 @@ function write_snapshot_csv(fname, U, grid, τ, model)
     Dtau = Vector{Float64}(undef, Np)
     Sr   = Vector{Float64}(undef, Np)
     EE   = Vector{Float64}(undef, Np)
-    nur  = Vector{Float64}(undef, Np)   # stored (sign convention)
+    nur  = Vector{Float64}(undef, Np)   # stored
     nu_r = Vector{Float64}(undef, Np)   # physical
 
     uτv  = Vector{Float64}(undef, Np)
@@ -340,8 +328,8 @@ function write_snapshot_csv(fname, U, grid, τ, model)
     Threads.@threads for i in (ng+1):(size(U,2)-ng)
         j = i - ng
 
-        # New: no @view, use your no-view helper
-        prim = cons_to_prim_col(U, i, grid.rC[i], τ, model)
+        guess = work === nothing ? nothing : (work.yT[i], work.phi[i], work.y[i])
+        prim = cons_to_prim_col(U, i, grid.rC[i], τ, model; guess = guess)
 
         uτ = sqrt(1 + prim.ur^2)
         vv = safe_div(prim.ur, uτ)
@@ -355,7 +343,6 @@ function write_snapshot_csv(fname, U, grid, τ, model)
             nur_stored = (L.hasNur ? U[L.iNur, i] : 0.0)
             nur[j]  = nur_stored
 
-            # Physical diffusion current component ν^r
             nur_phys = phys_from_stored(nur_stored)
             nu_r[j] = nur_phys
 
@@ -377,8 +364,7 @@ function write_snapshot_csv(fname, U, grid, τ, model)
             P[j]     = prim.P
             ok[j]    = prim.ok
 
-                 # Charge current components (Milne coordinates, 1+1D radial):
-                 # u^μ = (u^τ, u^r), ν^μ orthogonal to u^μ -> ν^τ = (u^r/u^τ) ν^r.
+                 # current components, with ν^τ = (u^r/u^τ) ν^r from u·ν = 0
                  uτv[j] = uτ
                  nuτ = (uτ <= 0) ? 0.0 : (prim.ur / uτ) * nur_phys
                  nu_τ[j] = nuτ
@@ -412,9 +398,7 @@ function write_snapshot_csv(fname, U, grid, τ, model)
 end
 
 
-# -----------------------------------------------------------------------------
-# Langevin-style JLD2 outputs from snapshot_tau_*.csv
-# -----------------------------------------------------------------------------
+# --- JLD2 bundles from snapshot_tau_*.csv ---
 
 _is_snapshot_csv(path::AbstractString) = startswith(basename(path), "snapshot_tau_") && endswith(path, ".csv") && !endswith(path, "_meta.csv")
 
@@ -457,7 +441,7 @@ function _load_snapshot_cols(path::AbstractString)
     r_sorted, p = _sorted_by_r(tbl.r)
     τ = Float64(first(tbl.tau))
 
-    # Prefer physical columns if present; otherwise reconstruct from stored nur + n, ur.
+    # physical columns if present, otherwise from the stored nur, n and ur
     ncol  = haskey(tbl, :n)  ? Float64.(tbl.n)[p]  : fill(0.0, length(r_sorted))
     urcol = haskey(tbl, :ur) ? Float64.(tbl.ur)[p] : error("Missing column :ur in $path")
 
@@ -510,7 +494,7 @@ function _load_snapshot_cols(path::AbstractString)
     numeric_cols[:tau_n] = tau_n_col
     numeric_cols[:Phi] = Phi_col
 
-    # Canonicalize FiVo viscous-field names to the names consumed by plot_splines.jl.
+    # names that the plotting scripts read
     if haskey(numeric_cols, :piEta)
         numeric_cols[:pietaeta] = numeric_cols[:piEta]
     end
@@ -518,7 +502,7 @@ function _load_snapshot_cols(path::AbstractString)
         numeric_cols[:piphiphi] = numeric_cols[:piPhi]
     end
 
-    # Backfill only non-excluded fields that the plotter can consume.
+    # fields that the plotting scripts expect
     npts = length(r_sorted)
     for name in (:alpha, :phi, :tau_diff)
         haskey(numeric_cols, name) || (numeric_cols[name] = fill(0.0, npts))
@@ -536,9 +520,8 @@ end
 """
     write_hydro_currents_jld2(snapshot_dir; outdir=snapshot_dir, tag="") -> path
 
-Builds Langevin-style current arrays from FiVoHydro `snapshot_tau_*.csv` files and
-        writes a JLD2 file with keys:
-    r, tau, Jau, Jr, n, nu_r, kappa, tau_n, Phi
+Collect the currents of the `snapshot_tau_*.csv` files in one JLD2 file with the keys
+`r, tau, Jau, Jr, n, nu_r, kappa, tau_n, Phi` (`Jau` is J^τ).
 """
 function write_hydro_currents_jld2(
     snapshot_dir::AbstractString;
@@ -597,7 +580,7 @@ function write_hydro_currents_jld2(
     tag_part = isempty(tag) ? "" : "_" * replace(tag, r"\s+" => "_")
     fpath = joinpath(outdir, "hydro_currents$(tag_part)_$(ts).jld2")
 
-    # Match Langevin naming: Jau == J^\tau
+    # `Jau` is the name that the Langevin code reads for J^τ
     jldsave(
         fpath;
         r = r0,
@@ -617,10 +600,9 @@ end
 """
     write_hydro_currents_splines_jld2(snapshot_dir; outdir=snapshot_dir, filename="hydro_currents_splines.jld2") -> path
 
-Writes a single JLD2 containing both current grids and Spline2D objects.
-In addition to the historical current fields, this exports all numeric columns present in
-the FiVo `snapshot_tau_*.csv` files as `<name>_grid` and, when possible, `<name>_spline`.
-This includes fields such as `T`, `ur`, `alpha`, `Pi`, `piR`, `piEta`, `piPhi`, and others.
+Write one JLD2 file with `<name>_grid` and, when the data are finite, `<name>_spline` (a `Spline2D` in
+r and τ) for every numeric column of the `snapshot_tau_*.csv` files except those in
+`SPLINE_EXPORT_EXCLUDED_FIELDS`. The shear is written as `pietaeta` and `piphiphi`.
 """
 function write_hydro_currents_splines_jld2(
     snapshot_dir::AbstractString;
@@ -670,8 +652,7 @@ function write_hydro_currents_splines_jld2(
     τgrid = Float64.(τs[pt])
     field_grids = Dict{Symbol,Matrix{Float64}}(name => field_mats[name][:, pt] for name in field_names)
 
-    # Dierckx requires: length(x) > kx and length(y) > ky.
-    # For short test runs (few snapshots) we still want this routine to be safe.
+    # Dierckx needs more points than the spline degree, also for a run with few snapshots.
     Nr_eff = length(r0)
     Nt_eff = length(τgrid)
     kx_eff = min(kx, Nr_eff - 1)
@@ -718,7 +699,7 @@ function write_hydro_currents_splines_jld2(
         payload["$(name)_spline"] = get(field_splines, name, nothing)
     end
 
-    # Match the plotter contract: canonical field names plus the alpha unicode alias.
+    # `α` is an alias of `alpha`
     if haskey(field_grids, :alpha)
         payload["α_grid"] = field_grids[:alpha]
         payload["α_spline"] = get(field_splines, :alpha, nothing)

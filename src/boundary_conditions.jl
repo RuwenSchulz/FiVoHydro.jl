@@ -1,6 +1,4 @@
-# ------------------------------------------------------------
-# Boundary conditions
-# ------------------------------------------------------------
+# --- boundary conditions ---
 function apply_bc!(U, grid, τ, model::IdealDiffViscModel)
     L    = model.layout
     ng   = grid.nghost
@@ -15,17 +13,15 @@ function apply_bc!(U, grid, τ, model::IdealDiffViscModel)
     end
 
     i0 = ng + 1
-    # Note: S_r is the conserved radial momentum, and cell i0 is at r = dr/2, not r = 0. Zeroing it
-    # imposes u^r = 0 half a cell off the axis and throws away an O(dr) quantity. See
-    # `AXIS_CELL_EXACT` in src/rhs.jl for the measurement and for how to restore the old behaviour.
+    # Cell i0 sits at r = dr/2, where u^r is of order dr, so S_r is kept there. It is zeroed only
+    # when `AXIS_CELL_EXACT` (src/runtime_flags.jl) is off.
     @inbounds if !AXIS_CELL_EXACT
         U[L.iSr, i0] = 0.0
     end
 
-    # Axis regularity for shear: at r=0 symmetry implies transverse isotropy,
-    # i.e. π^r_r = π^φ_φ. With tracelessness this gives 2π^r_r + π^η_η = 0.
-    # We enforce this only at the first physical cell (r=dr/2) to avoid a
-    # spurious left-edge bend in shear profiles.
+    # At r = 0 symmetry gives π^r_r = π^φ_φ, so tracelessness reads 2π^r_r + π^η_η = 0.
+    # It is imposed on the first physical cell only, where the shear profile would otherwise
+    # bend at the axis.
     if L.hasPiR && L.hasPiEta
         @inbounds begin
             piEta_phys = phys_from_stored(U[L.iPiEta, i0])

@@ -1,30 +1,26 @@
-# ==============================================================================
-# src/constants.jl
-#
-# Global constants / knobs + sign convention helpers.
-# Keep this file dependency-free (only Base).
-# ==============================================================================
+# src/constants.jl: global constants and the sign convention of the stored dissipative fields.
+# Depends on Base only.
 
 
 
-# --- physical / unit constants used across modules ---
+# --- units (GeV, fm) ---
 const ħc     = 0.1973269804
 const fmGeV  = 1 / ħc
 const invfmGeV = ħc
 const fmGeV3 = (1 / ħc)^3
 
 
-const T_EOS_MIN = 1e-20  # choose for numerical safety (GeV)
+const T_EOS_MIN = 1e-20  # floor of the equation-of-state evaluation (GeV)
 
-# --- numeric safety knobs ---
+# --- numerical limits (temperatures in GeV) ---
 const T_MIN  = 1e-20
 
 const T_SOLVE_MAX = 10.0
 const Y_CAP       = 10000.0
-const PHI_CAP     = 10000.0     # keeps μ = m + T*φ from exploding
+const PHI_CAP     = 10000.0     # bound on φ = (μ - m)/T
 
 
-# Vacuum / floors
+# Vacuum values and floors
 const E_VAC   = 1e-20
 const D_VAC   = 0.0
 const E_FLOOR = E_VAC
@@ -34,9 +30,9 @@ const DO_MOOD         = true
 const SANITIZE_SCOPE  = :local
 const χ_SrE           = 0.99999999
 
-const TINY = 1e-300  # safely > 0 in Float64
+const TINY = 1e-300  # positive in Float64
 
-# Common “positive denominator” guard (used for τ, r, uτ, T, etc.).
+# Guard for denominators that must be positive (τ, r, uτ, T).
 const EPS_POS = 1e-50
 
 @inline posden(x::Float64) = x > EPS_POS ? x : EPS_POS
@@ -44,9 +40,7 @@ const EPS_POS = 1e-50
 @inline safe_div(a::Float64, b::Float64) = a / posden(b)
 
 
-# ------------------------------------------------------------
-# Primitive recovery status (used by primrec + diagnostics)
-# ------------------------------------------------------------
+# --- status of the primitive recovery (primrec.jl, diagnostics.jl) ---
 
 @enum PrimRecReason::UInt8 begin
 	PRR_UNSET = 0
@@ -62,10 +56,7 @@ const EPS_POS = 1e-50
 end
 
 
-# ------------------------------------------------------------
-# Sign convention knob
-# stored = DISS_SIGN * physical   (DISS_SIGN = ±1)
-# ------------------------------------------------------------
+# --- sign convention: stored = DISS_SIGN * physical, DISS_SIGN = ±1 ---
 const DISS_SIGN = 1.0
 
 @inline phys_from_stored(x::Float64) = DISS_SIGN * x

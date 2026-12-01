@@ -1,43 +1,13 @@
-# ==============================================================================
-# test/test_dissipative_vs_1d.jl — gate G7 (closes P6).
+# test/test_dissipative_vs_1d.jl: the 2+1D solver with shear, bulk and diffusion against the 1-D solver (main.jl)
+# on the initial profile data/initial_profiles_physical.csv.
 #
-# The dissipative sectors against the 1-D production solver, on the production IC,
-# with shear + bulk + diffusion all enabled on both sides at the Pb+Pb operating
-# point. Gate G4 does the same thing for the ideal sector only, and until this
-# gate existed the dissipative sectors had never been compared against an
-# independent solver on a realistic problem — only against derivations, an
-# independently integrated Bjorken ODE, and their own internal consistency.
+# The 2-D fields are averaged over the azimuth on the 1-D radial grid. The differences are evaluated per radial
+# shell, because a global L2 is dominated by the outer shells. There the fields are small and steep, and the 2-D
+# solver has guards that the 1-D solver does not have (vacuum ramp, bulk positivity, E_vac_cut). In the core the
+# two agree to a few percent or better. The 2-D dissipative fields at r ≳ 6 fm (T ≲ 0.19 GeV) are not reliable
+# at this level. T agrees everywhere.
 #
-# ---------------------------------------------------------------------------
-# What this found, and why the assertions are radius-resolved
-#
-# A single global L2 over the fireball is misleading here. Measured at N=200:
-#
-#     field   global L2     r<2      2-4      4-6      6-8
-#     alpha    1.18e-01   5.1e-03  7.8e-03  5.1e-02  2.5e-01
-#     Pi       1.14e-01   4.0e-03  2.3e-02  9.5e-02  1.2e-01
-#     pirr     1.25e-01   3.8e-03  4.1e-02  2.7e-01  4.1e-01
-#     pieta    2.93e-02   4.8e-03  9.2e-03  5.7e-02  1.3e-01
-#     nur      4.87e-02   1.4e-02  1.5e-02  3.3e-02  1.0e-01
-#     (local T: 0.327, 0.308, 0.259, 0.191 — freeze-out is 0.1565)
-#
-# The global number is dominated by the outer shells, where the fields are small,
-# the profile is steepest, and the 2-D solver carries guards the 1-D does not have
-# at all: the density-gated vacuum ramp on the charge sector, the bulk positivity
-# guard, and the E_vac_cut. Those were not optional — without them the 2-D solver
-# does not run on this IC (TWOD_PROGRAM.md §6d-§6e). So a difference there is
-# expected, and asserting a tight global bound would either fail or force the
-# guards out.
-#
-# In the core the agreement is sub-percent to a few percent across every
-# dissipative field, which is the statement worth guarding.
-#
-# Consequence for use: do not quote the 2-D dissipative fields from the outer
-# region (r ≳ 6 fm, T ≲ 0.19 GeV) without further work. The bulk (T) is fine
-# everywhere — 1.4e-3 globally.
-#
-# Run: julia -t auto --project=Julia/FiVoHydro.jl Julia/FiVoHydro.jl/test/test_dissipative_vs_1d.jl
-# ==============================================================================
+# Run: julia -t auto --project=. test/test_dissipative_vs_1d.jl
 
 using Printf
 using Test
@@ -53,8 +23,7 @@ const H = hydro2d
 const IC_CSV = joinpath(_ROOT, "data", "initial_profiles_physical.csv")
 const TAU0 = 0.4;  const TAUF = 2.5;  const RMAX = 20.0
 
-# Pb+Pb production operating point, passed explicitly on both sides so that no
-# default on either side can silently differ.
+# Pb+Pb parameters, passed explicitly on both sides so that the defaults do not matter.
 const DST = 0.1163; const ETAS = 0.10; const TAUSH = 0.2; const DSHEAR = 4/3
 const ZETAS = 0.10; const TAUPI = 15.0
 
@@ -81,9 +50,7 @@ function reference_1d(outdir)
     ur = c("ur")
     return (r = c("r"), tau = c("tau")[1], T = c("T"), alpha = c("alpha"), ur = ur,
             Pi = c("Pi"),
-            # Π^{rr} in the 1-D convention: piR is the LRF amplitude, boosted —
-            # Π^{rr} = (u^τ)² piR (src/shear_tensor.jl; verified in
-            # test_shear2d_algebra.jl "reduces to the 1-D production parametrisation")
+            # piR is the LRF amplitude, so π^{rr} = (u^τ)² piR (src/shear_tensor.jl)
             pirr = [(1 + ur[k]^2)*c("piR")[k] for k in eachindex(ur)],
             pieta = c("piEta"), nur = c("nur"))
 end
@@ -107,8 +74,7 @@ function run_2d(N, τf)
     return g, m, U, res
 end
 
-"""Azimuthally average the 2-D state onto the 1-D radial grid, projecting the
-tensors onto the radial direction so both sides are the same objects."""
+"""Azimuthal average of the 2-D state on the 1-D radial grid, with the tensors projected on the radial direction."""
 function binned_2d(N, ref)
     g, m, U, res = run_2d(N, ref.tau)
     L = m.layout; ng = g.nghost
@@ -135,7 +101,7 @@ function binned_2d(N, ref)
     return S, C, res
 end
 
-"""Relative L2 of (2-D − 1-D) over radial shell [rlo, rhi), scaled by the 1-D rms."""
+"""Relative L2 of (2-D − 1-D) over the radial shell [rlo, rhi), scaled by the 1-D rms, and the number of bins."""
 function shell_err(S, C, ref, k, rlo, rhi)
     num = 0.0; den = 0.0; n = 0
     for j in eachindex(ref.r)
@@ -168,9 +134,7 @@ end
         @printf("  %-7s %10.2e %10.2e %10.2e %10.2e %10.2e\n", String(k), gl, e1, e2, e3, e4)
     end
 
-    # ---- the core is what is guarded (r < 4 fm, T > 0.3 GeV) ----
-    # Bounds are ~2x the measured values, so this is a regression guard, not a
-    # restatement of the measurement.
+    # core, r < 4 fm (bounds are about twice the values found)
     @test core[:T]     < 5e-3
     @test core[:alpha] < 2e-2
     @test core[:ur]    < 5e-2
@@ -178,36 +142,18 @@ end
     @test core[:pirr]  < 8e-2
     @test core[:pieta] < 2e-2
 
-    # ---- nu^r is guarded by convergence, not by a bound at one resolution ----
-    # 2026-09-03: the D8 fix (tau_n was short by g_hq = 6) made nu larger and more
-    # history-dependent, and core[:nur] at N = 200 went 1.5e-2 -> 6.6e-2, over the
-    # old 4e-2 bound. Measured against N, everything else is flat and only nu moves:
-    #
-    #   N     T        alpha    ur       Pi       pirr     nur
-    #   150   6.1e-4   6.8e-3   6.5e-3   2.3e-2   3.8e-2   9.24e-2
-    #   200   7.5e-4   9.9e-3   6.2e-3   2.3e-2   4.2e-2   6.58e-2
-    #   300   8.8e-4   1.2e-2   6.7e-3   2.2e-2   4.1e-2   4.31e-2
-    #   400   8.5e-4   1.2e-2   6.6e-3   2.1e-2   4.2e-2   3.12e-2
-    #
-    # ~first order in dx, and that is not a coincidence: the diffusive flux nu is
-    # taken cell-centred at the faces (`rhs2d.jl:269`) where the ideal fluxes are
-    # reconstructed, so nu is the one field converging at first order while the
-    # others are second (TWOD_PROGRAM.md 6ab, gate Gk part (i)). The 1-D reference
-    # runs at Nr = 800; a coarse 2-D nu compared against it will always show this.
-    #
-    # So the meaningful assertion is that refining closes the gap. A fixed bound at
-    # one N would either fail a correct solver or hide a real regression.
+    # ν^r is cell-centred at the faces in the 2-D solver and converges with first order, while the other fields are
+    # second order. Its test is therefore that refinement reduces the difference.
     S3, C3, res3 = binned_2d(300, ref)
     nur3 = max(shell_err(S3, C3, ref, :nur, 0.0, 2.0)[1],
                shell_err(S3, C3, ref, :nur, 2.0, 4.0)[1])
     @printf("  nu^r core: N=200 %.2e -> N=300 %.2e  (ratio %.2f, dx ratio 1.50)\n",
             core[:nur], nur3, core[:nur]/nur3)
-    @test nur3 < core[:nur]          # refining must help
-    @test nur3 < 5e-2                # and land here at N = 300
+    @test nur3 < core[:nur]
+    @test nur3 < 5e-2                # bound at N = 300
     @test res3.nprimfail < 5_000
 
-    # The bulk must agree everywhere, not only in the core: T carries no guard
-    # that the 1-D lacks, so a global disagreement there would be a real defect.
+    # T must agree everywhere
     glT, _ = shell_err(S, C, ref, :T, 0.0, 1e9)
     @test glT < 5e-3
 

@@ -1,36 +1,14 @@
-# ==============================================================================
-# test/test_bjorken_bulk2d.jl — gate G0b: nonlinear bulk against a semi-analytic
-# reference.
+# test/test_bjorken_bulk2d.jl: the bulk pressure on Bjorken flow in the 2+1D solver, for finite Π/P.
 #
-# The bulk sector's only quantitative check was the sound gate, which is linear:
-# a 1e-4 perturbation about a uniform background. Gubser cannot help — it is
-# conformal, so zeta = 0 there. Nothing tested the bulk relaxation in a regime
-# where Pi is a finite fraction of P and the background is evolving.
+# With u^i = 0 and θ = 1/τ the bulk sector reduces to
 #
-# Bjorken flow does. Transversally uniform, u^i = 0, theta = 1/tau, so the 2-D
-# solver's bulk sector reduces to a closed pair of ODEs:
+#     de/dτ = −(e + P + Π)/τ
+#     dΠ/dτ = (−Π − ζ/τ)/τ_Π
 #
-#     de/dtau  = -(e + P + Pi)/tau
-#     dPi/dtau = ( -Pi - zeta/tau ) / tau_Pi
-#
-# (the code's bulk law is tau_Pi D Pi + Pi = -zeta theta, with no delta_PiPi
-# term - read off dissipation2d.jl rather than assumed). Integrated by RK4 to a
-# tolerance far below the solver's, that is an independent reference.
-#
-# What this tests and what it does not
-#
-# The reference calls the solver's own `bulk_coeffs_2d` for zeta and tau_Pi, so
-# this gate is not a check on those formulas — gate Gs already pins zeta's
-# magnitude and its Lorentzian temperature dependence against sound attenuation
-# to ~1%. What this adds is the nonlinear dynamics those coefficients drive: the
-# implicit relaxation update, its coupling back into the energy equation, and the
-# resulting entropy production, at |Pi|/P up to tens of percent.
-#
-# T is recovered from e by bisection. That is legitimate here because the
-# production EOS carries charm as a pure tracer - dP/dmu = 0 exactly - so e and P
-# depend on T alone and the inversion is one-dimensional. That is asserted below
-# rather than assumed.
-# ==============================================================================
+# (no δ_ΠΠ term). The reference integrates these equations with RK4. It uses the solver's `bulk_coeffs_2d` for ζ
+# and τ_Π, so the test covers the relaxation update and its coupling to the energy equation, and not the
+# coefficients (test_sound2d.jl tests ζ). T is obtained from e by bisection, which is possible because charm
+# does not contribute to P and e in this EOS (tested below).
 
 using Printf
 using Test
@@ -40,15 +18,12 @@ include(joinpath(_ROOT, "main2D.jl"))
 using .hydro2d
 const H = hydro2d
 
-# T0 = 0.30 and tau_f = 6 on purpose: zeta is a Lorentzian peaked at T = 0.175,
-# and Bjorken cooling from 0.30 over tau = 0.4 -> 6 carries the system straight
-# through that peak, so |Pi|/P is O(10%) rather than the O(0.5%) it would be if
-# the run stayed hot. A bulk test that never enters the bulk regime is not one.
+# ζ peaks at T = 0.175 GeV. Cooling from 0.30 GeV over τ = 0.4 to 6 passes through the peak, so |Π|/P is ~10%.
 const T0    = 0.30
 const ALPHA = -4.2
 const TAU0  = 0.4
 
-"""T from e by bisection; valid because dP/dmu = 0 for this EOS (asserted)."""
+"""T from e by bisection, for dP/dμ = 0."""
 function T_of_e(e_target, eos)
     lo, hi = 1e-4, 5.0
     for _ in 1:200
@@ -59,7 +34,7 @@ function T_of_e(e_target, eos)
     return 0.5*(lo+hi)
 end
 
-"""RK4 the Bjorken+bulk pair. Returns e(tau_f), Pi(tau_f), T(tau_f)."""
+"""RK4 integration of the Bjorken equations with bulk pressure. Returns e(τf), Π(τf), T(τf)."""
 function bjorken_bulk_exact(model, τf; n = 400_000)
     eos = model.eos
     P0, n0, e0 = H.eos_Pne(T0, ALPHA*T0, eos)
@@ -95,7 +70,7 @@ function run_solver(ζs, τf; N = 24, CFL = 0.15)
     @assert r.ok
     H.update_primitives_2d!(U, g, r.τ, m, wk)
     ng = g.nghost; i0 = H.lin(g, ng + N÷2, ng + N÷2)
-    # transverse uniformity is part of the statement: nothing may vary in x,y
+    # nothing may vary in x, y
     Tspread = 0.0
     for ix in (ng+1):(ng+g.Nx), iy in (ng+1):(ng+g.Ny)
         i = H.lin(g, ix, iy)
@@ -108,7 +83,7 @@ end
 @testset "G0b — nonlinear bulk on Bjorken flow" begin
     eos = H.LatticeHRGEOS()
 
-    # the inversion T(e) is one-dimensional only if charm is a pure tracer
+    # T(e) is a function of one variable only if charm does not contribute to P and e
     P1, n1, e1 = H.eos_Pne(0.30,  0.0, eos)
     P2, n2, e2 = H.eos_Pne(0.30, -2.0, eos)
     @printf("  dP/dmu = 0 check: P(mu=0) = %.10e vs P(mu=-2) = %.10e  (n = %.3e, %.3e)\n",
@@ -124,15 +99,14 @@ end
         dΠ = abs(r.Π - Πe)/max(abs(Πe), 1e-30)
         @printf("  zeta/s=%.2f | T %.8f vs %.8f (%.2e) | Pi %+.8f vs %+.8f (%.2e) | |Pi|/P = %.4f | x,y spread %.1e\n",
                 ζs, r.T, Te, dT, r.Π, Πe, dΠ, abs(r.Π)/r.P, r.Tspread)
-        @test r.Tspread < 1e-12          # Bjorken must stay transversally uniform
+        @test r.Tspread < 1e-12          # the state must stay transversely uniform
         @test dT < 1e-3
-        # sub-percent at the production timestep (measured 0.52 / 0.75 / 0.16 %);
-        # the CFL scan below shows it is the timestep and converges away.
+        # below 1% at this timestep; the CFL scan below shows that the rest is a timestep error
         @test dΠ < 1e-2
-        @test abs(r.Π)/r.P > 0.05        # the test must actually be in a bulk regime
+        @test abs(r.Π)/r.P > 0.05        # |Π|/P must be sizeable
     end
 
-    # Convergence: the residual must be the solver's timestep, not a modelling gap
+    # the remaining difference must fall with the timestep
     println("  --- convergence in CFL at zeta/s = 0.15 ---")
     ee, Πe, Te = bjorken_bulk_exact(run_solver(0.15, 6.0; CFL = 0.15).m, 6.0)
     prev = 0.0; prevP = 0.0; lastP = 0.0

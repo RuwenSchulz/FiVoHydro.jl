@@ -1,12 +1,7 @@
-# ==============================================================================
-# src2d/primitives2d.jl
-#
-# 2+1D primitive state + model struct. The transport-coefficient models
-# (QGPViscosity, SimpleBulkViscosity, LocalThermo, viscosity, τ_shear, τ_bulk)
-# are dimension-agnostic and are reused verbatim from src/primitives.jl.
-# ==============================================================================
+# src2d/primitives2d.jl — primitive state and model struct of the 2+1D solver. The transport
+# models (QGPViscosity, SimpleBulkViscosity, viscosity, τ_shear, τ_bulk) are in src/primitives.jl.
 
-"""Primitive state of one cell, dissipatives in physical (not stored) units."""
+"""Primitive state of one cell. Dissipative fields are in physical units."""
 struct PrimIdealVisc2D
     T::Float64
     mu::Float64
@@ -27,16 +22,7 @@ end
 
 @inline utau_of(p::PrimIdealVisc2D) = sqrt(1 + p.ux^2 + p.uy^2)
 
-# ------------------------------------------------------------------------------
-# Model
-#
-# Keyword-constructed, unlike the 1-D IdealDiffViscModel's 40 positional
-# arguments. The 1-D struct grew that way historically and needs a
-# backward-compatible varargs constructor to stay callable; there is no such
-# legacy here, so the 2-D model is built with @kwdef and defaults that reproduce
-# the bare scheme (every stabilizer off), matching the 1-D kwarg defaults
-# documented in README.md "Stabilizers (bulk solver), all off by default".
-# ------------------------------------------------------------------------------
+# ---- model: keyword-constructed, defaults give the bare scheme without stabilizers ----
 
 Base.@kwdef struct IdealDiffVisc2DModel{EOS,PR,SH,BU}
     eos::EOS
@@ -45,95 +31,44 @@ Base.@kwdef struct IdealDiffVisc2DModel{EOS,PR,SH,BU}
 
     # ---- charge diffusion ----
     enable_diff::Bool           = false
-    diffusion_drive::Symbol     = :alpha      # :alpha | :n
-    kappa_coeff::Float64        = 0.0         # D_s·T [GeV·fm]
-    # The charm mass the transport coefficients use. It is the physical heavy-quark
-    # mass, and it is not the same object as the EoS's `m_hq` even though the two
-    # coincide in production (both 1.5 GeV).
-    #
-    # `m_hq` sets the density n(T, alpha); this one sets the Bessel moment ratios
-    # A/B and dln C/dln T that the second moment's trace row is built from, i.e. a
-    # property of the charm momentum distribution. Fluidum keeps them separate by
-    # construction -- its rows take `params.diffusion.mass` while its EoS is the
-    # hadron list -- and FiVo did not, reading `hq_mass(model.eos)` for both.
-    #
-    # Pitfall: that coupling is invisible in production and bites the moment anyone
-    # retunes `m_hq` as a normalisation knob: the comparison harness fits
-    # (m_hq, g_hq) = (2.315, 200.34) to Fluidum's charmed-hadron density, and the
-    # 2.315 then leaked into A/B and dlnC. Measured at a real cell it flipped the
-    # sign of the trace drive -- sB = +8.03e-03 at mq = 2.315 against -9.23e-02 at
-    # the physical 1.5 -- and left Pi_Q a factor ~19 short of a reference
-    # integration of the same row.
-    #
-    # Default 0.0 means "use the EoS mass", which reproduces every shipped run
-    # bit-for-bit; set it explicitly to decouple the two.
+    diffusion_drive::Symbol     = :alpha      # only :alpha is implemented
+    kappa_coeff::Float64        = 0.0         # D_s·T, dimensionless
+    # Charm mass [GeV] in the Bessel ratios of the transport coefficients (A/B, d ln C/d ln T,
+    # τ_M, λ_a of the second moment). The mass `m_hq` of the EOS sets the density n(T, α) and
+    # may be fitted to a hadron list, so the two can differ. τ_n and h always use the EOS mass.
+    # 0 means the EOS mass.
     transport_mass::Float64     = 0.0
     tauN_coeff::Float64         = 1.0
     deltaN_factor::Float64      = 0.0
     diff_dt_coeff::Float64      = 0.0
-    # Transport convention — matches main.jl's production defaults
-    # (advect_* = false, relax_advect_* = true, main.jl:540-564). The dissipative
-    # dofs are transported by upwinding inside the relaxation substep, not as
-    # passive scalars through the finite-volume flux. Getting this backwards is
-    # not cosmetic: with `advect_nu = true` the charge sector goes unstable on the
-    # production IC (x<->y asymmetry 1.0, 11% charge drift) while the 1-D solver
-    # on the same IC conserves charge to 5e-16.
+    # Advection in the finite-volume flux (advect_*) or by upwinding in the relaxation
+    # (relax_advect_*), one of the two for each field. The flux variant is unstable for ν on
+    # steep initial conditions.
     advect_nu::Bool             = false
     relax_advect_nu::Bool       = true
-    # Causality bound |nu| <= f * n * u^tau (the LRF bound |nu| <= f*n expressed
-    # in the lab frame). Off by default, matching the 1-D `nur_clip_factor`, so
-    # that comparisons against the production solver stay like-for-like.
-    #
-    # On the production IC the outer region reaches |nu|/n = 418 —
-    # a diffusion current 400x the charge density, i.e. a real causality
-    # violation. Turning the clip on at the physical value f = 1 does not fix the
-    # open charge-sector defect (TWOD_PROGRAM.md D6), so it is not enabled by
-    # default on that basis; it is available and should be revisited once D6 is
-    # understood.
+    # Causality bound |ν| ≤ f n u^τ, the bound |ν| ≤ f n of the local rest frame written in the
+    # lab frame. A negative value switches it off.
     nu_clip_factor::Float64     = -1.0
 
-    # Density-gated vacuum ramp for the charge sector, the same device
-    # main2IS2.jl's `_vacuum_weight` applies (FIVO_VACUUM_N_LO / _N_HI), with the
-    # Pb+Pb production values. Below `vacuum_n_lo` the current is held at zero;
-    # between lo and hi its Navier-Stokes drive is ramped in linearly.
-    #
-    # Why the charge sector needs this and shear/bulk do not: their targets are
-    # built from gradients of u and T, which stay smooth into the dilute tail.
-    # The charge target is built from grad(alpha) with alpha = mu/T, and in the
-    # tail the charge row `n u^tau + nu^tau = D` is nearly degenerate — n depends
-    # exponentially on phi, so a tiny error in D swings phi wildly, alpha = mu/T
-    # with it, and nu_NS = -kappa grad(alpha) feeds straight back into that same
-    # row. Measured on the production IC without the ramp: |grad alpha| = 119/fm
-    # and |nu|/n = 418 in the tail.
+    # Vacuum ramp of the charge sector in the density [fm⁻³]. Below `vacuum_n_lo` the current is
+    # zero, and up to `vacuum_n_hi` its drive grows linearly. In the dilute tail n depends
+    # exponentially on φ, so a small error of the charge gives a large error of α, and
+    # ν_NS = -κ∇α feeds it back into the charge row. Shear and bulk have no such feedback.
     vacuum_n_lo::Float64        = 1e-6
     vacuum_n_hi::Float64        = 2e-3
-    # D9 (2026-09-02): ramp the charge relaxation time by the same weight that
-    # ramps the drive, τ_eff = wv·τ_n. Ramping only the drive was sufficient while
-    # τ_n was 6x too short (D8); at the corrected τ_n the current made in the fluid
-    # is frozen into the tail instead of decaying, |ν|/n diverges and the charge row
-    # goes degenerate. Off reproduces the pre-D9 behaviour exactly, for A/B.
+    # Multiply τ_n by the same weight as the drive. Without it a current made in the dense
+    # medium stays in the tail while n drops, and |ν|/n diverges there.
     vacuum_ramp_relax::Bool     = true
 
-    # The thermodynamically consistent first moment (2026-09-08).
-    # false = the shipped ∇α-only drive ν_NS = -κ∇^{⟨i⟩}α, byte-identical to every
-    # 2-D number produced before src2d/hq_consistent_firstmoment2d.jl existed.
-    # true  = add the five source terms of the full-∇P first moment (pressure
-    #         gradient, inertial, ν·∇u, expansion + D ln h, geometric dilution).
-    # The 1-D counterpart is `hydro_current_IS2.IS2_CONSISTENT_FM`, which is O+O's
-    # production closure (OO_CLOSURE=consistent). Sources only: the fluxes, the
-    # CFL machinery and every other sector are untouched by this switch.
-    # Gate: test_consistent_fm2d.jl (1-D limit to round-off, and Bjorken).
+    # The consistent first moment (hq_consistent_firstmoment2d.jl). It adds the sources of the
+    # full pressure gradient to the drive ν_NS = -κ∇^{⟨i⟩}α. Only sources change, no fluxes.
     consistent_fm::Bool         = false
 
-    # The consistent second moment (2026-09-08), src2d/hq_consistent_m2_2d.jl.
-    # Carries piQ^{xx,xy,yy}, piQ^eta_eta and Pi_Q on the charm sector — the 2-D
-    # solver had no second-moment sector at all before this. Default false = the
-    # sector is absent, byte-identical to every 2-D number produced before it.
-    # Independent of consistent_fm so the two moments attribute separately.
+    # The charm second moment (hq_consistent_m2_2d.jl): piQ^{xx,xy,yy}, piQ^eta_eta and Pi_Q.
+    # It is independent of `consistent_fm`.
     consistent_m2::Bool         = false
 
-    # Per-term switches inside the two charm closures (src2d/terms2d.jl). Defaults
-    # are the shipped equations bit for bit; `show_equations(model)` prints them.
+    # Switches of single terms (terms2d.jl). `show_equations(model)` prints what is integrated.
     terms::Terms2D              = Terms2D()
 
     # ---- shear ----
@@ -155,80 +90,39 @@ Base.@kwdef struct IdealDiffVisc2DModel{EOS,PR,SH,BU}
     bulk_dt_coeff::Float64      = 0.0
     advect_Pi::Bool             = false
     relax_advect_Pi::Bool       = true
-    # Added 2026-09-09. Transverse advection of the charm second moment inside its
-    # relaxation, the same device `relax_advect_nu/pi/Pi` provide for every other
-    # dissipative field. The equation is tau_M u^mu d_mu pi_Q + ..., and the m2
-    # block evolved only the u^tau piece: the fields carry no flux entries either,
-    # so tau_M u^i d_i pi_Q was missing outright. Fluidum's 8x8 has always had it
-    # (Ax[k,k] = tau_M u^x, Ay[k,k] = tau_M u^y at HQ_2p1d_BG_m2.jl:371).
+    # τ_M u^k ∂_k of the charm second moment, upwinded in the relaxation.
     relax_advect_m2::Bool       = true
     Pi_clip_factor::Float64     = -1.0
 
-    # ---- domain radius ----
-    # Evolve only the disc r <= r_domain; cells outside are held at vacuum every
-    # stage. This is what makes the 2-D problem the same problem as the 1-D one:
-    # `main.jl` solves on r ∈ [0, rmax], whereas a square box of half-width rmax
-    # also contains corners out to sqrt(2)*rmax. Those corners are where the
-    # charge sector goes unstable (D6) and they have no 1-D counterpart at all.
-    # Inf = evolve the whole box.
+    # ---- domain radius [fm] ----
+    # Evolve the disc r ≤ r_domain and hold the cells outside at vacuum at every stage. A 1-D
+    # radial solver covers exactly this disc, without the corners of the square box, where the
+    # charge sector can become unstable. Inf evolves the whole box.
     r_domain::Float64           = Inf
 
     # ---- vacuum cut ----
-    # Cells colder than `T_vac_cut` are declared vacuum by `enforce_floors_2d!`.
-    # Stated as a temperature so it is auditable: the default 0.02 GeV is 8x below
-    # the freeze-out temperature (0.1565), where e ~ 2e-7 fm^-4 — ten orders below
-    # the fireball centre and far outside anything the lattice-HRG fit is meant to
-    # describe. Without it the outer corners of a square box (r > rmax, a region
-    # the 1-D radial grid does not have at all) sit at T ~ 16 MeV where e(T) falls
-    # five orders per 10 MeV, and the recovery cannot converge there.
-    # `E_vac_cut` is derived from it in build_model_2d; set > 0 to override.
-    #
-    # Measured sensitivity on gate G4 (N=200 against the 1-D production run):
-    #     T_vac_cut   L2 vs 1-D    residual primfails
-    #        0.02      4.670e-4          3760
-    #        0.05      4.640e-4           564
-    #        0.09      4.702e-4            24
-    # The answer moves by 1.3% relative across a 4.5x change in the cut, i.e. it
-    # is insensitive — which is the evidence that the cut only touches cells that
-    # do not matter. 0.05 is the operating point: 3x below freeze-out, and it
-    # removes 85% of the residual failures at no cost in accuracy.
+    # Cells colder than `T_vac_cut` [GeV] become vacuum in `enforce_floors_2d!`. In the box
+    # corners e(T) falls by orders of magnitude within a few MeV and the recovery does not
+    # converge. The result is insensitive to the cut between 0.02 and 0.09. build_model_2d
+    # derives `E_vac_cut` from it; a positive `E_vac_cut` overrides it.
     T_vac_cut::Float64          = 0.05
     E_vac_cut::Float64          = -1.0
 
-    # Carry the projected-comoving-derivative correction tau_pi*(u^i c^j + u^j c^i)?
-    # Diagnostic switch: the term is derived and correct, but it is explicit and
-    # carries a factor tau_pi that is large compared to the timestep, so it is a
-    # candidate stiff-explicit instability.
+    # The correction of the projected comoving derivative, τ_π(u^i c^j + u^j c^i) for the shear
+    # and τ_n u^i (ν·a) for the current. Off only for diagnostics.
     shear_projected_deriv::Bool = true
     diff_projected_deriv::Bool  = true
 
-    # ---- shear constraint handling ----
-    # :project  restore tracelessness by correcting pieta after each relaxation
-    #           substep (default; see shear2d.jl / TWOD_PROGRAM.md §2)
-    # :monitor  measure the residual but do not correct — for gate work only
+    # ---- shear constraint ----
+    # :project restores tracelessness through pieta after each relaxation substep.
+    # :monitor measures the residual and does not correct it.
     shear_constraint::Symbol    = :project
 end
 
 @inline layout2d(m::IdealDiffVisc2DModel) = m.layout
 
-# ------------------------------------------------------------------------------
-# Unwired knobs — refuse them loudly instead of ignoring them silently.
-#
-# Eight fields above existed for signature parity with the 1-D IdealDiffViscModel
-# but nothing in src2d/ or main2D.jl reads them (verified by grep, 2026-09-04),
-# while the 1-D solver honours all eight. `build_model_2d(; kwargs...)` forwards
-# them into the struct without complaint, so before this guard a 1-D↔2-D A/B at
-# non-default settings silently compared different physics. That is not a
-# hypothetical failure shape in this repo: the entire finding of
-# Projects/FiVoFluidumComparison/COMPARISON_2P1D.md is one code carrying a
-# second-order coefficient (δ_ππ) the other lacks — `deltaPi_factor` being dead
-# here is the same trap one sector over. Until a knob is wired and gated, setting
-# it is an error, in the LangevInMedium-0.2.3 style: refuse with a message that
-# names the alternative.
-# ------------------------------------------------------------------------------
-#
-# 2026-09-11: four of the eight are now wired and gated (test_dnmr2d.jl, Gd) — the
-# medium's DNMR couplings τ_ππ, δ_ΠΠ, λ_Ππ, λ_πΠ (dissipation2d.jl) — and left this list.
+# Fields that exist for parity with the 1-D model and that the 2-D solver does not read. Setting
+# one of them away from its default is an error.
 const _UNWIRED_KNOBS_2D = (
     (:diffusion_drive,     :alpha),
     (:diff_dt_coeff,       0.0),
@@ -239,9 +133,8 @@ const _UNWIRED_KNOBS_2D = (
 """
     reject_unwired_knobs_2d(model)
 
-Error if any declared-but-unread model knob is set away from its default. Called
-from `build_model_2d` and again at `run_sim_2d!` entry, so direct struct
-construction cannot slip past it either.
+Error if a field that the 2-D solver does not read differs from its default, or if switches
+contradict each other. Called by `build_model_2d` and at the start of `run_sim_2d!`.
 """
 function reject_unwired_knobs_2d(m::IdealDiffVisc2DModel)
     for (knob, def) in _UNWIRED_KNOBS_2D
@@ -253,13 +146,8 @@ function reject_unwired_knobs_2d(m::IdealDiffVisc2DModel)
               "Use the default ($def), or wire the term into dissipation2d.jl and gate it first.")
     end
 
-    # `tauN_coeff` is a legitimate dial on its own, but it is incompatible with the
-    # consistent first moment. That closure needs the tie τ_n = D_s h/T, and it gets
-    # h from the closed form m K₃/K₂ (hq_h_hprime_2d). `tauN_coeff` multiplies τ_n in
-    # diff_coeffs_2d and does not multiply that h, so with both set the relaxation
-    # time and the enthalpy inside its own sources are on different clocks — a
-    # silent inconsistency confined to the sources. Refuse it, in the same style as
-    # the unwired knobs above, rather than let it run.
+    # The consistent first moment needs τ_n = D_s h/T with h = m K₃/K₂. `tauN_coeff` scales τ_n
+    # and not this h, so the two cannot be combined.
     if m.consistent_fm && m.tauN_coeff != 1.0
         error("IdealDiffVisc2DModel: `tauN_coeff = $(m.tauN_coeff)` cannot be combined with " *
               "`consistent_fm = true`. The consistent first moment relies on τ_n = D_s·h/T with " *
@@ -267,6 +155,15 @@ function reject_unwired_knobs_2d(m::IdealDiffVisc2DModel)
               "breaks and the sources silently use a different enthalpy than the relaxation time. " *
               "Use `tauN_coeff = 1.0` with the consistent closure, or turn the closure off.")
     end
+    m.enable_diff && !m.layout.hasNu &&
+        error("IdealDiffVisc2DModel: `enable_diff = true` needs `with_charge = true` (the state carries no current).")
+    (m.consistent_fm || m.consistent_m2) && !m.enable_diff &&
+        error("IdealDiffVisc2DModel: the consistent closures need `enable_diff = true` (they act on the charm current).")
+    m.shear_constraint in (:project, :monitor) ||
+        error("IdealDiffVisc2DModel: shear_constraint = :$(m.shear_constraint) is not known (use :project or :monitor).")
+    _check_transport_flags!(; advect_nur = m.advect_nu, relax_advect_nur = m.relax_advect_nu,
+                              advect_Pi = m.advect_Pi, relax_advect_Pi = m.relax_advect_Pi,
+                              advect_pi = m.advect_pi, relax_advect_pi = m.relax_advect_pi)
     check_terms_2d(m)    # a term switch whose sector is off would act on nothing
     return nothing
 end

@@ -1,52 +1,22 @@
 module hydro_current_M2
-# ═════════════════════════════════════════════════════════════════════════════════════════════════
-# main2M2.jl — the four-field (M2) maximum-entropy charm system.
+# The charm current as a maximum-entropy system of four moments (M2) on a given background.
 #
-# A parallel module to main2M1.jl, never a modification of it (the CMExperiment pattern): M1 and
-# production stay byte-identical and all solvers run on the same background.
-#
-# ── The system (derived + machine-verified in Julia/tools/m2_milne_balance.jl, 9/9) ─────────────
-# The carrier is the Milne-static-frame maximum-entropy state on four moments
-#
-#     f = exp(−a − b p^τ̂ + c p^r̂ + e p^r̂/p^τ̂)
-#
-# (frame decision 2026-08-20: the fluid-tied variant has a fold in its conservative recovery at
-# v ≈ 0.7–0.9 — m2_cone_scan.jl G6/G7 — so the family is tied to the computational frame, where
-# the inversion is globally injective: derive_inversion_wellposed_m2.wl, 16/16).  Conserved
-# densities q = τr·(N^τ, T^{ττ}, T^{τr}, N^r):
-#
+# The distribution function belongs to the family f = exp(−a − b p^τ̂ + c p^r̂ + e p^r̂/p^τ̂) in the frame at rest in
+# Milne coordinates, in which the map from moments to (a, b, c, e) is injective. With the densities
+# q_N = τrN^τ, Q_E = τrT^{ττ}, Q_M = τrT^{τr}, q_ν = τrN^r:
 #     ∂_τ q_N + ∂_r(τr N^r)    = 0
 #     ∂_τ Q_E + ∂_r(τr T^{τr}) = τr S_E − r P⊥
 #     ∂_τ Q_M + ∂_r(τr T^{rr}) = τr S_M + τ P⊥
 #     ∂_τ q_ν + ∂_r(τr K^{rr}) = τr S_ν + τ K^{φφ} + r K^{rηη}
+# T^{rr} = ⟨p_r²/p^τ⟩, P⊥ = ⟨p_φ²/p^τ⟩, K^{rr} = ⟨p_r²/(p^τ)²⟩, K^{φφ} = ⟨p_φ²/(p^τ)²⟩ and K^{rηη} = ⟨p_r p_η²/(p^τ)³⟩
+# come from the closure. For e = 0 the family is the boosted Jüttner distribution of main2M1.jl. The system is
+# strictly hyperbolic with speeds below c.
 #
-# with P⊥ = <pφ̂²/p^τ̂> (the transverse pressure, anisotropic for e ≠ 0; = n′T′ at e = 0),
-# K^{ab} = <p^â p^b̂/(p^τ̂)²>-class moments.  ν̂ = N^r is the number flux and T^{τr} is the energy
-# flux (moment-hierarchy overlap) — only (T^{rr}, P⊥, K^{rr}, K^{φφ}, K^{rηη}) carry the closure.
-#
-# ── Closure evaluation: live 1-D quadrature, no tables ─────────────────────────────────────────
-# The cosθ integrals are analytic (S₀..S₃ sinh forms), so every closure moment is one p-panel
-# quadrature (~10⁻⁵ s).  The primitive inversion is the staged scheme gated in m2_cone_scan.jl
-# (5/5): M1 scalar-bisection seed at e = 0 → 3-D Newton with the analytic covariance Jacobian →
-# guaranteed monotone 1-D fallback (Illinois on e along the (Y,X) sheet).  Fallback activations,
-# cone floors and e-clamps are counted and reported, never hidden (the M1 contract).
-#
-# ── Hyperbolicity / CFL ────────────────────────────────────────────────────────────────────────
-# The system is strictly hyperbolic with max|λ| = 0.984 < 1 over the state lattice
-# (m2_hyperbolicity.jl, 6/6) ⇒ Rusanov λ = 1 and the M1 CFL carry over unchanged.
-#
-# ── Sources: the production drift ṗ = −η_D·M·p/E ───────────────────────────────────────────────
-# (velocity-proportional, LangevInMedium tau_drag convention — what makes S_mom = −η_D M n w
-# exact and τ_current = h/(η_D M); the by-parts forms below are gated in m2_milne_balance S1w-S3w).
-# In the fluid frame at local velocity v, with κ = 2MTη_D and γ = 1/√(1−v²):
-#     S_E = −η_D M γ <p²/E² + v p_r/E>  +  (κ/2) γ <(2E²+M²)/E³>
-#     S_M = −η_D M γ <p_r/E + v p²/E²>  +  (κ/2) γ v <(2E²+M²)/E³>
-#     S_ν = −η_D M <(p/E)·∇w̃>          +  (κ/2) <∇²w̃> ,   w̃ = (p_r + vE)/(E + v p_r)
-# evaluated as one 2-D fluid-frame quadrature per cell (threaded).
-#
-# Entry points mirror main2IS2/main2M1 so the LP1 drop-in can call any of the three:
-#     run_static_M2_test(; background_file, DsT, τ0, τfinal, Nr, rmax, ...) -> Dict
-# ═════════════════════════════════════════════════════════════════════════════════════════════════
+# Sources for the drift ṗ = −η_D M p/E with η_D as in main2M1.jl, κ = 2MTη_D, at fluid velocity v, γ = 1/√(1 − v²):
+#     S_E = −η_D M γ ⟨p²/E² + v p_r/E⟩ + (κ/2) γ ⟨(2E² + M²)/E³⟩
+#     S_M = −η_D M γ ⟨p_r/E + v p²/E²⟩ + (κ/2) γ v ⟨(2E² + M²)/E³⟩
+#     S_ν = −η_D M ⟨(p/E)·∇w̃⟩ + (κ/2) ⟨∇²w̃⟩,   w̃ = (p_r + vE)/(E + v p_r)
+# with fluid-frame averages. The entry point is `run_static_M2_test`.
 
 using LinearAlgebra
 using Printf
@@ -63,14 +33,16 @@ include(joinpath(_SRC, "io.jl"))
 
 export run_static_M2_test, solve_M2, M2Grid1D, M2Background, load_M2_background
 
-# ── knobs (all diagnostic; none is a regulator) ─────────────────────────────────────────────────
+# --- Settings read from the environment ---
+# FIVO_M2_TP_LO and FIVO_M2_TP_HI (GeV) are the range of T′ in the e = 0 seed, FIVO_M2_N_FLOOR (fm⁻³) is the density
+# below which a cell is empty, FIVO_M2_E_MAX bounds |e| and FIVO_M2_NEWTON_TOL is the tolerance of the inversion.
 const M2_TP_LO   = parse(Float64, get(ENV, "FIVO_M2_TP_LO", "1e-5"))
 const M2_TP_HI   = parse(Float64, get(ENV, "FIVO_M2_TP_HI", "5.0"))
 const M2_N_FLOOR = parse(Float64, get(ENV, "FIVO_M2_N_FLOOR", "1e-300"))
-const M2_E_MAX   = parse(Float64, get(ENV, "FIVO_M2_E_MAX", "25.0"))   # |e| clamp bound, counted
+const M2_E_MAX   = parse(Float64, get(ENV, "FIVO_M2_E_MAX", "25.0"))
 const M2_NEWTON_TOL = parse(Float64, get(ENV, "FIVO_M2_NEWTON_TOL", "1e-10"))
 
-# ═══════════════════════ Grid / background (same shapes as main2IS2/M1) ══════════════════════════
+# --- Grid and background ---
 struct M2Grid1D
     r::Vector{Float64}
     rF::Vector{Float64}
@@ -95,8 +67,11 @@ function load_M2_background(path::AbstractString)
     jldopen(path, "r") do f
         _k(s) = haskey(f, s) ? s : haskey(f, s*"1") ? s*"1" : s
         _o(s) = (haskey(f, s) || haskey(f, s*"1")) ? f[_k(s)] : nothing
+        v = _o("v_spline")
+        ur = something(_o("ur_spline"), v === nothing ? Some(nothing) : UrFromV(v))
+        ur === nothing && @warn "load_M2_background: no ur_spline and no v_spline, the medium is taken to be at rest" path
         M2Background(Float64.(f["r_grid"]), Float64.(f["t_grid"]), f[_k("T_spline")],
-                     _o("ur_spline"), _o("α_spline"), _o("n_spline"), _o("nur_spline"))
+                     ur, something(_o("α_spline"), Some(_o("alpha_spline"))), _o("n_spline"), _o("nur_spline"))
     end
 end
 @inline function _clamp_eval(spl, r, τ, rg, tg)
@@ -109,7 +84,7 @@ end
 @inline bg_nur(bg::M2Background, τ, r) = _clamp_eval(bg.nur_spl, r, τ, bg.r_grid, bg.t_grid)
 @inline _u_from_ur(ur) = (sqrt(1.0 + Float64(ur)^2), Float64(ur))
 
-# ═══════════════════════ Jüttner scalars + h-table (M1's, for the e = 0 seed) ════════════════════
+# --- Jüttner scalars and the table of h(T′) for the e = 0 seed ---
 @inline function _kx(z)
     zc = clamp(Float64(z), 1e-8, 700.0)
     (besselkx(1, zc), besselkx(2, zc))
@@ -139,7 +114,7 @@ end
     (1 - θ)*H[k] + θ*H[k + 1]
 end
 
-# ═══════════════════════ The closure: live 1-D quadrature over the family ════════════════════════
+# --- Closure moments ---
 function _gauss_legendre(n::Int)
     x = zeros(n); w = zeros(n)
     for i in 1:n
@@ -158,10 +133,9 @@ function _gauss_legendre(n::Int)
     (x, w)
 end
 const _XQ, _WQ = _gauss_legendre(128)
-const _XS, _WS = _gauss_legendre(64)                       # the 2-D source quadrature
+const _XS, _WS = _gauss_legendre(64)                       # for the 2-D source integrals
 
-"""Angular integrals ∫μ^k e^{Aμ}dμ, k = 0..3, pre-multiplied by e^{mbE} (mbE = −b·E ≤ 0), in
-overflow/cancellation-safe form (small |A| by series)."""
+"""Angular integrals ∫μ^k e^{Aμ}dμ for k = 0…3, times e^{mbE} with mbE = −b·E ≤ 0, as a series for small |A|."""
 @inline function _sk(A::Float64, mbE::Float64)
     if abs(A) < 1e-4
         ex = exp(mbE)
@@ -182,10 +156,9 @@ end
 """
     closure_moments(b, c, e, M) -> NamedTuple
 
-All raw (a = 0) moments of the family the solver needs, from one p-panel pass:
-state m1=<1>, mE=<P>, mp=<pr>, mn=<pr/P>; fluxes/geometry mTrr=<pr²/P>, mKrr=<pr²/P²>,
-mPp=<pφ²/P>, mKph=<pφ²/P²>, mKre=<pr pη²/P³>; covariance second moments mEE, mEp, mpp.
-Realizability b > |c| is the caller's contract (structural after recovery).
+Moments of the family at a = 0, from one quadrature in p with analytic angular integrals: m1 = ⟨1⟩, mE = ⟨E⟩,
+mp = ⟨p_r⟩, mn = ⟨p_r/E⟩, mTrr = ⟨p_r²/E⟩, mKrr = ⟨p_r²/E²⟩, mPp = ⟨p_φ²/E⟩, mKph = ⟨p_φ²/E²⟩, mKre = ⟨p_r p_η²/E³⟩,
+and mEE, mEp, mpp for the Jacobian. It requires b > |c|.
 """
 function closure_moments(b::Float64, c::Float64, e::Float64, M::Float64)
     pmax = max(80.0, 45.0/max(b - abs(c), 1e-3))
@@ -219,39 +192,38 @@ function closure_moments(b::Float64, c::Float64, e::Float64, M::Float64)
     (; m1, mE, mp, mn, mTrr, mKrr, mPp, mKph, mKre, mEE, mEp, mpp)
 end
 
-"ratios (Y, X, N) and their analytic covariance Jacobian over (b, c, e), from one moment pass"
+"The ratios (Y, X, N) = (mE, mp, mn)/m1, their Jacobian in (b, c, e) and the moments."
 function _ratios_jac(b, c, e, M)
     m = closure_moments(b, c, e, M)
     D = m.m1
     Y, X, N = m.mE/D, m.mp/D, m.mn/D
-    cEE = m.mEE/D - Y*Y;  cEp = m.mEp/D - Y*X;  cEn = m.mp/D - Y*N     # <P·pr/P> = <pr>
+    cEE = m.mEE/D - Y*Y;  cEp = m.mEp/D - Y*X;  cEn = m.mp/D - Y*N     # ⟨E·p_r/E⟩ = ⟨p_r⟩
     cpp = m.mpp/D - X*X;  cpn = m.mTrr/D - X*N; cnn = m.mKrr/D - N*N
     J = [-cEE  cEp  cEn; -cEp  cpp  cpn; -cEn  cpn  cnn]
     ((Y, X, N), J, m)
 end
 
-# ═══════════════════════ Primitive recovery (staged; m2_cone_scan.jl scheme) ═════════════════════
+# --- Primitive recovery ---
 """
-    recover_m2(D, E, S, ν, M; b0, c0, e0) -> (b, c, e, mom, ok, flags)
+    recover_m2(D, E, S, ν, M; b0, c0, e0) -> (b, c, e, mom, ok, flag)
 
-`D = N^τ`, `E = T^{ττ}`, `S = T^{τr}`, `ν = N^r` at a cell/face.  Staged inversion:
-M1 scalar bisection at e = 0 (or the supplied warm start) → damped 3-D Newton with the analytic
-covariance Jacobian → Illinois on e along the (Y,X) sheet (guaranteed: N(e) monotone).
-`flags`: 0 ok · 1 cone floor (E/D below the cold beam; placed on it, e = 0) · 2 e clamped at
-±M2_E_MAX · 3 fallback used (converged) · 4 failed (kept at best iterate).  All counted upstream.
+Multipliers of the family from `D = N^τ`, `E = T^{ττ}`, `S = T^{τr}`, `ν = N^r`. A damped 3-D Newton iteration starts
+from (b0, c0, e0) or from the e = 0 state, and a search in e at fixed (E/D, S/D) follows if it fails. `flag` is 0 for
+success, 1 for a state below the cold-beam bound (put on it, `mom = nothing`), 2 for e clamped at ±M2_E_MAX, 3 for
+success of the search in e and 4 for failure.
 """
 function recover_m2(D::Float64, E::Float64, S::Float64, ν::Float64, M::Float64;
                     b0::Float64 = NaN, c0::Float64 = NaN, e0::Float64 = 0.0)
     D > M2_N_FLOOR || return (1.0/M2_TP_LO, 0.0, 0.0, nothing, true, 0)
     Y = E/D; X = S/D; N = ν/D
     scale = max(1.0, abs(Y), abs(X))
-    # cone floor (the M1 cold-beam bound; e adds no room below it — A2 check 4)
+    # below the cold-beam bound no distribution has these moments
     if Y < sqrt(M*M + X*X)
         h = h_fast(M2_TP_LO); V = X/sqrt(h*h + X*X)
         γ = 1/sqrt(max(1 - V*V, 1e-300)); Tp = M2_TP_LO
         return (γ/Tp, γ*V/Tp, 0.0, nothing, false, 1)
     end
-    # seed: warm start if supplied, else M1 bisection at e = 0
+    # start from the given multipliers, or from the e = 0 state by bisection
     b, c, e = b0, c0, e0
     if !isfinite(b) || b <= abs(c)
         G(Tp) = (h = h_fast(Tp); h*h + X*X - Tp*h - Y*sqrt(h*h + X*X))
@@ -264,7 +236,7 @@ function recover_m2(D::Float64, E::Float64, S::Float64, ν::Float64, M::Float64;
         γ = 1/sqrt(max(1 - V*V, 1e-300))
         b = γ/Tp; c = γ*V/Tp; e = 0.0
     end
-    # 3-D Newton with backtracking
+    # Newton with backtracking
     local mom
     for it in 1:30
         (R, J, m) = _ratios_jac(b, c, e, M)
@@ -296,7 +268,7 @@ function recover_m2(D::Float64, E::Float64, S::Float64, ν::Float64, M::Float64;
                               return (b, c, sign(e)*M2_E_MAX, closure_moments(b, c, sign(e)*M2_E_MAX, M),
                                       ok2, 2))
     end
-    # fallback: Illinois on e along the (Y, X) sheet (m2_cone_scan G4: N(e) strictly monotone)
+    # search in e, along which N is monotone
     b2, c2, e2, ok2 = _fallback_e(Y, X, N, M)
     if ok2
         return (b2, c2, e2, closure_moments(b2, c2, e2, M), true, 3)
@@ -304,7 +276,7 @@ function recover_m2(D::Float64, E::Float64, S::Float64, ν::Float64, M::Float64;
     return (b, c, e, mom, false, 4)
 end
 
-"2-D damped Newton holding (Y, X) at fixed e — the sheet solve of the 1-D reduction"
+"Solve for (b, c) at given (Y, X) and fixed e, by damped Newton."
 function _sheet_bc(Y, X, e, M; b0 = 2.0, c0 = 0.0)
     b, c = b0, c0
     scale = max(1.0, abs(Y), abs(X))
@@ -336,7 +308,7 @@ function _sheet_bc(Y, X, e, M; b0 = 2.0, c0 = 0.0)
 end
 
 function _fallback_e(Y, X, N, M)
-    # seed on the sheet at e = 0 from the M1 bisection
+    # the e = 0 state with the given (Y, X)
     G(Tp) = (h = h_fast(Tp); h*h + X*X - Tp*h - Y*sqrt(h*h + X*X))
     lo, hi = M2_TP_LO, M2_TP_HI
     for _ in 1:45
@@ -387,7 +359,7 @@ function _fallback_e(Y, X, N, M)
     (bb, cc, 0.5*(e_lo + e_hi), false)
 end
 
-# ═══════════════════════ Drag / diffusion sources (production drift ṗ = −η_D M p/E) ══════════════
+# --- Drag and diffusion sources ---
 @inline eta_drag(T::Float64, M::Float64, DsT::Float64) = T*T/(M*max(DsT, 1e-12))*fmGeV
 @inline function effective_DsT(T::Float64, DsT)
     DsT isa Function && return Float64(DsT(T))
@@ -397,16 +369,14 @@ end
 """
     sources_m2(b, c, e, scale, v, T, ηD, M) -> (S_E, S_M, S_ν)
 
-One 2-D fluid-frame quadrature (pr*, q*) per cell.  The family in fluid variables carries the
-exact boost (p^τ̂ = γ(E + v pr*), p^r̂ = γ(pr* + vE)); the by-parts integrands are the closed
-forms gated in m2_milne_balance.jl S1w–S3w with κ = 2MTη_D.  `scale` = D/m1 fixes the physical
-normalization (a is frame-independent).
+The sources of the header as 2-D integrals over the fluid-frame momentum (p_r, q), with p^τ̂ = γ(E + v p_r) and
+p^r̂ = γ(p_r + vE). `scale` = D/m1 sets the normalization.
 """
 function sources_m2(b::Float64, c::Float64, e::Float64, scale::Float64,
                     v::Float64, T::Float64, ηD::Float64, M::Float64)
     γ = 1/sqrt(max(1 - v*v, 1e-300))
     κ2 = M*T*ηD                                          # κ/2
-    bfl = γ*(b - v*c)                                    # E*-decay rate of the boosted family
+    bfl = γ*(b - v*c)                                    # coefficient of −E in the exponent
     pmax = max(40.0, 40.0/max(bfl - abs(γ*(c - v*b)) - 1e-2, 5e-2))
     SE = SM = Sν = 0.0
     plo = -pmax
@@ -422,17 +392,16 @@ function sources_m2(b::Float64, c::Float64, e::Float64, scale::Float64,
             qh = 0.5*(qhi - qlo); qm = 0.5*(qhi + qlo)
             @inbounds for i in eachindex(_XS), j in eachindex(_XS)
                 pr = pm + ph*_XS[i]; q = qm + qh*_XS[j]
-                wq = ph*_WS[i]*qh*_WS[j]*q*2π
+                wq = ph*_WS[i]*qh*_WS[j]*q      # no 2π, which `scale` does not contain either
                 E = sqrt(M*M + pr*pr + q*q)
                 p2 = pr*pr + q*q
                 DN = E + v*pr                            # w̃ denominator
                 wt = (pr + v*E)/DN
                 f = exp(-b*γ*(E + v*pr) + c*γ*(pr + v*E) + e*wt)
                 lap = (2*E*E + M*M)/E^3                  # ∇²E
-                # S_E, S_M: polynomial weights, closed forms
                 SE += wq*f*(-ηD*M*γ*(p2/(E*E) + v*pr/E) + κ2*γ*lap)
                 SM += wq*f*(-ηD*M*γ*(pr/E + v*p2/(E*E)) + κ2*γ*v*lap)
-                # S_ν: w̃ = NUM/DN rational; gradients in (pr, q) closed form
+                # gradients of w̃ = (p_r + vE)/(E + v p_r) in (p_r, q)
                 dNdp = 1 + v*pr/E; dNdq = v*q/E          # ∇(pr + vE)
                 dDdp = pr/E + v;   dDdq = q/E            # ∇(E + v pr)
                 w_p = (dNdp*DN - (pr + v*E)*dDdp)/DN^2
@@ -449,7 +418,7 @@ function sources_m2(b::Float64, c::Float64, e::Float64, scale::Float64,
     (scale*SE, scale*SM, scale*Sν)
 end
 
-# ═══════════════════════ Right-hand side ═════════════════════════════════════════════════════════
+# --- Right-hand side ---
 @inline minmod(a, b) = (a*b <= 0) ? 0.0 : (abs(a) < abs(b) ? a : b)
 @inline function _faces(u, k, N)
     iL  = clamp(k, 1, N);     iR  = clamp(k + 1, 1, N)
@@ -474,9 +443,8 @@ M2Counters() = M2Counters(0, 0, 0, 0)
     nothing
 end
 
-"""One RHS evaluation.  `U = (qN, QE, QM, qν)` = τr(N^τ, T^{ττ}, T^{τr}, N^r).
-Reconstruct and dissipate the physical densities, never the τr-weighted ones (the M1 r=0 lesson,
-main2M1.jl:349-361); Rusanov λ = 1 (measured max|λ| = 0.984, m2_hyperbolicity.jl)."""
+"""Rates of `U = (qN, QE, QM, qν)`, the densities τr(N^τ, T^{ττ}, T^{τr}, N^r). The Rusanov flux with λ = 1 uses the
+jumps of the physical densities, see main2M1.jl. `bC`, `cC`, `eC` hold the multipliers of the cells for the next call."""
 function compute_dUdt!(dU, U, τ::Float64, grid::M2Grid1D, bg::M2Background;
                        M::Float64, DsT, T_floor::Float64, cnt::M2Counters,
                        bC::Vector{Float64}, cC::Vector{Float64}, eC::Vector{Float64})
@@ -487,9 +455,9 @@ function compute_dUdt!(dU, U, τ::Float64, grid::M2Grid1D, bg::M2Background;
         jac = τs*max(grid.r[i], 1e-12)
         Dc[i] = qN[i]/jac; Ec[i] = QE[i]/jac; Mc[i] = QM[i]/jac; Vc[i] = qν[i]/jac
     end
-    # ── cell-centre recoveries (warm-started from the previous call through bC/cC/eC) ──────────
+    # --- cell centres ---
     Pp_c = zeros(Nr); Kph_c = zeros(Nr); Kre_c = zeros(Nr); scl_c = zeros(Nr)
-    okmask = falses(Nr)
+    okmask = fill(false, Nr)      # not a BitVector: threads write single entries
     Threads.@threads :static for i in 1:Nr
         b, c, e, m, ok, flag = recover_m2(Dc[i], Ec[i], Mc[i], Vc[i], M;
                                           b0 = bC[i], c0 = cC[i], e0 = eC[i])
@@ -503,7 +471,7 @@ function compute_dUdt!(dU, U, τ::Float64, grid::M2Grid1D, bg::M2Background;
     end
     for c in 1:4; fill!(dU[c], 0.0); end
 
-    # ── fluxes ──────────────────────────────────────────────────────────────────────────────────
+    # --- fluxes ---
     F = zeros(4, Nr + 1)
     Threads.@threads :static for k in 0:Nr
         jacf = τs*max(grid.rF[k + 1], 0.0)
@@ -535,13 +503,13 @@ function compute_dUdt!(dU, U, τ::Float64, grid::M2Grid1D, bg::M2Background;
         end
     end
 
-    # ── geometry + drag sources ─────────────────────────────────────────────────────────────────
+    # --- geometry and drag sources ---
     Threads.@threads :static for i in 1:Nr
         okmask[i] || continue
         r = grid.r[i]
-        dU[2][i] -= r*Pp_c[i]                            # −rP⊥   (Γ^τ_{ηη})
-        dU[3][i] += τs*Pp_c[i]                           # +τP⊥   (Γ^r_{φφ})
-        dU[4][i] += τs*Kph_c[i] + r*Kre_c[i]             # +τK^{φφ} + rK^{rηη}  (the ν̂ geometry)
+        dU[2][i] -= r*Pp_c[i]
+        dU[3][i] += τs*Pp_c[i]
+        dU[4][i] += τs*Kph_c[i] + r*Kre_c[i]
         Dc[i] > M2_N_FLOOR || continue
         T = max(bg_T(bg, τ, r), T_floor)
         uτ, ur = _u_from_ur(bg_ur(bg, τ, r)); v = ur/uτ
@@ -562,13 +530,14 @@ const _CNT_LOCK = ReentrantLock()
     end
 end
 
-# ═══════════════════════ Driver ══════════════════════════════════════════════════════════════════
+# --- Driver ---
 """
-    solve_M2(grid, α0, νr0, τ0, τf, bg; ...) -> Dict
+    solve_M2(grid, α0, νr0, τ0, τf, bg; kwargs...) -> Dict
 
-SSP-RK2.  Output contract = main2IS2/M1's exactly (`r_grid`/`t_grid`, (Nr, Nt) arrays `n`, `nur`,
-`alpha`) plus M2's `Tprime` (= 1/√(b²−c²), the e = 0 notion), `w`, `Ntau`, `e`, and a
-`diagnostics` Dict counting cone floors, e-clamps, fallbacks and failures.
+Evolve with SSP-RK2. The result has the keys of `run_static_IS2_test`, `"r_grid"`, `"t_grid"` and the [Nr × Nt] arrays
+`"n"`, `"nur"`, `"alpha"`, and in addition `"Tprime"` = 1/√(b² − c²), `"w"`, `"Ntau"`, `"e"`, `"b"`, `"c"`.
+`"diagnostics"` counts the steps and the recoveries that hit the cold-beam bound, the bound on e or the search in e, or
+failed.
 """
 function solve_M2(grid::M2Grid1D, α0::Vector{Float64}, νr0::Vector{Float64},
                   τ0::Float64, τf::Float64, bg::M2Background;
@@ -578,8 +547,8 @@ function solve_M2(grid::M2Grid1D, α0::Vector{Float64}, νr0::Vector{Float64},
     Nr = length(grid.r); M = hq_mass(eos)
     _build_h_table!(M)
 
-    # ── IC: the e = 0 boosted Jüttner carrying exactly (n, ν^r) at the fluid temperature ────────
-    # (interior to the joint cone by construction: qν is set to the family's own N^r = n′u′^r)
+    # --- initial state ---
+    # The e = 0 boosted Jüttner state with the given (n, ν^r) at the temperature of the medium.
     qN = zeros(Nr); QE = zeros(Nr); QM = zeros(Nr); qν = zeros(Nr)
     bC = fill(NaN, Nr); cC = zeros(Nr); eC = zeros(Nr)
     for i in 1:Nr
@@ -597,7 +566,7 @@ function solve_M2(grid::M2Grid1D, α0::Vector{Float64}, νr0::Vector{Float64},
         qN[i] = jac*np*upτ
         QE[i] = jac*(hh*upτ*upτ - np*Tp0)
         QM[i] = jac*(hh*upτ*upr)
-        qν[i] = jac*np*upr                                # N^r of the e = 0 state, exact
+        qν[i] = jac*np*upr                                # N^r of the e = 0 state
     end
 
     U  = (qN, QE, QM, qν)
@@ -640,7 +609,7 @@ function solve_M2(grid::M2Grid1D, α0::Vector{Float64}, νr0::Vector{Float64},
     )
 end
 
-"""Fluid-frame observables from the conserved state (uses the stored cell multipliers)."""
+"""Fluid-frame observables from the conserved state and the multipliers of the cells."""
 function _snapshot(U, τ, grid::M2Grid1D, bg::M2Background, M, T_floor, eos, bC, cC, eC)
     Nr = length(grid.r); τs = max(τ, 1e-12)
     n_a = zeros(Nr); ν_a = zeros(Nr); α_a = zeros(Nr); T_a = zeros(Nr); w_a = zeros(Nr)
@@ -651,14 +620,14 @@ function _snapshot(U, τ, grid::M2Grid1D, bg::M2Background, M, T_floor, eos, bC,
         D = qN[i]/jac; ν̂ = qν[i]/jac
         T = max(bg_T(bg, τ, r), T_floor)
         uτ, ur = _u_from_ur(bg_ur(bg, τ, r)); v = ur/uτ
-        VN = D > M2_N_FLOOR ? clamp(ν̂/D, -0.999999, 0.999999) : 0.0   # density-frame velocity
+        VN = D > M2_N_FLOOR ? clamp(ν̂/D, -0.999999, 0.999999) : 0.0   # N^r/N^τ
         w = clamp((VN - v)/(1 - VN*v), -0.999999, 0.999999)
         γN = 1/sqrt(max(1 - VN*VN, 1e-300))
-        # u·N with u the fluid flow: n = uτ·N^τ − ur·N^r
+        # n = u·N = u^τ N^τ − u^r N^r
         n = max(uτ*D - ur*ν̂, 0.0)
         _, n_eq, _ = eos_Pne(T, 0.0, eos)
         n_a[i] = n
-        ν_a[i] = uτ*ν̂ - ur*D                             # −Δ^r_μ N^μ = the fluid-frame current
+        ν_a[i] = uτ*(uτ*ν̂ - ur*D)                        # ν^r = N^r − n u^r
         α_a[i] = n_eq > TINY && n > M2_N_FLOOR ? log(n/n_eq) : -700.0
         bb, cc = bC[i], cC[i]
         T_a[i] = (isfinite(bb) && bb > abs(cc)) ? 1/sqrt(bb*bb - cc*cc) : M2_TP_LO
