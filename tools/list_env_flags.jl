@@ -1,12 +1,11 @@
 #!/usr/bin/env julia
-# tools/list_env_flags.jl — enumerate every ENV variable the FiVoHydro sources read, with the
-# default the code falls back to and the file:line of the read. Output is a Markdown table
-# (written to ENV_FLAGS.md) so the documented list cannot drift from the code.
+# tools/list_env_flags.jl: print a Markdown table of the environment variables that the sources read, with their
+# default and the place of the read.
 #
-#   julia Julia/FiVoHydro.jl/tools/list_env_flags.jl            # Markdown table to stdout
-#   julia Julia/FiVoHydro.jl/tools/list_env_flags.jl --count    # just the number of distinct flags
+#   julia tools/list_env_flags.jl            # table
+#   julia tools/list_env_flags.jl --count    # number of distinct flags
 #
-# Recognised idioms (all of them occur in the sources):
+# Recognised forms:
 #   get(ENV, "NAME", default)     haskey(ENV, "NAME")     ENV["NAME"]
 #   env_float("NAME", default) / env_int / env_str / env_bool / env_maybe_float   (main.jl `main()`)
 #   env_bool_default("NAME", default) etc. (src/runtime_flags.jl)
@@ -44,7 +43,6 @@ if "--count" in ARGS
     println(length(hits)); exit(0)
 end
 
-# group by file of first read so the table reads top-down by solver
 println("| flag | default | read at | read in |")
 println("|---|---|---|---|")
 for name in sort!(collect(keys(hits)))

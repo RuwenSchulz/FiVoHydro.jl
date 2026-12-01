@@ -1,9 +1,6 @@
 #!/usr/bin/env julia
-# bench/gubser_validation.jl
+# bench/gubser_validation.jl: run of the 1+1D solver from the ideal Gubser solution, with errors against it.
 #
-# End-to-end validation run against ideal Gubser flow.
-#
-# Example:
 #   julia --project=. --threads=auto bench/gubser_validation.jl --outdir=snapshots/gubser --Nr=400 --rmax=15 --tau0=0.6 --taufinal=4.0 --q=1.0 --Tc0=0.5
 
 include(joinpath(@__DIR__, "..", "main.jl"))
@@ -12,9 +9,7 @@ using CSV
 using Tables
 using Printf
 
-# ----------------------------
-# Minimal CLI parsing (no deps)
-# ----------------------------
+# --- command line ---
 hasflag(name::String) = any(==(name), ARGS)
 
 function getkw_str(name::String, default::AbstractString)
@@ -44,9 +39,7 @@ function getkw_int(name::String, default::Int)
     return default
 end
 
-# ----------------------------
-# Run validation
-# ----------------------------
+# --- run ---
 function run()
     outdir   = getkw_str("--outdir", "snapshots/snapshots_gubser_validation")
     Nr       = getkw_int("--Nr", 400)
@@ -63,7 +56,7 @@ function run()
     ti = getkw_str("--time_integrator", "ssprk3")
     time_integrator = (ti == "ssprk2") ? :ssprk2 : :ssprk3
 
-    # Recommended: conformal, baryonless EOS (no HQ sector)
+    # conformal EOS without heavy quarks
     eos = hydro.ConformalHQEOS(g_eff=40.0, m_hq=0.0, g_hq=0.0)
 
     grid = hydro.make_grid(Nr; rmax=rmax, nghost=3)
@@ -88,7 +81,7 @@ function run()
         0.0, 0.0,
         -1.0, -1.0,
         false, false,
-        # NEW
+        # relax_advect_Pi, relax_advect_pi
         true, true
     )
 
@@ -107,7 +100,7 @@ function run()
     mkpath(outdir)
     hydro.clear_dir!(outdir)
 
-        # Write config so post-processing can be one-command.
+        # configuration, read by gubser_plot.jl
         cfg_csv = joinpath(outdir, "gubser_config.csv")
         cfg = (; tau0=τ0, taufinal=τfinal, dump_dt=dump_dt, Nr=Nr, rmax=rmax,
             q=q, Tc0=Tc0, CFL=CFL, CFLτ=CFLτ,
@@ -115,7 +108,7 @@ function run()
             eos_kind="ConformalHQEOS", eos_g_eff=40.0, eos_m_hq=0.0, eos_g_hq=0.0)
         CSV.write(cfg_csv, Tables.rowtable([cfg]))
 
-    # Errors CSV
+    # errors
     err_csv = joinpath(outdir, "gubser_errors.csv")
     τs = Float64[]
     eT = Float64[]; ee = Float64[]; eur = Float64[]

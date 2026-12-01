@@ -1,14 +1,4 @@
-# ==============================================================================
-# src/floors.jl
-#
-# Floors / simple constraints. Designed to be side-effect safe:
-# - only touches U (and optionally diag)
-# - no hidden globals besides constants in constants.jl
-# ==============================================================================
-
-# ------------------------------------------------------------
-# Floors / constraint enforcement
-# ------------------------------------------------------------
+# src/floors.jl: floors and simple constraints on U
 function enforce_floors!(U, grid, τ, model::IdealDiffViscModel;
                          Emin::Float64=E_FLOOR,
                          diag::Union{Nothing,DiagCounters}=nothing)
@@ -24,7 +14,7 @@ function enforce_floors!(U, grid, τ, model::IdealDiffViscModel;
     @inbounds for i in i0:iL
         Ei = U[L.iE,i]
 
-        # NaN/Inf energy: hard reset this cell
+        # not finite: reset the cell
         if !isfinite(Ei)
             nanfix += 1
             U[L.iE,i]    = Emin
@@ -37,7 +27,7 @@ function enforce_floors!(U, grid, τ, model::IdealDiffViscModel;
             continue
         end
 
-        # Energy floor: hard reset momenta/densities/dissipatives
+        # below the energy floor: reset the cell
         if Ei < Emin
             floorE += 1
             U[L.iE,i]    = Emin
@@ -50,9 +40,8 @@ function enforce_floors!(U, grid, τ, model::IdealDiffViscModel;
             continue
         end
 
-        # Near-vacuum: treat as (effectively) empty matter.
-        # This avoids ill-conditioned primitive recovery / relaxation updates when
-        # E is tiny but still above the hard floor.
+        # Near vacuum the cell is treated as empty, because the primitive recovery and the relaxation
+        # are ill-conditioned there.
         if Ei <= 1e6 * Emin
             U[L.iSr,i]   = 0.0
             U[L.iDtau,i] = 0.0
@@ -62,21 +51,18 @@ function enforce_floors!(U, grid, τ, model::IdealDiffViscModel;
             if L.hasPiEta; U[L.iPiEta,i] = 0.0; end
         end
 
-        # Dtau floor (must be nonnegative and finite)
         Di = U[L.iDtau,i]
         if !isfinite(Di) || Di < 0.0
             floorD += 1
             U[L.iDtau,i] = 0.0
         end
 
-        # Sr must be finite
         Sr = U[L.iSr,i]
         if !isfinite(Sr)
             nanfix += 1
             U[L.iSr,i] = 0.0
         end
 
-        # Dissipatives must be finite
         if L.hasNur && !isfinite(U[L.iNur,i]);     nanfix += 1; U[L.iNur,i]   = 0.0; end
         if L.hasPi  && !isfinite(U[L.iPi,i]);      nanfix += 1; U[L.iPi,i]    = 0.0; end
         if L.hasPiR && !isfinite(U[L.iPiR,i]);     nanfix += 1; U[L.iPiR,i]   = 0.0; end
@@ -90,7 +76,7 @@ end
 function enforce_Sr_energy_constraint!(U, grid, model::IdealDiffViscModel;
                                       χ::Float64=χ_SrE,
                                       P::Union{Nothing,AbstractVector{Float64}}=nothing,
-                                      mask::Union{Nothing,BitVector}=nothing,
+                                      mask::Union{Nothing,AbstractVector{Bool}}=nothing,
                                       diag::Union{Nothing,DiagCounters}=nothing)
     L  = layout(model)
     ng = grid.nghost
@@ -111,12 +97,8 @@ function enforce_Sr_energy_constraint!(U, grid, model::IdealDiffViscModel;
             continue
         end
 
-        # Physical-ish momentum bound.
-        # For ideal hydro (and in many coordinate choices), a robust admissibility limit is
-        #   |S| < (E + P)
-        # rather than |S| < E.
-        # Here we use a best-effort pressure guess (typically from the last successful primrec)
-        # and add conservative viscous terms as absolute magnitudes.
+        # |S_r| < E + P for an ideal fluid. P is the pressure of the last recovery if given, and the
+        # dissipative stresses are added as absolute values.
         Pi_phys   = (L.hasPi  ? phys_from_stored(U[L.iPi,i])  : 0.0)
         piR_phys  = (L.hasPiR ? phys_from_stored(U[L.iPiR,i]) : 0.0)
         piEta_phys = (L.hasPiEta ? phys_from_stored(U[L.iPiEta,i]) : 0.0)
@@ -155,12 +137,10 @@ function enforce_Sr_energy_constraint!(U, grid, model::IdealDiffViscModel;
     return nothing
 end
 
-# ------------------------------------------------------------
-# Optional sanitation hook (currently no-op, but kept as a stable API)
-# ------------------------------------------------------------
+# --- hook for further repairs (does nothing) ---
 function sanitize_state!(U, grid, τ, model::IdealDiffViscModel;
                          Emin::Float64=E_FLOOR,
-                         mask::Union{Nothing,BitVector}=nothing,
+                         mask::Union{Nothing,AbstractVector{Bool}}=nothing,
                          diag::Union{Nothing,DiagCounters}=nothing)
     return nothing
 end

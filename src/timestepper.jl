@@ -1,6 +1,4 @@
-# ------------------------------------------------------------
-# SSPRK2 + MOOD
-# ------------------------------------------------------------
+# --- SSPRK2 with MOOD ---
 function step_ssprk2!(U, grid, τ, Δτ, model::IdealDiffViscModel, work::Work1D;
                       Emin::Float64=E_FLOOR,
                       χ::Float64=χ_SrE,
@@ -23,7 +21,7 @@ function step_ssprk2!(U, grid, τ, Δτ, model::IdealDiffViscModel, work::Work1D
         diag === nothing || diag_add!(diag; halvings = (halv > 1 ? 1 : 0))
 
         local ok1 = false
-        local force_mask::Union{Nothing,BitVector} = nothing
+        local force_mask::Union{Nothing,Vector{Bool}} = nothing
 
         for retry in 0:max_stage_retries
             rhs!(work.k, U, grid, τ, model, work; Emin=Emin, force_first_order=force_mask, diag=diag)
@@ -153,7 +151,7 @@ function step_ssprk2!(U, grid, τ, Δτ, model::IdealDiffViscModel, work::Work1D
         return Δ
     end
 
-    # Hard failure: dump a small window around the last known bad cell/state.
+    # dump a window around the last bad cell
     Udbg  = (last_fail_U === nothing ? work.U2 : last_fail_U)
     τdbg  = (isfinite(last_fail_tau) ? last_fail_tau : (τ + Δ))
     Δdbg  = (isfinite(last_fail_Δ) ? last_fail_Δ : Δ)
@@ -175,22 +173,10 @@ function step_ssprk2!(U, grid, τ, Δτ, model::IdealDiffViscModel, work::Work1D
 end
 
 
-# ------------------------------------------------------------
-# SSPRK3 + MOOD (Shu-Osher)
-#
-# Notes:
-# - We follow the same MOOD+dt-halving strategy as SSPRK2.
-# - Stage times are Shu–Osher's: L(U) at τ, L(U1) at τ+Δ, L(U2) at τ+Δ/2.
-#   Fixed 2026-09-11: before that, every stage was post-processed and evaluated at
-#   τ+Δ. The RHS depends on τ explicitly (the Milne sources −S/τ, −(E+P+…)/τ and
-#   D = Dtau/τ in the primitive recovery), so evaluating L(U2) at the wrong time
-#   made the scheme first order: uniform ideal Bjorken, conformal, τ 1→5,
-#   rel. error in T 6.7e-3 / 4.3e-3 / 2.2e-3 at CFLτ = 0.05 / 0.025 / 0.0125.
-#   Production is unaffected (`run_sim_ideal_diff_visc` defaults to :ssprk2, which
-#   is Heun and was always right); the CLI `main()` and FiVoBenchmark default to
-#   :ssprk3. The operator-split relaxation still runs once, at τ+Δ, after the
-#   final stage — which is what keeps a dissipative run first order (as in 2-D).
-# ------------------------------------------------------------
+# --- SSPRK3 (Shu–Osher) with MOOD ---
+# The stages are evaluated at their own times, L(U) at τ, L(U1) at τ+Δ and L(U2) at τ+Δ/2, because the
+# Milne sources and D = Dtau/τ depend on τ. The relaxation runs once at τ+Δ after the last stage, so a
+# dissipative run is first order in Δ.
 function step_ssprk3!(U, grid, τ, Δτ, model::IdealDiffViscModel, work::Work1D;
                       Emin::Float64=E_FLOOR,
                       χ::Float64=χ_SrE,
@@ -213,9 +199,9 @@ function step_ssprk3!(U, grid, τ, Δτ, model::IdealDiffViscModel, work::Work1D
         diag === nothing || diag_add!(diag; halvings = (halv > 1 ? 1 : 0))
 
         local ok1 = false
-        local force_mask::Union{Nothing,BitVector} = nothing
+        local force_mask::Union{Nothing,Vector{Bool}} = nothing
 
-        # --- stage 1 ---
+        # stage 1
         for retry in 0:max_stage_retries
             rhs!(work.k, U, grid, τ, model, work; Emin=Emin, force_first_order=force_mask, diag=diag)
             diag === nothing || _maybe_log_primfail!(diag, U, grid, τ, model, work, retry; Emin=Emin, χ=χ)
@@ -266,9 +252,7 @@ function step_ssprk3!(U, grid, τ, Δτ, model::IdealDiffViscModel, work::Work1D
             continue
         end
 
-        # --- stage 2 ---
-        # U2 = ¾U + ¼(U1 + Δ L(U1)) is the state at τ + Δ/2 (Shu–Osher), so it is
-        # post-processed, and the stage-3 RHS evaluated, at τh — see the header note.
+        # stage 2: U2 = ¾U + ¼(U1 + Δ L(U1)) is the state at τh = τ + Δ/2
         τh = τ + 0.5*Δ
         local ok2 = false
         force_mask = nothing
@@ -322,7 +306,7 @@ function step_ssprk3!(U, grid, τ, Δτ, model::IdealDiffViscModel, work::Work1D
             continue
         end
 
-        # --- stage 3 (final) ---
+        # stage 3
         local ok3 = false
         force_mask = nothing
         for retry in 0:max_stage_retries
@@ -330,7 +314,7 @@ function step_ssprk3!(U, grid, τ, Δτ, model::IdealDiffViscModel, work::Work1D
             diag === nothing || _maybe_log_primfail!(diag, work.U2, grid, τh, model, work, retry; Emin=Emin, χ=χ)
             diag === nothing || _abort_on_first_primfail!(diag, work.U2, grid, τh, model, work, retry; Emin=Emin, χ=χ)
 
-            # Reuse U1 as the final buffer.
+            # U1 is the output buffer
             @. work.U1 = (1/3)*U + (2/3)*(work.U2 + Δ*work.k)
             apply_bc!(work.U1, grid, τ+Δ, model)
             _repair_Dtau_positivity!(work.U1, work.U2, grid, model)
@@ -356,7 +340,7 @@ function step_ssprk3!(U, grid, τ, Δτ, model::IdealDiffViscModel, work::Work1D
 
             mark_bad!(bad, work.U1, grid, τ+Δ, model, work; Emin=Emin, χ=χ)
             expand_bad!(bad, bad_tmp, grid; radius=1+retry)
-            # reuse mood2 counter for stage 3 as well (keeps diagnostics simple)
+            # stage 3 shares the counter of stage 2
             diag === nothing || diag_add!(diag; mood2=count(bad))
 
             if hydro_flags().write_badmask
@@ -400,7 +384,7 @@ function step_ssprk3!(U, grid, τ, Δτ, model::IdealDiffViscModel, work::Work1D
         return Δ
     end
 
-    # Hard failure: dump a small window around the last known bad cell/state.
+    # dump a window around the last bad cell
     Udbg  = (last_fail_U === nothing ? work.U1 : last_fail_U)
     τdbg  = (isfinite(last_fail_tau) ? last_fail_tau : (τ + Δ))
     Δdbg  = (isfinite(last_fail_Δ) ? last_fail_Δ : Δ)

@@ -1,31 +1,13 @@
-# ==============================================================================
-# test/test_bjorken2d.jl — gate G0.
+# test/test_bjorken2d.jl: ideal Bjorken flow in the 2+1D solver.
 #
-# A transversely uniform state in 2+1D Milne is Bjorken flow. It exercises
-# exactly the pieces that are new relative to the 1-D solver's Bjorken test:
-# the two-direction unsplit flux divergence must cancel to round-off, and the
-# Cartesian geometric source must reproduce the analytic dilution.
+# A transversely uniform state in 2+1D Milne coordinates is Bjorken flow, which conserves τ n and τ s. At any τ
+# the state solves n(T,μ) = n₀τ₀/τ and s(T,μ) = s₀τ₀/τ. The reference solves these two equations by bisection
+# and does not use the primitive recovery of the solver.
 #
-# Exact reference (no integrator, no fit). Ideal Bjorken conserves
+# The test checks that τJ^τ is constant, u^x = u^y = 0, the state stays uniform, E(τ) agrees with the reference
+# (source −(E+P+Π+τ²π^{ηη})/τ), and that the error falls with the order of the time integrator.
 #
-#       τ n = const        (charge)
-#       τ s = const        (entropy, ideal flow)
-#
-# so at any τ the state solves n(T,μ) = n₀τ₀/τ and s(T,μ) = s₀τ₀/τ. That is two
-# algebraic equations for (T, μ) — solved here by an independently written 2-D
-# Newton, not by the solver's own primitive recovery.
-#
-# What each check catches:
-#   * τJ^τ exactly constant  -> the transverse fluxes cancel and the charge
-#                               source is genuinely zero
-#   * u^x = u^y ≡ 0          -> no spurious transverse drift from the unsplit
-#                               reconstruction (would be invisible in 1-D)
-#   * uniformity preserved   -> the BCs do not leak gradients inward
-#   * E(τ) vs exact          -> the geometric source -(E+P+Π+τ²π^{ηη})/τ is right
-#   * order of convergence   -> the source is integrated, not merely present
-#
-# Run: julia -t auto --project=Julia/FiVoHydro.jl Julia/FiVoHydro.jl/test/test_bjorken2d.jl
-# ==============================================================================
+# Run: julia -t auto --project=. test/test_bjorken2d.jl
 
 using Printf
 using Test
@@ -35,32 +17,16 @@ using .hydro2d
 
 const H = hydro2d
 
-# ------------------------------------------------------------------------------
-# Analytic reference.
+# --- Analytic reference ---
 #
-# Careful — the entropy that is conserved here is not `eos_entropy`. The
-# production EOS carries charm as a pure tracer: measured, `LatticeHRGEOS` has
-# `dP/dmu = 0` exactly while `n != 0`, so charm contributes nothing to P or e.
-# `eos_entropy(T,mu,n,e,P) = (e+P-mu*n)/T` therefore subtracts a term the pressure
-# never contained, and `tau*s` built from it is not an invariant of the ideal
-# Bjorken ODE. Using it puts a dt-independent floor of 3e-4 on this gate — which
-# is how the convergence test below caught the mistake.
+# In `LatticeHRGEOS` charm is a tracer: dP/dμ = 0 while n ≠ 0. The conserved entropy is therefore
 #
-# The correct statement: the EOS satisfies the Euler relation `e = T dP/dT - P`
-# (verified to 2e-10), hence `e + P = T dP/dT` and
+#       s = (e + P)/T = dP/dT,       τ s = const,       τ n = const,
 #
-#       s = (e + P)/T           tau * s  = const
-#       n                       tau * n  = const
-#
-# Proof that `tau*s` is exactly the invariant of the solver's ODE: with
-# `de/dtau = -(e+P)/tau` and `s = dP/dT`, `ds/dT = d2P/dT2 = (de/dT)/T`, so
-# `ds/dtau = (1/T) de/dtau = -s/tau`, giving `d(tau*s)/dtau = 0`.
-#
-# T is then fixed by tau*s alone (s is monotone in T) and mu follows from n.
-# Both are found by bisection — no use of the solver's own recovery.
-# ------------------------------------------------------------------------------
+# and not `eos_entropy` = (e+P−μn)/T. Indeed de/dτ = −(e+P)/τ and ds/dT = (de/dT)/T give ds/dτ = −s/τ.
+# T follows from τ s alone and μ from n.
 
-"""Entropy consistent with this EOS family: s = (e+P)/T = dP/dT."""
+"""Entropy density of this EOS, s = (e+P)/T = dP/dT."""
 @inline s_of_T(T, mu, eos) = ((P, n, e) = H.eos_Pne(T, mu, eos); (e + P)/T)
 
 function bjorken_exact(eos, T0, mu0, tau0, tau)
@@ -90,7 +56,7 @@ function bjorken_exact(eos, T0, mu0, tau0, tau)
     return (T = T, mu = mu, n = n, e = e, P = P)
 end
 
-"""Run a uniform (Bjorken) 2-D state and report deviations from exact."""
+"""Run a uniform (Bjorken) 2-D state and return its deviations from the reference."""
 function run_bjorken(; Nx = 24, Ny = 24, τ0 = 0.4, τf = 4.0, T0 = 0.50, alpha0 = -4.2,
                        CFLτ = 0.02, integrator = :ssprk2, eos = H.LatticeHRGEOS())
     g = H.make_grid2d(Nx, Ny; xmax = 6.0, ymax = 6.0)
@@ -152,10 +118,8 @@ end
     end
 
     @testset "convergence order of the geometric source" begin
-        # Halving CFLτ must reduce the error like the integrator's order. This is
-        # what separates "the source is present" from "the source is integrated
-        # correctly" — a wrong source coefficient converges to the wrong answer at
-        # full order, so the order test is run together with the absolute test above.
+        # Halving CFLτ must reduce the error with the order of the integrator. A wrong source coefficient would
+        # converge to a wrong value, which the absolute test above detects.
         for (integ, expect) in ((:ssprk2, 2.0), (:ssprk3, 3.0))
             errs = Float64[]
             for c in (0.02, 0.01, 0.005)

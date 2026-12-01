@@ -1,25 +1,10 @@
 #!/usr/bin/env julia
-# ==============================================================================
-# mainBDNK.jl — BDNK causal first-order diffusion with FiVoHydro infrastructure
+# Medium and charm current with BDNK diffusion, ν^μ = −κ Δ^{μν}∂_να + ε_ν u^μ (u^ν ∂_να), in place of the
+# Israel–Stewart relaxation of main.jl.
 #
-# Instead of Israel-Stewart relaxation (τ_n Du ν^r + ν^r = ν_NS),
-# uses BDNK constitutive relation:
-#   ν^μ = -κ Δ^{μν} ∇_ν α  +  ε_ν u^μ (u^ν ∇_ν α)
-#
-# Approach: operator-split BDNK diffusion.
-#   1. The FV step evolves {E, Sr, Dtau, nur} with HLLE.
-#      nur stores the Landau-frame projection of the BDNK diffusion
-#      current, so the Landau-frame assumptions in primitive recovery
-#      and HLLE flux are satisfied.  The total charge current J^μ is
-#      frame-independent: n_eff u^r + ν^r_Landau = n u^r + ν^r_BDNK.
-#   2. After the SSPRK step, instead of IS relaxation, we set
-#      ν^r_Landau = BDNK constitutive value projected to Landau frame.
-#
-# The model is constructed with enable_diff=false so that
-# relax_dissipative! skips the IS diffusion update; we apply our own.
-#
-# CFL: must respect v_sig = √(κ/ε_ν) ≤ c.
-# ==============================================================================
+# The finite-volume step evolves {E, S_r, D_τ, ν^r} with the model's own diffusion switched off (`enable_diff = false`).
+# After each step ν^r is set to the BDNK current projected to the Landau frame. J^μ does not depend on the frame,
+# n_Landau u^r + ν^r_Landau = n u^r + ν^r, and ε_ν drops out of the projected current.
 
 include(joinpath(@__DIR__, "main.jl"))
 
@@ -28,23 +13,16 @@ using Logging
 using CSV
 using SpecialFunctions
 
-# ============================================================================
-# BDNK diffusion step (replaces IS relaxation for charge sector)
-# ============================================================================
+# --- BDNK diffusion step ---
 """
     bdnk_diffusion_step!(U, grid, τ, Δ, model, work; ε_ν, alpha_prev)
 
-Compute the BDNK diffusion current ν^r and store it in U[iNur,:].
-The FV flux is F_Dtau = τ(n u^r + ν^r), and the conserved variable
-is D_tau = τ(n u^τ + v ν^r), both assuming Landau frame.
+Set the stored current U[iNur, :] to the BDNK current in the Landau frame,
 
-For BDNK, the charge flux J^r simplifies (ε_ν cancels) to:
+    ν^r = −κ u^τ (u^τ ∂_rα + u^r ∂_τα),
 
-    J^r = v (J^τ − κ ∂_τ α) − κ ∂_r α
-
-The spatial diffusion part is ν^r_NS = −κ ∂_r α.  The temporal
-correction −v κ ∂_τ α enters through the conserved D_tau.
-We store ν^r = −κ ∂_r α − κ u^r ∂_τ α to match J^r exactly.
+which reproduces J^r = v (J^τ − κ ∂_τα) − κ ∂_rα. ε_ν cancels, so the keyword `ε_ν` has no effect. ∂_τα is the
+difference to `alpha_prev`, which is updated. The result is bounded smoothly by |ν^r| < n u^τ.
 """
 function bdnk_diffusion_step!(U, grid, τ, Δ, model, work;
                               ε_ν::Float64,
@@ -54,7 +32,7 @@ function bdnk_diffusion_step!(U, grid, τ, Δ, model, work;
     Ntot = size(U, 2)
     ng = grid.nghost
 
-    # ---- 1. Recover primitives and compute α = μ/T ----
+    # primitives and α = μ/T
     Threads.@threads for i in 1:Ntot
         tid = Threads.threadid()
         wpr = model.primrec.work[tid]
@@ -101,14 +79,14 @@ function bdnk_diffusion_step!(U, grid, τ, Δ, model, work;
         end
     end
 
-    # Zero dissipatives at bad cells
+    # no current in cells without a solution
     @inbounds for i in (ng+1):(Ntot-ng)
         if !work.ok[i] && L.hasNur
             U[L.iNur, i] = hydro.stored_from_phys(0.0)
         end
     end
 
-    # ---- 2. Smooth α and compute ∂_r α ----
+    # ∂_rα
     @inbounds for g in 1:ng
         il = ng + 1 - g
         ir = ng + g
@@ -117,7 +95,7 @@ function bdnk_diffusion_step!(U, grid, τ, Δ, model, work;
     hydro.compute_field_grad_fv!(work.alphaF, work.gradAlpha, work.alpha, grid;
                                   limiter=hydro.mc_limiter)
 
-    # ---- 3. Compute ν^r_BDNK at each cell ----
+    # ν^r
     DsT = model.kappa_coeff
 
     @inbounds for i in (ng+1):(Ntot-ng)
@@ -128,17 +106,13 @@ function bdnk_diffusion_step!(U, grid, τ, Δ, model, work;
         ur = sinh(work.y[i])
         uτ = sqrt(1 + ur^2)
 
-        # Diffusion coefficient κ = DsT * n / T  (in fm units)
         κ = hydro.diff_kappa(Tl, work.mu[i], n, model)
 
-        # ---- BDNK constitutive (ε_ν-independent after Landau projection) ----
-        # From main2BDNK.jl: J^r = v(J^τ − κ ∂_τ α) − κ ∂_r α
-        # With J^τ = n u^τ + v ν^r and J^r = n u^r + ν^r, solving for ν^r:
-        #   ν^r = -κ u^τ² ∂_r α  −  κ u^r u^τ ∂_τ α
+        # ν^r = −κ u^τ² ∂_rα − κ u^r u^τ ∂_τα
         dalpha_dt = Δ > hydro.TINY ? (work.alpha[i] - alpha_prev[i]) / Δ : 0.0
         νr_bdnk = -κ * uτ * (uτ * work.gradAlpha[i] + ur * dalpha_dt)
 
-        # Soft projection: keep |ν^r| < n u^τ (physically admissible)
+        # smooth bound |ν^r| < n u^τ
         νbound = max(n * uτ, 0.0)
         if νbound > 0.0
             νr_bdnk = νbound * tanh(νr_bdnk / (νbound + hydro.TINY))
@@ -149,19 +123,15 @@ function bdnk_diffusion_step!(U, grid, τ, Δ, model, work;
         U[L.iNur, i] = hydro.stored_from_phys(νr_bdnk)
     end
 
-    # ---- 4. Update α_prev for next step ----
     copyto!(alpha_prev, work.alpha)
 
-    # ---- 5. Apply BCs ----
     hydro.apply_bc!(U, grid, τ, model)
 
     return nothing
 end
 
 
-# ============================================================================
-# CFL with BDNK signal speed
-# ============================================================================
+# --- Time step ---
 function compute_dt_bdnk(work, grid, τ, model;
                          CFL::Float64=0.2, CFLτ::Float64=0.05,
                          ε_ν_factor::Symbol=:kappa,
@@ -179,17 +149,12 @@ function compute_dt_bdnk(work, grid, τ, model;
         ur = sinh(work.y[i])
         uτ = sqrt(1 + ur^2)
 
-        # Ideal + viscous wavespeeds (energy-momentum sector)
+        # wave speeds of the medium
         λm, λp = hydro.wavespeeds_from_prim(T, μ, ur, model.eos)
         a = max(abs(λm), abs(λp))
 
-        # BDNK signal speed: v_sig = √(κ / ε_ν), evaluated with a spatially-local ε_ν.
-        # Freezing ε_ν from a single reference cell makes v_sig = √(κ(cell)/κ(i_ref)) > 1
-        # in every cell denser than i_ref (κ ∝ n/T varies by ~10^4 across the fireball) — an
-        # acausal CFL artifact (see Projects/FiVoBenchmark/bench_bdnk_causality.jl). Using the
-        # local ε_ν makes v_sig physically meaningful per cell:
-        #   :kappa    ⇒ ε_ν_local = κ(cell)         ⇒ v_sig = c   (minimal causal)
-        #   :is_match ⇒ ε_ν_local = χ τ_D (χ = n/T) ⇒ v_sig = √(κ/(χ τ_D))
+        # Signal speed v_sig = √(κ/ε_ν) with the local ε_ν. A single reference value would give v_sig > 1 in every denser
+        # cell, since κ ∝ n/T. `:kappa` has ε_ν = κ and v_sig = c, `:is_match` has ε_ν = χ τ_D with χ = n/T.
         κ = hydro.diff_kappa(T, μ, work.n[i], model)
         v = hydro.safe_div(ur, uτ)
         ε_local = if explicit_ε
@@ -198,7 +163,7 @@ function compute_dt_bdnk(work, grid, τ, model;
             τ_D = hydro.diff_tauN(T, μ, model)
             χ   = hydro.safe_div(work.n[i], T)
             χ * τ_D
-        else            # :kappa (default) — minimal causal, ε_ν = κ ⇒ v_sig = c
+        else            # :kappa
             κ
         end
         if ε_local > hydro.TINY
@@ -208,11 +173,11 @@ function compute_dt_bdnk(work, grid, τ, model;
             λm_bdnk = (v - v_sig) / (1 - v * v_sig + hydro.TINY)
             a = max(a, abs(λp_bdnk), abs(λm_bdnk))
         else
-            # ε_ν ≈ 0 means pure parabolic → CFL limited by diffusion coefficient
+            # ε_ν ≈ 0 is the parabolic limit
             a = max(a, 0.999999)
         end
 
-        # Diffusion CFL: dt < diff_dt_coeff * dr² / (D u^τ²)
+        # diffusion, dt < diff_dt_coeff dr²/(κ u^τ²)
         kmax = max(kmax, κ * uτ^2)
 
         amax = max(amax, a)
@@ -228,9 +193,7 @@ function compute_dt_bdnk(work, grid, τ, model;
 end
 
 
-# ============================================================================
-# Main BDNK simulation driver
-# ============================================================================
+# --- Driver ---
 function run_sim_bdnk(;
     outdir::String,
     Nr::Int=300, rmax::Float64=25.0, nghost::Int=3,
@@ -243,37 +206,35 @@ function run_sim_bdnk(;
     χ::Float64=hydro.χ_SrE,
     init_csv::Union{Nothing,String}=nothing,
     fugacity_kind::Symbol=:alpha,
-    # BDNK parameters
+    # charm diffusion
     DsT::Float64=0.24,
     ε_ν_factor::Symbol=:kappa,   # :kappa (ε_ν = κ, v_sig = c) or :is_match (ε_ν = χ τ_D)
-    ε_ν_value::Float64=NaN,      # explicit override (if not NaN, uses this)
+    ε_ν_value::Float64=NaN,      # a finite value replaces ε_ν
     diff_dt_coeff::Float64=0.02,
-    # viscosity (energy-momentum sector, same as IS)
+    # viscosity of the medium
     enable_shear::Bool=false,
     enable_bulk::Bool=false,
     eta_over_s::Float64=0.0,
     zeta_over_s::Float64=0.0,
     tauShear_coeff::Float64=0.2,
     tauPi_coeff::Float64=1.0,
-    # EOS
     eos=hydro.LatticeHRGEOS())
 
     hydro.setup_logger!(level=Logging.Info)
 
     grid = hydro.make_grid(Nr; rmax=rmax, nghost=nghost)
 
-    # Layout: keep nur slot (stores BDNK ν^r) but disable IS relaxation
+    # the layout keeps the slot of ν^r
     layout_bdnk = hydro.StateLayout([:Dtau,:Sr,:E,:nur,:Pi,:piR,:piEta];
                                      odd_syms=[:Sr,:nur])
 
     shear_model = enable_shear ? hydro.QGPViscosity(eta_over_s, tauShear_coeff) : hydro.ZeroViscosity()
     bulk_model  = enable_bulk  ? hydro.SimpleBulkViscosity(zeta_over_s, tauPi_coeff) : hydro.ZeroBulkViscosity()
 
-    # Important: enable_diff=false disables IS relaxation in relax_dissipative!
-    # We handle diffusion ourselves via bdnk_diffusion_step!
+    # enable_diff = false switches off the Israel–Stewart update of relax_dissipative!, bdnk_diffusion_step! replaces it
     model = hydro.IdealDiffViscModel(
         eos, layout_bdnk, hydro.IdealPrimRec(),
-        # charge diffusion (disabled for IS, but kappa_coeff used for BDNK)
+        # charge diffusion, of which only kappa_coeff is used
         false,        # enable_diff = false
         :alpha,       # diffusion_drive
         DsT,          # kappa_coeff (used by diff_kappa)
@@ -287,16 +248,15 @@ function run_sim_bdnk(;
         0.0,          # nur_filter_eps
         0.0,          # alpha_smooth_len
         0.0,          # nur_smooth_len
-        false,        # do_soft_project_nur (we do it in bdnk_diffusion_step!)
+        false,        # do_soft_project_nur (done in bdnk_diffusion_step!)
         false,        # do_axis_project_nur
         2,            # axis_project_nfit
-        false,        # advect_nur = false (don't FV-advect ν^r)
+        false,        # advect_nur
         false,        # relax_advect_nur
-        # viscosity
         enable_shear, enable_bulk, shear_model, bulk_model,
         0.0,          # deltaPi_factor
         0.0,          # deltaShear_factor
-        # second-order couplings (all off)
+        # second-order couplings
         0.0, 0.0, 0.0, 0.0,
         0.0, 0.0,    # visc_filter_eps, visc_smooth_len
         -1.0, -1.0,  # Pi_clip_factor, pi_clip_factor
@@ -314,36 +274,30 @@ function run_sim_bdnk(;
     work = hydro.make_work(U)
     diag = hydro.DiagCounters()
 
-    # α storage for temporal correction (from previous step)
+    # α of the previous step, for ∂_τα
     alpha_prev = zeros(Ntot)
 
-    # Seed work caches
     hydro.prime_work_from_U!(work, U, grid, τ0, model)
 
-    # Initialize α_prev from the initial state
     @inbounds for i in 1:Ntot
         alpha_prev[i] = work.alpha[i]
     end
 
-    # Determine ε_ν value
+    # ε_ν at a reference cell, for the log. The time step uses the local value.
     local ε_ν_use::Float64
     if isfinite(ε_ν_value)
         ε_ν_use = ε_ν_value
     else
-        # Compute a representative κ for the ε_ν factor
-        i_ref = nghost + div(Nr, 4)  # representative interior cell
+        i_ref = nghost + div(Nr, 4)
         T_ref = exp(work.yT[i_ref])
         n_ref = work.n[i_ref]
         μ_ref = work.mu[i_ref]
         κ_ref = hydro.diff_kappa(T_ref, μ_ref, n_ref, model)
 
         if ε_ν_factor === :kappa
-            # Minimal causal: ε_ν = κ → v_sig = c
-            # κ varies in space, so we set ε_ν dynamically in the step
             ε_ν_use = κ_ref
             @info "BDNK ε_ν = κ (minimal causal, v_sig = c)" κ_ref=κ_ref
         elseif ε_ν_factor === :is_match
-            # Match IS gap: ε_ν = χ τ_D
             τ_D = hydro.diff_tauN(T_ref, μ_ref, model)
             _, n_tmp, _ = hydro.eos_Pne(T_ref, μ_ref, eos)
             χ_ref = hydro.safe_div(n_tmp, T_ref)
@@ -354,7 +308,7 @@ function run_sim_bdnk(;
         end
     end
 
-    # Set initial ν^r_BDNK from the constitutive relation
+    # ν^r of the initial state
     bdnk_diffusion_step!(U, grid, τ0, 1e-6, model, work;
                           ε_ν=ε_ν_use, alpha_prev=alpha_prev)
 
@@ -372,7 +326,6 @@ function run_sim_bdnk(;
     while τ < τfinal - 1e-12
         hydro.diag_reset_last!(diag)
 
-        # CFL including BDNK signal speed
         Δτ = compute_dt_bdnk(work, grid, τ, model;
                               CFL=CFL, CFLτ=CFLτ,
                               ε_ν_factor=ε_ν_factor,
@@ -382,7 +335,6 @@ function run_sim_bdnk(;
             Δτ = τfinal - τ
         end
 
-        # SSPRK2/3 step (ideal + viscous, no IS diffusion relaxation)
         if time_integrator == :ssprk2
             Δused = hydro.step_ssprk2!(U, grid, τ, Δτ, model, work;
                                         Emin=Emin, χ=χ, diag=diag)
@@ -396,11 +348,10 @@ function run_sim_bdnk(;
         τ += Δused
         it += 1
 
-        # ---- BDNK diffusion step (replaces IS relaxation) ----
+        # ν^r from the constitutive relation
         bdnk_diffusion_step!(U, grid, τ, Δused, model, work;
                               ε_ν=ε_ν_use, alpha_prev=alpha_prev)
 
-        # Post-step enforcement
         hydro.enforce_floors!(U, grid, τ, model; Emin=Emin, diag=diag)
         hydro.enforce_Sr_energy_constraint!(U, grid, model; χ=χ, P=work.P, mask=nothing, diag=diag)
         hydro.apply_bc!(U, grid, τ, model)
@@ -422,7 +373,7 @@ function run_sim_bdnk(;
     Q = hydro.charge_integral_Dtau(U, grid, model)
     @info "Done BDNK" τ=τ it=it outdir=outdir Q_Dtau=Q
 
-    # ---- Serialization (same format as main2.jl) ----
+    # output in the format of main2.jl
     _fname_float(x; digits=3) = replace(replace(@sprintf("%.*f", digits, Float64(x)), "." => "p"), "-" => "m")
     param_stamp = "tau0_$(_fname_float(τ0))_tauf_$(_fname_float(τfinal))_rmax_$(_fname_float(rmax))_nr_$(Nr)_dst_$(_fname_float(DsT))"
     label = "BDNK_full_FV"
@@ -430,7 +381,7 @@ function run_sim_bdnk(;
 
     currents_path = hydro.write_hydro_currents_jld2(outdir; outdir=outdir, tag=tag)
 
-    plot_splines_dir = normpath(joinpath(@__DIR__, "..", "Plot", "splines"))
+    plot_splines_dir = hydro.default_splines_dir(outdir)
     splines_path = try
         hydro.write_hydro_currents_splines_jld2(
             outdir;
@@ -451,9 +402,8 @@ function run_sim_bdnk(;
 end
 
 
-# ============================================================================
-# Entry point
-# ============================================================================
+# --- Entry point ---
+# EPS_NU is kappa (default) or is_match, EPS_NU_VALUE a fixed ε_ν that replaces both.
 function main_bdnk()
     outdir = get(ENV, "HYDRO_OUTDIR", joinpath(@__DIR__, "snapshots", "BDNK"))
 
@@ -505,7 +455,6 @@ function main_bdnk()
     )
 end
 
-# Run if executed directly
 if abspath(PROGRAM_FILE) == @__FILE__
     main_bdnk()
 end

@@ -1,17 +1,13 @@
 #!/usr/bin/env julia
-# ==============================================================================
-# test_eos_consistency.jl — thermodynamic-consistency unit tests for LatticeHRGEOS
-# (the production lattice-HRG + heavy-quark Boltzmann EOS in src/eos.jl), plus the
-# canonical charm-suppression factor f_can(N) = I₁(N/2)/I₀(N/2).
+# test_eos_consistency.jl: thermodynamic relations of LatticeHRGEOS (src/eos.jl) and the canonical charm factor
+# f_can(N) = I₁(N/2)/I₀(N/2).
 #
-# Guards refactors of the analytic P(T)/dP/dT/d²P/dT² fit: the energy density must
-# stay e = -P + T dP/dT, the sound speed cs² = P'/(T P'') must be causal/physical,
-# and all of P, e, n must stay positive over the physical T range. Also pins the
-# Pb+Pb (N≈21.55 ⟹ ≈0.953) and O+O (N≈0.275 ⟹ ≈0.0685) canonical factors.
+# The energy density must be e = −P + T dP/dT, and dP/dT and cs² = P'/(T P'') must agree with finite differences
+# of P. P, e, n must be positive. The canonical factor is compared with its values for N = 21.55 (0.952) and
+# N = 0.2747 (0.0685).
 #
-# Runnable standalone or included from runtests.jl (reuses the in-process `hydro`).
-#   julia --project=Julia/FiVoHydro.jl Julia/FiVoHydro.jl/test/test_eos_consistency.jl
-# ==============================================================================
+# Runs alone or included from runtests.jl, with the `hydro` module loaded there.
+#   julia --project=. test/test_eos_consistency.jl
 
 using Test
 @isdefined(hydro) || include(joinpath(@__DIR__, "..", "main.jl"))
@@ -32,10 +28,15 @@ using .hydro
         @test dP > 0.0
         @test e  > 0.0
 
-        # identity e ≡ -P + T dP/dT (definition of light_e — guards independent refactors)
-        @test isapprox(e, -P + T * dP; rtol = 1e-12, atol = 1e-14)
+        # dP/dT and d²P/dT² (through cs²) against finite differences of P
+        h = 1e-4*T
+        dPfd = (hydro.light_P(T + h, eos) - hydro.light_P(T - h, eos))/2h
+        d2Pfd = (hydro.light_P(T + h, eos) - 2P + hydro.light_P(T - h, eos))/h^2
+        @test isapprox(dP, dPfd; rtol = 1e-6)
+        @test isapprox(e, -P + T*dPfd; rtol = 1e-6)
+        @test isapprox(cs2, dPfd/(T*d2Pfd); rtol = 1e-4)
 
-        # causal, physical sound speed cs² = P'/(T P'') ∈ (0, 1); below conformal 1/3 + headroom
+        # 0 < cs² < 1, below the conformal 1/3 plus a margin
         @test isfinite(cs2)
         @test 0.0 < cs2 < 1.0
         @test cs2 < 0.40
@@ -49,7 +50,7 @@ using .hydro
             @test e > 0.0
             @test n ≥ 0.0
         end
-        # charm density rises with T at fixed μ (T·e^{-m/T}·K₂ envelope is increasing)
+        # charm density rises with T at fixed μ
         n_lo = hydro.eos_Pne(0.20, 0.0, eos)[2]
         n_hi = hydro.eos_Pne(0.45, 0.0, eos)[2]
         @test n_hi > n_lo
@@ -57,15 +58,14 @@ using .hydro
 end
 
 @testset "Canonical charm-suppression factor I₁(N/2)/I₀(N/2)" begin
-    # Pb+Pb: near grand-canonical (the EOS default N=21.55 ⟹ f_can≈0.95240).
-    # (Note: audit_coefficients.jl's 0.9526511 corresponds to a slightly different N=21.654.)
+    # Pb+Pb, the EOS default N = 21.55
     @test isapprox(hydro.canonical_factor(21.55), 0.9524014587885938; rtol = 1e-6)
     @test 0.95 < hydro.canonical_factor(21.55) < 0.96
-    # O+O: strongly suppressed (N≈0.2747 ⟹ f_can≈0.0685)
+    # O+O
     @test isapprox(hydro.canonical_factor(0.2747), 0.0685; atol = 1e-3)
-    # monotone increasing in N, asymptotes to 1
+    # increases with N and goes to 1
     @test hydro.canonical_factor(0.5) < hydro.canonical_factor(5.0) < hydro.canonical_factor(50.0)
     @test hydro.canonical_factor(200.0) > 0.99
-    # default EOS canon_factor equals canonical_factor(21.55)
+    # default of the EOS
     @test isapprox(hydro.LatticeHRGEOS().canon_factor, hydro.canonical_factor(21.55); rtol = 1e-12)
 end

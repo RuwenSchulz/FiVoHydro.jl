@@ -1,5 +1,4 @@
-# ==============================================================================
-# src/api1d.jl — the 1+1D solver's front door, name for name the 2+1D one.
+# src/api1d.jl: the library interface of the 1+1D solver, with the names and defaults of the 2+1D one
 #
 #     g = make_grid_1d(400; rmax = 15.0)
 #     m = build_model_1d(; enable_shear = true, eta_over_s = 0.1,
@@ -11,33 +10,23 @@
 #     res = run_sim_1d!(U, g, m; τ0 = 0.4, τfinal = 5.0)
 #     f = fields_1d(g, U, m; τ = res.τ, work = res.work)   # every field, physical units
 #
-# Why A second entry point. `run_sim_ideal_diff_visc` (main.jl) is the production
-# driver: ~80 keywords, file output only, and legacy defaults (shear and bulk on,
-# δ_ππ = 0, tauShear_coeff = 1, D_sT = 0.24) that ten callers and the DPM recipes rely
-# on. It is kept exactly as it was. This file is the library interface: in memory,
-# composable, and with the same defaults as `build_model_2d` — the bare ideal scheme,
-# every sector opt-in, δ_ππ = 4/3 τ_π, C_s = 0.2, C_ζ = 15 — so a 1-D and a 2-D model
-# built with the same keywords integrate the same equations (TWOD_PROGRAM.md D16 was
-# the trap of the two solvers defaulting δ_ππ differently).
-#
-# Both entry points run the same numerics (rhs!, step_ssprk2!/3!, relax_dissipative!).
-# ==============================================================================
+# `run_sim_ideal_diff_visc` (main.jl) runs the same numerics and writes files, but has other defaults
+# (shear and bulk on, δ_ππ = 0, tauShear_coeff = 1, D_sT = 0.24).
 
 """
     make_grid_1d(Nr; rmax = 15.0, nghost = 3) -> Grid1D
 
-Uniform radial grid on `[0, rmax]`, the axis at a face, `nghost` ghost cells on
-both sides (reflecting at the axis, outflow at `rmax`). Cell centres `g.rC`, faces
-`g.rF`, spacing `g.dr`. `Nr > 32`.
+Uniform radial grid on `[0, rmax]` in fm with `Nr > 32` cells. The axis is a cell face, and there are
+`nghost` ghost cells on both sides (reflecting at the axis, outflow at `rmax`). Cell centres are
+`g.rC`, faces `g.rF`, the spacing is `g.dr`.
 """
 make_grid_1d(Nr::Int; rmax::Float64 = 15.0, nghost::Int = 3) = make_grid(Nr; rmax, nghost)
 
 """
     sector_on_1d(model) -> (sector::Symbol -> Bool)
 
-The term sectors a 1-D bulk model carries (`src/terms.jl`). The bulk solver has no
-charm second moment, so `:consistent_m2` is always false here — that closure lives
-in the charm solver, main2IS2.jl.
+Tells which term sectors (`src/terms.jl`) a 1-D model carries. `:consistent_m2` is always false,
+because the charm second moment is solved in main2IS2.jl.
 """
 sector_on_1d(m::IdealDiffViscModel) = s -> s === :enable_diff   ? m.enable_diff :
                                            s === :consistent_fm ? m.consistent_fm :
@@ -47,29 +36,25 @@ sector_on_1d(m::IdealDiffViscModel) = s -> s === :enable_diff   ? m.enable_diff 
     build_model_1d(; eos = LatticeHRGEOS(), enable_shear = false, enable_bulk = false,
                      enable_diff = false, consistent_fm = false, terms = :default, kwargs...)
 
-Assemble a 1+1D model (radial Milne, boost invariant). Defaults are the bare ideal
-scheme, exactly as `build_model_2d`; every sector and every regulator is opt-in.
-
-Sectors and coefficients
+Return a 1+1D model (radial Milne, boost invariant). By default every sector and every regulator is
+off, as in `build_model_2d`.
 
 | keyword | default | meaning |
 |---|---|---|
 | `eos` | `LatticeHRGEOS()` | `ConformalHQEOS(m_hq = 0, g_hq = 0)` for a charge-free conformal fluid |
 | `enable_shear`, `eta_over_s`, `tauShear_coeff` | false, 0.1, 0.2 | η = (η/s)s, τ_π = η/(C_s T s) |
-| `deltaShear_factor` | 4/3 | δ_ππ/τ_π (note: `run_sim_ideal_diff_visc` defaults to 0) |
+| `deltaShear_factor` | 4/3 | δ_ππ/τ_π (`run_sim_ideal_diff_visc` defaults to 0) |
 | `taupi_pi_factor`, `lambda_pi_Pi_factor` | 0, 0 | τ_ππ/τ_π, λ_πΠ/τ_π (DNMR couplings) |
 | `enable_bulk`, `zeta_over_s`, `tauPi_coeff` | false, 0.1, 15 | peaked ζ/s, τ_Π from C_ζ |
 | `deltaPi_factor`, `lambda_Pi_pi_factor` | 0, 0 | δ_ΠΠ/τ_Π, λ_Ππ/τ_Π |
-| `enable_diff`, `kappa_coeff` | false, 0.0 | charge diffusion with D_sT = `kappa_coeff` [GeV fm]; must be set |
-| `consistent_fm` | false | the full-∇P charm first moment (the O+O IS2 closure, in the bulk solver) |
-| `terms` | `:default` | per-term switches — a preset, `without(...)`, or a NamedTuple (src/terms.jl) |
-| `tauN_coeff`, `deltaN_factor`, `lambda_NN_factor` | 1, 0, 0 | τ_n multiplier (refused with `consistent_fm`), δ_nn/τ_n, λ_nn/τ_n |
-| `charge_mode` | `:mis` | `:density_frame` = no ν field, parabolic flux (no `consistent_fm`) |
+| `enable_diff`, `kappa_coeff` | false, 0.0 | charge diffusion with the dimensionless D_sT = `kappa_coeff`; must be set |
+| `consistent_fm` | false | charm first moment with the full pressure gradient |
+| `terms` | `:default` | per-term switches: a preset, `without(...)` or a NamedTuple (src/terms.jl) |
+| `tauN_coeff`, `deltaN_factor`, `lambda_NN_factor` | 1, 0, 0 | factor on τ_n (must be 1 with `consistent_fm`), δ_nn/τ_n, λ_nn/τ_n |
+| `charge_mode` | `:mis` | `:density_frame` has no ν field and a parabolic flux (no `consistent_fm`) |
 
-Numerics and regulators: every other field of `IdealDiffViscModel` (`nur_clip_factor`,
-`pi_clip_factor`, `Pi_clip_factor`, the `*_filter_eps` / `*_smooth_len` filters,
-`do_soft_project_nur`, `do_axis_project_nur`, `relax_advect_*`, `advect_*`, the
-`*_dt_coeff` step caps), all off / bare by default. README.md lists them.
+The remaining keywords are the numerical options and regulators of `IdealDiffViscModel`, listed in
+docs/regulators.md.
 """
 function build_model_1d(; eos = LatticeHRGEOS(),
         charge_mode::Symbol = :mis,
@@ -91,13 +76,15 @@ function build_model_1d(; eos = LatticeHRGEOS(),
         advect_nur::Bool = false, relax_advect_nur::Bool = true,
         advect_Pi::Bool = false, relax_advect_Pi::Bool = true,
         advect_pi::Bool = false, relax_advect_pi::Bool = true,
-        # regulators — all off
+        # regulators, all off
         nur_clip_factor::Float64 = -1.0, Pi_clip_factor::Float64 = -1.0, pi_clip_factor::Float64 = -1.0,
         alpha_filter_eps::Float64 = 0.0, nur_filter_eps::Float64 = 0.0, visc_filter_eps::Float64 = 0.0,
         alpha_smooth_len::Float64 = 0.0, nur_smooth_len::Float64 = 0.0, visc_smooth_len::Float64 = 0.0,
         dtau_u_smooth_len::Float64 = 0.0,
         do_soft_project_nur::Bool = false, do_axis_project_nur::Bool = false, axis_project_nfit::Int = 2)
 
+    charge_mode in (:mis, :density_frame) ||
+        error("build_model_1d: charge_mode = :$charge_mode is not known (use :mis or :density_frame)")
     consistent_m2 && error("build_model_1d: `consistent_m2` — the charm second moment is not " *
         "carried by the 1+1D bulk solver. It lives in the charm solver on a frozen background: " *
         "main2IS2.jl, `run_static_IS2_test(; consistent_m2 = true)`.")
@@ -114,7 +101,7 @@ function build_model_1d(; eos = LatticeHRGEOS(),
     end
     warn_if_acausal_shear(; enable_shear, eta_over_s, tauShear_coeff, solver = "build_model_1d")
     enable_diff && kappa_coeff == 0.0 && @warn "build_model_1d: enable_diff = true with kappa_coeff = 0 — " *
-        "D_sT = 0 means no diffusion at all. Set kappa_coeff (D_s·T in GeV·fm)."
+        "D_sT = 0 means no diffusion at all. Set kappa_coeff (the dimensionless D_sT)."
 
     layout = charge_mode === :density_frame ?
         StateLayout([:Dtau,:Sr,:E,:Pi,:piR,:piEta]; odd_syms=[:Sr]) :
@@ -146,8 +133,8 @@ end
 """
     allocate_state(g, model) -> Matrix  (nvars × (Nr + 2 nghost))
 
-The conserved state, zero. Rows follow `model.layout` (`Dtau = τJ^τ`, `Sr = T^{τr}`,
-`E = T^{ττ}`, then the stored dissipatives).
+The conserved state, filled with zeros. The rows follow `model.layout` (`Dtau = τJ^τ`, `Sr = T^{τr}`,
+`E = T^{ττ}`, then the stored dissipative fields).
 """
 allocate_state(g::Grid1D, model::IdealDiffViscModel) =
     zeros(length(model.layout.names), g.Nr + 2*g.nghost)
@@ -155,11 +142,10 @@ allocate_state(g::Grid1D, model::IdealDiffViscModel) =
 """
     set_cell!(U, i, T, alpha, ur, τ, model, g; Pi = 0, piR = 0, piEta = 0, nur = 0)
 
-Write cell `i` from primitives: temperature `T` [GeV], fugacity `alpha = μ/T`, radial
-four-velocity `ur`, and the dissipatives in physical units — bulk `Pi`, the shear
-channels `piR` (along the boosted radial direction l = (u^r, u^τ)) and `piEta`
-(= τ²π^{ηη}); π^φ_φ = −(piR + piEta) by tracelessness. `nur` = ν^r. Follow with
-`finalize_ic!`.
+Write cell `i` from the temperature `T` [GeV], `alpha = μ/T`, the radial four-velocity `ur` and the
+dissipative fields in physical units: bulk `Pi`, shear `piR` along l = (u^r, u^τ) and
+`piEta = τ²π^{ηη}` (π^φ_φ = -(piR + piEta) by tracelessness), and `nur` = ν^r. Call `finalize_ic!`
+after the last cell.
 """
 function set_cell!(U::AbstractMatrix, i::Int, T::Float64, alpha::Float64, ur::Float64,
                    τ::Float64, model::IdealDiffViscModel, g::Grid1D;
@@ -175,8 +161,8 @@ end
 """
     finalize_ic!(U, g, model; τ0)
 
-Boundary conditions, floors and the S–E admissibility bound, as `initialize!` does.
-Not optional after `set_cell!`: a vacuum tail starts below the energy floor.
+Apply the boundary conditions, the floors and the bound on S_r relative to E. It must be called after
+`set_cell!`, because a vacuum tail starts below the energy floor.
 """
 function finalize_ic!(U::AbstractMatrix, g::Grid1D, model::IdealDiffViscModel; τ0::Float64)
     apply_bc!(U, g, τ0, model)
@@ -189,7 +175,7 @@ end
 """
     initialize_uniform!(U, g, model, τ0; T0, alpha0 = 0.0)
 
-A radially uniform state at rest — Bjorken flow.
+A radially uniform state at rest (Bjorken flow).
 """
 function initialize_uniform!(U::AbstractMatrix, g::Grid1D, model::IdealDiffViscModel, τ0::Float64;
                              T0::Float64, alpha0::Float64 = 0.0)
@@ -203,8 +189,8 @@ end
 """
     initialize_from_radial!(U, g, model, τ0, Tof, alphaof; urof = r -> 0.0)
 
-From radial profiles `T(r)`, `α(r)` and optionally `u^r(r)` (functions of r in fm).
-The dissipatives start at zero.
+Initial state from the profiles T(r), α(r) and u^r(r), given as functions of r in fm. The dissipative
+fields start at zero.
 """
 function initialize_from_radial!(U::AbstractMatrix, g::Grid1D, model::IdealDiffViscModel,
                                  τ0::Float64, Tof, alphaof; urof = r -> 0.0)
@@ -221,16 +207,14 @@ end
                 on_dump = nothing, dump_dt = Inf, work = nothing,
                 reset_history = (work === nothing)) -> NamedTuple
 
-Evolve `U` in place from `τ0` to `τfinal`. `on_dump(τ, U, work)` is called at `τ0`
-and every `dump_dt`. Returns
+Evolve `U` in place from `τ0` to `τfinal` and return
+`(ok, τ, nsteps, work, Q0, Q1, dQ, maxu, primfail, floorE, mood)`. `on_dump(τ, U, work)` is called at
+`τ0` and every `dump_dt`.
 
-    (ok, τ, nsteps, work, Q0, Q1, dQ, maxu, primfail, floorE, mood)
-
-`ok` means every step completed — not that the result is physical: read `maxu`, `dQ`
-(relative drift of the conserved charge ∫τJ^τ dA) and the correction counters as well.
-To continue a run pass `work = res.work, reset_history = false`; the ∂_τ history of
-u^r, α and T lives there. `integrator = :ssprk3` is third order for smooth ideal
-flow; either is first order once a dissipative sector is on (the operator split).
+`ok` only means that every step completed. Check also `maxu`, the relative drift `dQ` of the charge
+∫τJ^τ dA and the correction counters. To continue a run pass `work = res.work, reset_history = false`,
+which keeps the u^r, α and T of the last step. `integrator = :ssprk3` is third order for smooth ideal
+flow; with a dissipative sector both integrators are first order because of the operator split.
 """
 function run_sim_1d!(U::AbstractMatrix, g::Grid1D, model::IdealDiffViscModel;
                      τ0::Float64, τfinal::Float64, CFL::Float64 = 0.2, CFLτ::Float64 = 0.05,
@@ -273,6 +257,7 @@ function run_sim_1d!(U::AbstractMatrix, g::Grid1D, model::IdealDiffViscModel;
     end
     Q1 = charge_integral_Dtau(U, g, model)
     dQ = abs(Q0) > 0 ? (Q1 - Q0) / Q0 : Q1 - Q0
+    ok &= τ >= τfinal - 1e-12              # false when max_steps stopped the run
     return (; ok, τ, nsteps, work = wk, Q0, Q1, dQ, maxu,
               primfail = diag.prim_fail_cells, floorE = diag.floor_E_cells,
               mood = diag.mood_stage1_bad + diag.mood_stage2_bad)
@@ -281,15 +266,12 @@ end
 """
     fields_1d(g, U, model; τ, work = nothing) -> NamedTuple of vectors over the interior cells
 
-Every field in physical units: `r`, `T`, `mu`, `alpha`, `n`, `e`, `P`, `ur`, `utau`,
-`v`, and the dissipatives the layout carries — `nur` (ν^r), `Pi` (Π), `piR`, `piPhi`,
-`piEta` (the shear in the comoving orthonormal frame: along l = (u^r, u^τ), along φ̂,
-and τ²π^{ηη}; they sum to zero). `ok` flags cells whose primitive recovery succeeded.
+All fields in physical units: `r`, `T`, `mu`, `alpha`, `n`, `e`, `P`, `ur`, `utau`, `v`, `nur` (ν^r),
+`Pi` (Π) and the comoving shear components `piR` (along l = (u^r, u^τ)), `piPhi`, `piEta` (τ²π^{ηη}),
+which sum to zero. `ok` marks the cells whose primitive recovery succeeded.
 
-Pass the run's `work` (`res.work`) to warm-start the recovery from the solver's own
-primitives — then the fields are exactly what the solver sees. Without it the
-recovery starts cold, which can fail for extreme states (1-D recovery with
-`ConformalHQEOS` at α ≲ −20; docs/NOTES.md, known limitations).
+With `work = res.work` the recovery starts from the solver's own primitives. Without it the recovery
+starts cold, which can fail for extreme states (for example `ConformalHQEOS` at α ≲ -20).
 """
 function fields_1d(g::Grid1D, U::AbstractMatrix, model::IdealDiffViscModel; τ::Float64,
                    work = nothing)
@@ -321,10 +303,8 @@ end
 """
     show_equations([io,] model::IdealDiffViscModel)
 
-Print the equations a 1+1D bulk model integrates — every sector and every
-switchable term, `[x]` when carried, `[ ]` when not, `≡0` when it vanishes in
-radial symmetry, with the knob that controls it. Conventions and derivations:
-EQUATIONS1D.md.
+Print the equations that a 1+1D model integrates, with every sector and switchable term: `[x]` when
+carried, `[ ]` when not, `≡0` when it vanishes in radial symmetry. See docs/equations1d.md.
 """
 show_equations(m::IdealDiffViscModel) = show_equations(stdout, m)
 function show_equations(io::IO, m::IdealDiffViscModel)
@@ -372,7 +352,7 @@ function show_equations(io::IO, m::IdealDiffViscModel)
                         sector === :consistent_fm ? "  (consistent_fm)" : "")
             end
             m.consistent_fm || println(io, "               (consistent_fm = false: only the fugacity drive — the homogeneous-medium reduction)")
-            @printf(io, "               D_sT = %.4g GeV fm,  τ_n = %.3g × D_s z K₃/K₂/T\n", m.kappa_coeff, m.tauN_coeff)
+            @printf(io, "               D_sT = %.4g,  τ_n = %.3g × D_s z K₃/K₂\n", m.kappa_coeff, m.tauN_coeff)
         end
     end
     println(io, "  charm second moment: not in the bulk solver — main2IS2.jl (`show_equations_IS2`)")

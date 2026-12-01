@@ -1,8 +1,4 @@
-# ==============================================================================
-# src/state_layout.jl
-#
-# State layout (variable ordering / indices) + parity metadata for axis BCs.
-# ==============================================================================
+# src/state_layout.jl: order of the conserved variables and their parity at the axis
 
 struct StateLayout
     names::Vector{Symbol}
@@ -24,7 +20,7 @@ struct StateLayout
     hasPiEta::Bool
     iPiEta::Int
 
-    # odd parity flags (e.g. Sr, nur are odd across r=0)
+    # fields that are odd across r = 0 (S_r, ν^r)
     odd::BitVector
 end
 

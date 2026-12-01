@@ -1,23 +1,10 @@
-# ==============================================================================
-# test/test_fields_io.jl — gate IO: save_fields / load_fields round-trip, all three solvers.
+# test/test_fields_io.jl: save_fields and load_fields (src/fields_io.jl) for the three solvers.
 #
-# Why it exists (2026-09-14). `src/fields_io.jl` is the package's one output format —
-# README.md §4 documents its schema and promises three things:
+#   (1) the fields come back as the solver returned them,
+#   (2) the file holds the term switches, the `show_equations` text, the scalar parameters and the git revision,
+#   (3) the file has plain types only, so it can be read without FiVoHydro (part d, in a process with only JLD2).
 #
-#   (1) the fields come back exactly as the solver returned them,
-#   (2) the file also carries what produced them — the resolved term switches, the
-#       `show_equations` printout, every scalar knob, the git revision,
-#   (3) it is written in plain types, so it reads back without FiVo loaded.
-#
-# None of that was exercised anywhere: at the time this file was written `save_fields`
-# and `load_fields` had zero callers in the package, zero in `phd-git`, and appeared in
-# no test and no example. A documented I/O format that nothing reads is a format that
-# breaks the first time a field is added to a model — silently, in someone's archive.
-# Claim (3) is the one that cannot be checked in-process, so part (d) re-opens the file
-# in a subprocess that loads only JLD2 and never touches FiVo.
-#
-#   julia --project=Julia/FiVoHydro.jl Julia/FiVoHydro.jl/test/test_fields_io.jl
-# ==============================================================================
+#   julia --project=. test/test_fields_io.jl
 
 using Printf
 using Test
@@ -33,11 +20,10 @@ const H2 = hydro2d
 
 const TMPDIR = mktempdir()
 
-# A charge-free conformal EOS keeps the cold-start recovery out of the α ≲ −20 corner
-# (docs/NOTES.md, known limitations); this gate is about the file, not about the physics.
+# conformal EOS, so that the primitive recovery is easy
 eos1d() = H.ConformalHQEOS(m_hq = 1.5, g_hq = 6.0)
 
-# ---------------------------------------------------------------- 1+1D bulk
+# --- 1+1D bulk ---
 function make_1d()
     g = H.make_grid_1d(48; rmax = 8.0)
     m = H.build_model_1d(; eos = eos1d(), enable_shear = true, eta_over_s = 0.1,
@@ -50,7 +36,7 @@ function make_1d()
     return (m, H.fields_1d(g, U, m; τ = res.τ, work = res.work))
 end
 
-# ---------------------------------------------------------------- 2+1D
+# --- 2+1D ---
 function make_2d()
     g = H2.make_grid2d(24, 24; xmax = 8.0, ymax = 8.0)
     m = H2.build_model_2d(; eos = H2.ConformalHQEOS(m_hq = 1.5, g_hq = 6.0),
@@ -73,7 +59,7 @@ end
 function main()
     @testset "IO — save_fields / load_fields" begin
 
-        # ---------------------------------------------------------- (a) 1+1D bulk
+        # --- (a) 1+1D bulk ---
         m1, f1 = make_1d()
         p1 = joinpath(TMPDIR, "run1d.jld2")
         H.save_fields(p1, f1; model = m1, meta = (event = 3, note = "gate"))
@@ -81,10 +67,10 @@ function main()
 
         @printf("  (a) 1+1D: %d fields, %d cells, file %.1f kB\n",
                 length(keys(f1)), length(f1.T), filesize(p1)/1024)
-        @test same_fields(f1, d1.fields)                     # (1) the fields come back exactly
+        @test same_fields(f1, d1.fields)                     # (1) the fields
         @test d1.solver == "FiVo 1+1D bulk"
-        @test d1.terms == H.terms_namedtuple(m1.terms)       # (2) … with the terms that made them
-        @test d1.terms.fm_inertial == false                  #     the switch this run actually set
+        @test d1.terms == H.terms_namedtuple(m1.terms)       # (2) the terms
+        @test d1.terms.fm_inertial == false                  # the switch set above
         @test d1.terms.nu_gradalpha == true
         @test occursin("consistent_fm", d1.model) || occursin("first moment", d1.model)
         @test d1.model_fields["kappa_coeff"] == repr(0.1163)
@@ -93,7 +79,7 @@ function main()
         @test d1.meta["event"] == 3 && d1.meta["note"] == "gate"
         @test !isempty(d1.created) && !isempty(d1.fivo_revision)
 
-        # ---------------------------------------------------------- (b) 2+1D
+        # --- (b) 2+1D ---
         m2, f2 = make_2d()
         p2 = joinpath(TMPDIR, "run2d.jld2")
         H2.save_fields(p2, f2; model = m2)
@@ -102,14 +88,13 @@ function main()
         @printf("  (b) 2+1D: %d fields, %dx%d cells, file %.1f kB\n",
                 length(keys(f2)), size(f2.T)..., filesize(p2)/1024)
         @test same_fields(f2, d2.fields)
-        @test d2.solver == "FiVo 2+1D"                       # the label must not collapse onto 1-D
-        @test d2.terms == H2.terms_namedtuple(m2.terms)   # NB: hydro2d.Terms is its own type
+        @test d2.solver == "FiVo 2+1D"
+        @test d2.terms == H2.terms_namedtuple(m2.terms)   # hydro2d.Terms is its own type
         @test d2.model_fields["consistent_fm"] == repr(true)
-        @test d2.fields.T isa AbstractMatrix                 # 2-D stays 2-D through the file
+        @test d2.fields.T isa AbstractMatrix                 # the arrays stay 2-D
 
-        # ---------------------------------------------------------- (c) an IS2-shaped result
-        # `run_static_IS2_test` returns a Dict and carries its own "terms"; save_fields must
-        # pick those up and label the file without a model (README.md §4).
+        # --- (c) an IS2 result ---
+        # `run_static_IS2_test` returns a Dict with its own "terms". save_fields uses them and needs no model.
         is2 = Dict{String,Any}("r_grid" => collect(0.0:0.5:4.0), "t_grid" => [0.6, 0.8],
                                "n" => rand(9, 2), "nur" => rand(9, 2),
                                "terms" => H.resolve_terms(H.without(:acceleration)),
@@ -120,18 +105,14 @@ function main()
         @printf("  (c) IS2 Dict: solver=%s, terms recorded=%s\n", d3.solver, d3.terms !== nothing)
         @test d3.solver == "FiVo 1+1D charm IS2"
         @test d3.terms !== nothing
-        @test d3.terms.fm_inertial == false                  # `without(:acceleration)` reached the file
+        @test d3.terms.fm_inertial == false                  # set by `without(:acceleration)`
         @test d3.fields["n"] == is2["n"]
 
-        # ------------------------------------------- (d) it reads without FiVo loaded
-        # The documented promise is "plain types only". Checked in a subprocess that
-        # `using JLD2` and nothing else: if any value needed a FiVo type to reconstruct,
-        # JLD2 hands back a reconstructed placeholder and the type test below fails.
+        # --- (d) reading without FiVoHydro ---
+        # a process that loads only JLD2; a value with a FiVoHydro type would come back as a placeholder
         probe = joinpath(TMPDIR, "probe.jl")
         write(probe, """
-            # Note: everything is inside a function on purpose — an `ok` accumulated in a
-            # top-level `for` (or in a `do` block) is a new local, which is how a PASS/FAIL
-            # check silently passes here (Julia soft scope).
+            # inside a function, because a top-level loop would make `ok` a new local
             using JLD2
             # An IS2 result is a Dict and carries its own `terms` NamedTuple beside the arrays,
             # so a NamedTuple of Bools is a legal leaf here too.

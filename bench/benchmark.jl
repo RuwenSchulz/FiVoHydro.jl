@@ -1,17 +1,15 @@
 #!/usr/bin/env julia
-# bench/bench.jl
+# bench/benchmark.jl: run time and allocations of the parts of the 1+1D solver.
 #
-# Usage examples:
-#   julia --threads=auto bench/bench.jl --bench
-#   julia --threads=auto bench/bench.jl --allocs
-#   julia --threads=auto bench/bench.jl --bench --tabulated --Nr=600 --rmax=20.0 --tau=0.6
-#   julia --threads=auto bench/bench.jl --bench --diff --visc
+#   julia --project=. --threads=auto bench/benchmark.jl --bench
+#   julia --project=. --threads=auto bench/benchmark.jl --allocs
+#   julia --project=. --threads=auto bench/benchmark.jl --bench --tabulated --Nr=600 --rmax=20.0 --tau=0.6
+#   julia --project=. --threads=auto bench/benchmark.jl --bench --diff --visc
 
 include(joinpath(@__DIR__, "..", "main.jl"))
 using .hydro
 
-# Optional: BenchmarkTools is nice, but keep this script runnable in minimal
-# environments (e.g. offline, restricted registries).
+# BenchmarkTools is optional. Without it the script uses Base.@timed.
 const _HAVE_BENCHMARKTOOLS = let ok = false
     try
         @eval using BenchmarkTools
@@ -29,9 +27,7 @@ _HAVE_PROFILE_ALLOCS && @eval using Profile.Allocs
 using Statistics
 using Printf
 
-# ----------------------------
-# Minimal CLI parsing (no deps)
-# ----------------------------
+# --- command line ---
 hasflag(name::String) = any(==(name), ARGS)
 
 function getkw_float(name::String, default::Float64)
@@ -52,9 +48,7 @@ function getkw_int(name::String, default::Int)
     return default
 end
 
-# ----------------------------
-# Build a benchmark case
-# ----------------------------
+# --- benchmark case ---
 function build_case(; Nr::Int=600, rmax::Float64=20.0, tau::Float64=0.6,
                     enable_diff::Bool=false, enable_visc::Bool=false,
                     tabulated::Bool=false,
@@ -86,7 +80,7 @@ function build_case(; Nr::Int=600, rmax::Float64=20.0, tau::Float64=0.6,
         0.0, 0.3,
         0.5, 0.5,
         false, false,
-        # NEW
+        # relax_advect_Pi, relax_advect_pi
         false, false
     )
 
@@ -98,9 +92,7 @@ function build_case(; Nr::Int=600, rmax::Float64=20.0, tau::Float64=0.6,
     return (; U, dU, work, grid, model, tau)
 end
 
-# ----------------------------
-# Helpers: reset warm-start per sample
-# ----------------------------
+# --- reset of the warm start ---
 const _yT_init = log(0.25)
 
 @inline function reset_work_warmstart!(work)
@@ -112,9 +104,7 @@ const _yT_init = log(0.25)
     return nothing
 end
 
-# ----------------------------
-# Bench suite
-# ----------------------------
+# --- benchmarks ---
 function run_bench(case)
 
     U    = case.U
@@ -124,11 +114,11 @@ function run_bench(case)
     model= case.model
     tau  = case.tau
 
-    # representative dt (from pristine state)
+    # representative step
     hydro.prime_work_from_U!(work, U, grid, tau, model)
     Δtau = hydro.compute_dt_from_work(work, grid, tau, model; CFL=0.2, CFLτ=0.05)
 
-    # pristine copies used for resets
+    # copies for the resets
     U0   = copy(U)
     Utmp = similar(U)
 
@@ -136,7 +126,7 @@ function run_bench(case)
     println("U size: ", size(U), "   Nr=", grid.Nr, " dr=", grid.dr)
     println("Representative Δtau = ", Δtau)
 
-    # warm compile
+    # compile
     reset_work_warmstart!(work)
     hydro.rhs!(dU, U, grid, tau, model, work)
 
@@ -144,7 +134,6 @@ function run_bench(case)
     reset_work_warmstart!(work)
     hydro.step_ssprk2!(Utmp, grid, tau, Δtau, model, work; Emin=hydro.E_FLOOR, diag=nothing)
 
-    #hydro.any_bad(U, grid, tau, model; Emin=hydro.E_FLOOR)
     hydro.any_bad(U, grid, tau, model, work; Emin=hydro.E_FLOOR)
 
     base_only = hasflag("--basebench") || !_HAVE_BENCHMARKTOOLS
@@ -163,7 +152,7 @@ function run_bench(case)
     end
 
     function basebench(label::String, f; samples::Int=20)
-        # Warmup once (compilation already warmed above, but keep stable)
+        # one warm-up call
         f()
         times = Vector{Float64}(undef, samples)
         bytes = Vector{Int}(undef, samples)
@@ -237,9 +226,7 @@ function run_bench(case)
     end
 end
 
-# ----------------------------
-# Allocation profiling
-# ----------------------------
+# --- allocation profile ---
 function run_allocs(case)
 
     U    = case.U
@@ -249,15 +236,15 @@ function run_allocs(case)
     model= case.model
     tau  = case.tau
 
-    # warm compile
+    # compile
     reset_work_warmstart!(work)
     hydro.rhs!(dU, U, grid, tau, model, work)
 
-    # representative dt (from pristine state)
+    # representative step
     hydro.prime_work_from_U!(work, U, grid, tau, model)
     Δtau = hydro.compute_dt_from_work(work, grid, tau, model; CFL=0.2, CFLτ=0.05)
 
-    # pristine copies used for resets (for step profiling)
+    # copies for the resets
     U0   = copy(U)
     Utmp = similar(U)
 
@@ -289,9 +276,7 @@ function run_allocs(case)
     Profile.Allocs.print()
 end
 
-# ----------------------------
-# Allocation breakdown: SSPRK2 internals
-# ----------------------------
+# --- allocations inside a SSPRK2 step ---
 function run_step_breakdown(case; reps::Int=7)
 
     U    = case.U
@@ -306,7 +291,7 @@ function run_step_breakdown(case; reps::Int=7)
     U0   = copy(U)
     Utmp = similar(U)
 
-    # Warm compilation + caches
+    # compile
     reset_work_warmstart!(work)
     @inbounds Utmp .= U0
     hydro.step_ssprk2!(Utmp, grid, tau, Δ, model, work; Emin=hydro.E_FLOOR, diag=nothing)
@@ -389,7 +374,7 @@ function run_step_breakdown(case; reps::Int=7)
         j += 1
         bytes[j, rep] = @allocated hydro.any_bad(work.U1, grid, tau+Δ, model, work; Emin=hydro.E_FLOOR, χ=hydro.χ_SrE)
 
-        # Stage 2 (mirrors step_ssprk2! when the first stage is admissible)
+        # stage 2, as in step_ssprk2! when the first stage is admissible
         j += 1
         bytes[j, rep] = @allocated hydro.rhs!(work.k, work.U1, grid, tau+Δ, model, work; Emin=hydro.E_FLOOR, force_first_order=nothing, diag=nothing)
 
@@ -445,9 +430,7 @@ function run_step_breakdown(case; reps::Int=7)
     return nothing
 end
 
-# ----------------------------
-# Main
-# ----------------------------
+# --- main ---
 function main()
     do_bench = hasflag("--bench")
     do_allocs = hasflag("--allocs")
@@ -456,7 +439,6 @@ function main()
     use_lhrg = hasflag("--lhrg") || hasflag("--latticehrg")
     enable_diff = hasflag("--diff")
     enable_visc = hasflag("--visc")
-    # If BenchmarkTools is not available, --bench still works via Base.@timed.
 
     Nr   = getkw_int("--Nr", 600)
     rmax = getkw_float("--rmax", 20.0)
@@ -481,7 +463,7 @@ function main()
         return
     end
 
-    # default: just do a quick smoke run of rhs!
+    # without a mode: one call of rhs!
     println("No mode given. Use --bench or --allocs.")
     reset_work_warmstart!(case.work)
     hydro.rhs!(case.dU, case.U, case.grid, case.tau, case.model, case.work)

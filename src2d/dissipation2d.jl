@@ -1,109 +1,33 @@
-# ==============================================================================
-# src2d/dissipation2d.jl — Navier–Stokes targets and IS relaxation in 2+1D.
+# src2d/dissipation2d.jl — Navier–Stokes targets and Israel–Stewart relaxation in 2+1D.
 #
-# Counterpart of the shear/bulk half of src/dissipation.jl.
+# The equations, term by term with their switches, are in docs/equations2d.md.
 #
-# Reading guide. The equations as integrated, term by term with their switches
-# and gates: EQUATIONS2D.md (§2 shear, §3 bulk, §4 charge, §5 charm second
-# moment). In this file: `kinematics_2d` (θ, a^μ, ∇u — one definition for every
-# sector), the NS targets, then `relax_dissipative_2d!` and the four per-cell
-# updates `relax_{bulk,shear,charge,charm_m2}_cell_2d!`, each opening with the
-# equation it integrates. The derivations below are the long form.
+# Shear tensor. Milne coordinates (τ, x, y, η) with g = diag(-1, 1, 1, τ²), u^η = 0, ∂_η = 0.
+# With D = u^α ∂_α and the four-acceleration a^μ = Du^μ,
 #
-# ------------------------------------------------------------------------------
-# The shear target — derivation, and why it agrees with the 1-D code exactly
-# ------------------------------------------------------------------------------
-# In Milne (τ,x,y,η) with g = diag(-1,1,1,τ²), u^η = 0, ∂_η = 0, the only non-zero
-# Christoffels are Γ^τ_{ηη} = τ and Γ^η_{τη} = 1/τ. Hence ∇_μ u^ν = ∂_μ u^ν for
-# μ,ν ∈ {τ,x,y}, and ∇_η u^η = u^τ/τ, so
-#
-#     θ = ∂_τ u^τ + ∂_x u^x + ∂_y u^y + u^τ/τ.
-#
-# With Δ^{μν} = g^{μν} + u^μu^ν and D = u^α∂_α,
-#
-#     Δ^{iα}∇_α u^j = ∂_i u^j + u^i D u^j        (i,j transverse)
-#
-# so, writing a^μ = Du^μ for the four-acceleration,
-#
+#     θ      = ∂_τ u^τ + ∂_x u^x + ∂_y u^y + u^τ/τ
 #     σ^{ij} = ½(∂_i u^j + ∂_j u^i) + ½(u^i a^j + u^j a^i) - ⅓(δ^{ij} + u^i u^j) θ
 #     σ^η_η  = τ²σ^{ηη} = u^τ/τ - θ/3
 #
-# `σ^η_η` reproduces `src/shear_tensor.jl`'s `ση` term for term. More importantly,
-# setting u^y = 0 gives `σ^{yy} = ∂_y u^y - θ/3`, whose radial counterpart is
-# `u^r/r - θ/3` — the 1-D code's `σφ`, exactly.
+# The Navier–Stokes values are π_NS = -2ησ and Π_NS = -ζθ. For Bjorken flow σ^η_η = 2/(3τ), so
+# π^η_η = -4η/(3τ) and the longitudinal pressure is reduced.
 #
-# That is not a coincidence and it explains a subtlety worth recording: the 1-D
-# solver's NS target looks as though it drops the acceleration piece `u^i Du^j`,
-# but it does not. It evolves only π^φ_φ and π^η_η and reconstructs π^r_r by
-# tracelessness — and for those two components u^φ = u^η = 0, so the acceleration
-# term vanishes identically. The 1-D form is exact for what it evolves.
+# Projected derivative. With u_α π^{αβ} = 0 and g_{αβ} π^{αβ} = 0,
 #
-# In 2-D the stored components are lab-frame π^{xx}, π^{xy}, π^{yy}, and there
-# u^i ≠ 0, so the acceleration term is genuinely present and must be carried.
-# That is the one real difference between the two solvers' shear targets, and it
-# is measured rather than assumed by `test_dissipation2d.jl`.
+#     Δ^{ij}_{αβ} Dπ^{αβ} = Dπ^{ij} - u^i c^j - u^j c^i
+#     c^j = π^{jβ} a_β    = -π^{jτ}a^τ + π^{jx}a^x + π^{jy}a^y
 #
-# ------------------------------------------------------------------------------
-# The projected comoving derivative
-# ------------------------------------------------------------------------------
-# The IS equation is  τ_π Δ^{μν}_{αβ} D π^{αβ} + π^{μν} = π_NS^{μν}.  Using
-# u_α π^{αβ} = 0 (so u_α Dπ^{αβ} = -π^{αβ}Du_α) and g_{αβ}π^{αβ} = 0 (so the
-# trace part of the projector drops out entirely),
+# The correction vanishes where u^i = 0.
 #
-#     Δ^{ij}_{αβ} Dπ^{αβ} = Dπ^{ij} - u^i c^j - u^j c^i,
-#     c^j ≡ π^{jβ}Du_β = -π^{jτ}a^τ + π^{jx}a^x + π^{jy}a^y.
+# Charge. With u_ν ν^ν = 0,
 #
-# So the equation actually integrated is
-#
-#     τ_π D π^{ij} + π^{ij} = π_NS^{ij} + τ_π (u^i c^j + u^j c^i).
-#
-# The correction vanishes when u^i = 0 — which is again why it is absent from the
-# 1-D code. Dropping it here would be a physics error of order τ_π·a·π, not a
-# constraint violation, so it is carried explicitly.
-#
-# ------------------------------------------------------------------------------
-# The charge sector (closes D2)
-# ------------------------------------------------------------------------------
-# ν_NS^μ = -κ ∇^{⟨μ⟩}α = -κ Δ^{μν}∂_ν α. For a transverse index,
-#
-#     Δ^{iν}∂_ν α = ∂_i α + u^i (u^α ∂_α α) = ∂_i α + u^i Dα.
-#
-# Setting u^y = 0 gives -κ(∂_r α + u^r(u^τ∂_τα + u^r∂_rα)) = -κ((u^τ)²∂_rα +
-# u^r u^τ ∂_τα), using 1 + (u^r)² = (u^τ)². That is exactly the 1-D expression in
-# src/dissipation.jl, temporal piece included — the one whose omission the comment
-# there records as leaving ν^r "≈2x under-driven vs Fluidum". So D2 is closed by
-# derivation, and gated in the u^y = 0 limit by test_charge2d.jl.
-#
-# Projected relaxation, from u_ν ν^ν = 0 ⇒ u_ν Dν^ν = -ν^ν Du_ν:
-#
+#     ν_NS^i     = -κ Δ^{iν}∂_ν α = -κ(∂_i α + u^i Dα)
 #     Δ^i_ν Dν^ν = Dν^i - u^i (ν·a),      ν·a = -ν^τ a^τ + ν^x a^x + ν^y a^y
 #
-# so  τ_n D ν^i + ν^i = ν_NS^i + τ_n u^i (ν·a).
-#
-# Note: the 1-D code writes this term via `Dy = (∂_τu^r + u^r ∂_ru^r)/u^τ`
-# (src/dissipation.jl, the `- τn v Dy` entry in `damp`). With y = asinh u^r the
-# comoving derivative is Dy = u^τ∂_τ y + u^r∂_r y = ∂_τu^r + (u^r/u^τ)∂_ru^r — the
-# ∂_τ piece should not carry the 1/u^τ. TWOD_PROGRAM.md D5: closed 2026-09-02 as
-# negligible, measured on a real 1-D run — the `Dy`-form error is 5.9e-5 of the
-# ν-update denominator (the whole term is 4.8e-4), swamped by the backward-Euler
-# weight A ≈ 80. Real algebra, production untouched on purpose.
-#
-# ------------------------------------------------------------------------------
-# Transport: the dissipative dofs are advected inside this substep by upwinding
-# (`relax_advect_*`), not as passive scalars through the finite-volume flux. That
-# is main.jl's production convention (advect_* = false, relax_advect_* = true,
-# main.jl:540-564). See TWOD_PROGRAM.md §6e for what getting it backwards cost.
-#
-# ------------------------------------------------------------------------------
-# Sign convention:  π_NS = -2 η σ,  Π_NS = -ζ θ.
-#
-# This matches src/shear_tensor.jl (`shear_NS_target_contravariant`) and is fixed
-# by physics, not taste: for Bjorken, σ^η_η = u^τ/τ - θ/3 = 2/(3τ) > 0 while the
-# longitudinal pressure must be reduced, π^η_η = -4η/(3τ). Gate G2 checks this
-# against the analytic viscous-Bjorken solution.
-# ==============================================================================
+# The dissipative fields are advected here by upwinding (`relax_advect_*`). The alternative,
+# as passive scalars in the finite-volume flux (`advect_*`), is off by default.
 
-# ---- transport coefficients (thin wrappers on the shared 1-D models) ----------
+# ---- transport coefficients (wrappers on the models of src/primitives.jl) ----
 
 @inline function _thermo_2d(T, μ, n, e, P, eos)
     local_thermo(T, μ, n, e, P, eos)
@@ -126,17 +50,13 @@ end
     return ζ, τΠ
 end
 
-# ---- kinematics --------------------------------------------------------------
+# ---- kinematics ----
 
 """
     kinematics_2d(work, g, i, Δ, τ) -> (θ, ax, ay, aτ, dxux, dxuy, dyux, dyuy)
 
-Velocity gradients, expansion scalar and four-acceleration at cell `i`.
-
-`∂_τ u^i` comes from `work.ux_prev` / `work.uy_prev`, the same device the 1-D
-solver uses for `∂_τ u^r` and `∂_τ α`. The comment in `src/dissipation.jl` records
-that dropping the `∂_τ α` piece left `ν^r` ≈2× under-driven against Fluidum, so
-the temporal pieces are carried here from the start rather than added later.
+Expansion scalar, four-acceleration and velocity gradients at cell `i`. `∂_τ u^i` is the
+difference to `work.ux_prev` and `work.uy_prev` over `Δ`, and zero when they are NaN.
 """
 @inline function kinematics_2d(work::Work2D, g::Grid2D, i::Int, Δ::Float64, τ::Float64)
     invdx = 1/(2*g.dx); invdy = 1/(2*g.dy)
@@ -155,28 +75,24 @@ the temporal pieces are carried here from the start rather than added later.
         have_prev = isfinite(uxp) && isfinite(uyp)
         dtux = have_prev ? (ux - uxp)/Δ : 0.0
         dtuy = have_prev ? (uy - uyp)/Δ : 0.0
-        dtuτ = (ux*dtux + uy*dtuy) * safe_inv(uτ)      # from u^τ = sqrt(1+u_⊥²)
+        dtuτ = (ux*dtux + uy*dtuy) * safe_inv(uτ)      # u^τ = sqrt(1 + u_⊥²)
 
         θ = dtuτ + dxux + dyuy + uτ*safe_inv(τ)
 
         ax = uτ*dtux + ux*dxux + uy*dyux
         ay = uτ*dtuy + ux*dxuy + uy*dyuy
-        aτ = (ux*ax + uy*ay) * safe_inv(uτ)            # from u·a = 0
+        aτ = (ux*ax + uy*ay) * safe_inv(uτ)            # u·a = 0
     end
     return θ, ax, ay, aτ, dxux, dxuy, dyux, dyuy
 end
 
 """
-    ns_shear_target_2d(ux, uy, θ, ax, ay, dxux, dxuy, dyux, dyuy, η)
+    ns_shear_target_2d(ux, uy, uτ, τ, θ, ax, ay, dxux, dxuy, dyux, dyuy, η)
         -> (pixx_NS, pixy_NS, piyy_NS, pieta_NS)
 
-`π_NS^{ij} = -2η σ^{ij}` from the derivation in this file's header, plus the
-independently computed `π_NS^η_η = -2η(u^τ/τ - θ/3)`.
-
-`pieta_NS` is returned for checking only. Because `σ^{μν}` is traceless and
-u-orthogonal by construction, projecting `π_NS^{ij}` must reproduce it — an
-analytic identity that `test_dissipation2d.jl` verifies numerically. The solver
-itself always takes `pieta` from the projection, never from this value.
+`π_NS^{ij} = -2η σ^{ij}` and `π_NS^η_η = -2η(u^τ/τ - θ/3)`. With `η = -0.5` it returns σ itself.
+The solver takes `pieta` from the traceless projection. `pieta_NS` serves the tests and the
+contractions of σ.
 """
 @inline function ns_shear_target_2d(ux::Float64, uy::Float64, uτ::Float64, τ::Float64,
                                     θ::Float64, ax::Float64, ay::Float64,
@@ -195,11 +111,6 @@ end
     ns_diffusion_target_2d(ux, uy, uτ, dxa, dya, dta, κ) -> (nux_NS, nuy_NS)
 
 `ν_NS^i = -κ ∇^{⟨i⟩}α = -κ(∂_i α + u^i Dα)` with `Dα = u^τ∂_τα + u^k∂_kα`.
-
-Extracted so gate `test_charge2d.jl` can check the 1-D limit directly: with
-`u^y = 0` this must equal the production expression
-`-κ[(u^τ)²∂_rα + u^r u^τ ∂_τα]` (src/dissipation.jl), since
-`1 + (u^x)² = (u^τ)²`. That identity is what closes D2.
 """
 @inline function ns_diffusion_target_2d(ux::Float64, uy::Float64, uτ::Float64,
                                         dxa::Float64, dya::Float64, dta::Float64,
@@ -211,16 +122,9 @@ end
 """
     compute_alpha_grad_fv_2d!(work, g; limiter=mc_limiter)
 
-Limited, face-reconstructed gradient of the fugacity `α`, in both directions.
-
-This is not a raw central difference, and the difference matters. `src/dissipation.jl`
-builds `work.gradAlpha` with `compute_field_grad_fv!`: MC-limited slopes -> face
-values -> face difference, a TVD construction. `α` on the production IC is steep
-(the profile runs -1.75 to +1.89 and the loader then tapers it to 0), and a raw
-central difference there produces oscillatory gradients, hence oscillatory
-`ν_NS`, hence conserved states the recovery cannot invert. Measured on the
-production IC: raw central differences gave 40k recovery failures in the charge
-sector where every other sector had ~50.
+Gradient of the fugacity `α` in both directions: limited slopes, then face values, then the
+difference of the two faces. A plain central difference oscillates where `α` is steep, and
+the oscillating `ν_NS` makes the primitive recovery fail.
 """
 function compute_alpha_grad_fv_2d!(work::Work2D, g::Grid2D; limiter = mc_limiter)
     ng = g.nghost
@@ -259,36 +163,16 @@ function compute_alpha_grad_fv_2d!(work::Work2D, g::Grid2D; limiter = mc_limiter
     return nothing
 end
 
-# ---- the relaxation substep --------------------------------------------------
-#
-# One driver (`relax_dissipative_2d!`) and one function per sector per cell,
-# each opening with the equation it integrates:
-#
-#     relax_bulk_cell_2d!      τ_Π DΠ + Π = −ζθ
-#     relax_shear_cell_2d!     τ_π Δ Dπ^{ij} + π^{ij} = −2ησ^{ij} − δ_ππ θ π^{ij}
-#     relax_charge_cell_2d!    τ_n Δ Dν^i + ν^i = −κ∇^⟨i⟩α − s^i_consistent
-#     relax_charm_m2_cell_2d!  τ_M Δ Dπ_Q + π_Q + S(π_Q, …) = 0   (and Π_Q)
-#
-# Until 2026-09-10 these four were one 400-line threaded loop body; they were
-# split without changing a single floating-point operation (the regression
-# harness compares every field of five sector configurations bit for bit).
-# EQUATIONS2D.md is the term-by-term reference.
+# ---- the relaxation substep: one driver and one function per sector and cell ----
 
 """
     relax_dissipative_2d!(U, g, τ, Δ, model, work)
 
-Operator-split relaxation of `(Π, π^{ij}, ν^i)` — and of the charm second moment
-`(π_Q^{ij}, Π_Q)` when `consistent_m2` is on — toward their Navier–Stokes
-targets, applied once at the end of a full RK step — the same splitting the 1-D
-solver uses (`src/timestepper.jl:139`).
-
-Discretisation mirrors `relax_dissipative!`: backward Euler in the comoving
-derivative with `A = τ_π u^τ/Δ`, the `δ_ππ θ` damping in the denominator, and the
-explicit second-order couplings in the numerator.
-
-Returns the number of interior cells (a plain count: accumulating inside the
-threaded loop would be a race, and a bare `ncell += 1` in Julia's soft scope
-would silently create a new local — the soft-scope trap that also breaks gate flags).
+Operator-split relaxation of `(Π, π^{ij}, ν^i)`, and of the charm second moment
+`(π_Q^{ij}, Π_Q)` when `consistent_m2` is on, toward the Navier–Stokes values. It is applied
+once after a full RK step. Backward Euler in the comoving derivative with `A = τ_π u^τ/Δ`,
+the `δ_ππ θ` damping in the denominator, and the second-order couplings explicit in the
+numerator. Returns the number of interior cells.
 """
 function relax_dissipative_2d!(U::AbstractMatrix, g::Grid2D, τ::Float64, Δ::Float64,
                                model::IdealDiffVisc2DModel, work::Work2D)
@@ -296,16 +180,13 @@ function relax_dissipative_2d!(U::AbstractMatrix, g::Grid2D, τ::Float64, Δ::Fl
     (model.enable_shear || model.enable_bulk || model.enable_diff) || return 0
     ng = g.nghost
 
-    # Snapshot before any in-place update: the upwind transport stencil below
-    # reads neighbours, which threads would otherwise see half-relaxed. This is
-    # the role `work.nur_tmp` plays in the 1-D `relax_dissipative!`.
+    # Snapshot before the in-place updates, because the upwind stencil reads neighbours.
     copyto!(work.diss_snap, U)
     Q = work.diss_snap
     model.enable_diff && compute_alpha_grad_fv_2d!(work, g)
     invdx = 1/g.dx; invdy = 1/g.dy
 
-    # Upwind advective derivative of stored row `a` at cell `i`, following
-    # src/dissipation.jl: `ur >= 0 ? (q[i]-q[i-1])/dr : (q[i+1]-q[i])/dr`.
+    # Upwind u^k ∂_k of the stored row `a` at cell `i`.
     @inline function upw(a::Int, i::Int, ux::Float64, uy::Float64)
         @inbounds begin
             dqx = ux >= 0 ? (Q[a,i] - Q[a,i-g.Nytot])*invdx : (Q[a,i+g.Nytot] - Q[a,i])*invdx
@@ -314,7 +195,7 @@ function relax_dissipative_2d!(U::AbstractMatrix, g::Grid2D, τ::Float64, Δ::Fl
         return ux*dqx + uy*dqy
     end
 
-    # :greedy for the same load-balance reason as `_primitive_pass!` (rhs2d.jl)
+    # :greedy for load balance, as in `_primitive_pass!` (rhs2d.jl)
     @inbounds Threads.@threads :greedy for ix in (ng+1):(ng+g.Nx)
         for iy in (ng+1):(ng+g.Ny)
             i = lin(g, ix, iy)
@@ -323,8 +204,7 @@ function relax_dissipative_2d!(U::AbstractMatrix, g::Grid2D, τ::Float64, Δ::Fl
             ux = work.ux[i]; uy = work.uy[i]
             uτ = sqrt(1 + ux*ux + uy*uy)
 
-            # θ, a^i, a^τ and the four transverse velocity gradients, one
-            # definition shared by every sector below
+            # θ, a^i, a^τ and the velocity gradients, shared by all sectors
             kin = kinematics_2d(work, g, i, Δ, τ)
 
             T = exp(work.yT[i]); μ = work.mu[i]
@@ -343,14 +223,14 @@ function relax_dissipative_2d!(U::AbstractMatrix, g::Grid2D, τ::Float64, Δ::Fl
         end
     end
 
-    # store the current velocity for the next step's ∂_τ u^i
+    # The state this step relaxed with, for the ∂_τ of the next step.
     copyto!(work.ux_prev, work.ux)
     copyto!(work.uy_prev, work.uy)
-    # Note: alpha_prev and T_prev are not written here. They are captured in
-    # run_sim_2d!, before update_primitives_2d! advances the primitives -- writing
-    # them here sets them to the values the next step differences against itself,
-    # since this routine never writes work.alpha or work.yT. See the note there.
-    # ν history for the charm second moment's ∂_τν, on the same schedule.
+    copyto!(work.alpha_prev, work.alpha)
+    @inbounds for j in eachindex(work.T_prev)
+        work.T_prev[j] = exp(work.yT[j])
+    end
+    # ν^i for the ∂_τν of the charm second moment.
     if model.consistent_m2 && model.layout.hasNu
         @inbounds for j in 1:g.Ntot
             work.nux_prev[j] = phys_from_stored(U[model.layout.iNux, j])
@@ -362,17 +242,15 @@ function relax_dissipative_2d!(U::AbstractMatrix, g::Grid2D, τ::Float64, Δ::Fl
     return g.Nx*g.Ny
 end
 
-# ------------------------------------------------------------------------------
-# bulk
-# ------------------------------------------------------------------------------
+# ---- bulk ----
 """
     relax_bulk_cell_2d!(U, i, model, ux, uy, uτ, τ, kin, T, μ, n, e, P, Δ, upw)
 
     τ_Π (u^τ ∂_τ + u^k ∂_k) Π + Π = −ζ θ − δ_ΠΠ θ Π − λ_Ππ π:σ
 
-Backward Euler in `u^τ∂_τ` (`A = τ_Π u^τ/Δ`), the transverse advection upwinded
-from the pre-relaxation snapshot (`relax_advect_Pi`), then the positivity guard
-`P + Π > 0` and the optional `Pi_clip_factor`.
+Backward Euler in `u^τ∂_τ` with `A = τ_Π u^τ/Δ`. The transverse advection is upwinded from the
+snapshot (`relax_advect_Pi`). Then come the guard `P + Π ≥ 0.01 P` and the optional clip
+`Pi_clip_factor`.
 """
 @inline function relax_bulk_cell_2d!(U::AbstractMatrix, i::Int, model::IdealDiffVisc2DModel,
                                      ux::Float64, uy::Float64, uτ::Float64, τ::Float64, kin,
@@ -386,10 +264,9 @@ from the pre-relaxation snapshot (`relax_advect_Pi`), then the positivity guard
         ΠNS = -ζ*θ
         A   = safe_div(τΠ*uτ, Δ)
         advΠ = model.relax_advect_Pi ? -τΠ*upw(L.iPi, i, ux, uy) : 0.0
-        # the DNMR couplings (2026-09-11; EQUATIONS2D §3), both default 0:
-        #   −δ_ΠΠ θ Π (implicit, in the denominator) and −λ_Ππ π:σ (explicit, on the shear
-        #   as it stands before this step's shear update — the cell loop runs bulk first,
-        #   as the 1-D solver does). Mostly-plus: DNMR's "+λ_Ππ π:σ" flips sign.
+        # The second-order couplings, both 0 by default: −δ_ΠΠ θ Π in the denominator and
+        # −λ_Ππ π:σ explicit, with the shear before its own update. The sign is for the
+        # mostly-plus metric. DNMR write +λ_Ππ π:σ in the mostly-minus metric.
         δΠ = model.deltaPi_factor * τΠ
         if model.lambda_Pi_pi_factor != 0.0 && model.enable_shear && L.hasShear
             θ_, ax, ay, _, dxux, dxuy, dyux, dyuy = kin
@@ -401,10 +278,8 @@ from the pre-relaxation snapshot (`relax_advect_Pi`), then the positivity guard
         end
         Pi_new = δΠ == 0.0 ? (A*Pi_new + ΠNS + advΠ)/(A + 1) :
                              (A*Pi_new + ΠNS + advΠ)/max(A + 1 + δΠ*θ, 0.5*(A + 1))
-        # Positivity of the total pressure. Not a tuning knob: measured on
-        # the production IC with bulk+diffusion, |Pi|/P reached 3.50 and
-        # min(P+Pi) went negative (-2.7e-4), which makes the effective
-        # enthalpy and the sound speed meaningless. Keep P + Pi > 0.
+        # Keep P + Π > 0. A negative total pressure makes the effective enthalpy and the
+        # sound speed meaningless.
         Pi_new = max(Pi_new, -0.99*max(P, 0.0))
         if model.Pi_clip_factor > 0
             cap = model.Pi_clip_factor * abs(P)
@@ -415,9 +290,7 @@ from the pre-relaxation snapshot (`relax_advect_Pi`), then the positivity guard
     return nothing
 end
 
-# ------------------------------------------------------------------------------
-# shear
-# ------------------------------------------------------------------------------
+# ---- shear ----
 """
     relax_shear_cell_2d!(U, i, model, ux, uy, uτ, τ, kin, T, μ, n, e, P, Δ, upw)
 
@@ -425,9 +298,8 @@ end
         = −2η σ^{ij} − δ_ππ θ π^{ij} + τ_π (u^i c^j + u^j c^i)
           − τ_ππ π^{λ⟨i}σ^{j⟩}_λ − λ_πΠ Π σ^{ij} − 2τ_π π^{λ⟨i}ω_λ^{j⟩},   c^j = π^{jβ} a_β
 
-(the last term is the projector `Δ^{ij}_{αβ}` acting on `Dπ^{αβ}`, see this file's
-header). Evolves the transverse block `(π^{xx}, π^{xy}, π^{yy})`; `π^η_η` is then
-restored from tracelessness, never evolved.
+The term with `c^j` comes from the projector `Δ^{ij}_{αβ}` on `Dπ^{αβ}` (file header). Evolves
+`(π^{xx}, π^{xy}, π^{yy})` and sets `π^η_η` from tracelessness.
 """
 @inline function relax_shear_cell_2d!(U::AbstractMatrix, i::Int, model::IdealDiffVisc2DModel,
                                       ux::Float64, uy::Float64, uτ::Float64, τ::Float64, kin,
@@ -446,20 +318,14 @@ restored from tracelessness, never evolved.
         nsxx, nsxy, nsyy, _ = ns_shear_target_2d(ux, uy, uτ, τ, θ, ax, ay,
                                                  dxux, dxuy, dyux, dyuy, η)
 
-        # projected-comoving-derivative correction: c^j = π^{jβ}Du_β
+        # c^j = π^{jβ}Du_β, the correction of the projected comoving derivative
         Π = shear_tensor_contravariant_2d(ux, uy, uτ, τ, pixx, pixy, piyy, pieta)
         cx = -Π.tx*aτ + Π.xx*ax + Π.xy*ay
         cy = -Π.ty*aτ + Π.xy*ax + Π.yy*ay
 
         A = safe_div(τπ*uτ, Δ)
-        # The second-order δ_ππθ term must not be able to cancel, let alone
-        # invert, the relaxation operator itself. Flooring at 1e-12 (as this
-        # did until 2026-09-08) turns a near-singular denominator into a
-        # ~1e12 amplification with nothing reporting it; flooring at half the
-        # first-order denominator bounds the term's effect at a factor 2.
-        # Inert in production — A ≈ 100 against |δ_ππθ| ≈ 2 — and the ladder
-        # is unchanged by it; it exists so that a compressive θ in a violent
-        # cell degrades gracefully instead of exploding silently.
+        # Without the floor a large compression (θ < 0) could make the denominator vanish.
+        # The floor limits the effect of δ_ππ θ to a factor 2.
         den = max(A + 1 + δπ*θ, 0.5*(A + 1))
 
         pd = model.shear_projected_deriv ? τπ : 0.0
@@ -468,33 +334,24 @@ restored from tracelessness, never evolved.
         axy = ra ? -τπ*upw(L.iPixy, i, ux, uy) : 0.0
         ayy = ra ? -τπ*upw(L.iPiyy, i, ux, uy) : 0.0
 
-        # The medium's vorticity coupling  2τ_π π^{λ⟨i}ω_λ^{j⟩}  (terms.shear_vorticity,
-        # off by default; added 2026-09-11). On the left of the equation with a plus,
-        # like the charm second moment's twin (hq_consistent_m2_2d.jl): it is the
-        # antisymmetric half of the kinematic contraction π^{λ⟨i}∇_λu^{j⟩} that the
-        # Boltzmann streaming term produces, and its coefficient is fixed (2τ_π), not
-        # a transport coefficient — DNMR's "+2τ_π π_λ^⟨μ ω^ν⟩λ" on the right in the
-        # mostly-minus metric is this term. Same function as the charm's, so gate Gt4
-        # (brute-force index algebra, 1e-14) covers its sign and normalisation, and
-        # Gt8 ties the two call sites together. Zero for any radial (1-D) flow.
-        # Not carried by Fluidum (EQUATIONS2D §7); off so every number stays put.
+        # Vorticity coupling 2τ_π π^{λ⟨i}ω_λ^{j⟩} on the left-hand side (terms.shear_vorticity,
+        # off by default). Its coefficient is fixed by the kinetic derivation: DNMR write
+        # +2τ_π π_λ^⟨μ ω^ν⟩λ on the right in the mostly-minus metric. It vanishes for a radial
+        # flow. The charm second moment uses the same function.
         if model.terms.shear_vorticity
             iuτ = safe_inv(uτ)
-            dtux = (ax - ux*dxux - uy*dyux) * iuτ           # from a^i = u^m ∂_m u^i
+            dtux = (ax - ux*dxux - uy*dyux) * iuτ           # a^i = u^m ∂_m u^i
             dtuy = (ay - ux*dxuy - uy*dyuy) * iuτ
             wxx, wxy, wyy = vorticity_coupling_2d(ux, uy, uτ, τ, pixx, pixy, piyy, pieta,
                                                   ax, ay, dtux, dtuy, dxux, dxuy, dyux, dyuy)
             axx -= τπ*wxx; axy -= τπ*wxy; ayy -= τπ*wyy
         end
 
-        # The DNMR couplings τ_ππ and λ_πΠ (2026-09-11; EQUATIONS2D §2), both default 0.
-        # On the left: τ_ππ π^{λ⟨i}σ^{j⟩}_λ + λ_πΠ Π σ^{ij} — DNMR's "−τ_ππ π^⟨μ_λσ^ν⟩λ +
-        # λ_πΠ Πσ^μν" in the mostly-plus metric, where the first keeps its sign and the
-        # second flips; the same form, with the same signs, as the 1-D solver (whose own
-        # λ signs and τ_ππ trace were corrected the same day). Explicit, on the shear
-        # before this update and the bulk after its own (bulk runs first). The ⟨⟩ projection
-        # of the symmetrised contraction is c_ij − Δ^{ij} π:σ/3, the helper the charm
-        # second moment's class-(iii) coupling uses (`pi_sigma_contractions_2d`).
+        # The couplings τ_ππ π^{λ⟨i}σ^{j⟩}_λ + λ_πΠ Π σ^{ij} on the left-hand side, both 0 by
+        # default. DNMR write −τ_ππ π^⟨μ_λσ^ν⟩λ + λ_πΠ Πσ^μν on the right in the mostly-minus
+        # metric; in the mostly-plus metric the second one changes sign. Both are explicit,
+        # with the shear before and the bulk after its update. The projection of the
+        # symmetrised contraction is c_ij − Δ^{ij} π:σ/3 (`pi_sigma_contractions_2d`).
         if model.taupi_pi_factor != 0.0 || model.lambda_pi_Pi_factor != 0.0
             σxx, σxy, σyy, ση = ns_shear_target_2d(ux, uy, uτ, τ, θ, ax, ay, dxux, dxuy, dyux, dyuy, -0.5)
             if model.taupi_pi_factor != 0.0
@@ -522,7 +379,7 @@ restored from tracelessness, never evolved.
             piyy = clamp(piyy, -cap, cap)
         end
 
-        # tracelessness closes the system: pieta is derived, never evolved
+        # tracelessness gives pieta
         pieta_new, _ = project_shear_traceless_2d(ux, uy, uτ, pixx, pixy, piyy, pieta)
 
         U[L.iPixx,i]  = stored_from_phys(pixx)
@@ -533,9 +390,7 @@ restored from tracelessness, never evolved.
     return nothing
 end
 
-# ------------------------------------------------------------------------------
-# charge diffusion (the charm first moment)
-# ------------------------------------------------------------------------------
+# ---- charge diffusion (the charm first moment) ----
 """
     relax_charge_cell_2d!(U, Q, i, g, work, model, ux, uy, uτ, τ, kin, T, μ, n,
                           Δ, upw, invdx, invdy)
@@ -543,11 +398,10 @@ end
     τ_n (u^τ ∂_τ + u^k ∂_k) ν^i + ν^i
         = w·[ −κ ∇^⟨i⟩α − s^i_consistent ] + τ_n u^i (ν·a)
 
-with `w` the density-gated vacuum ramp (which also ramps `τ_n`, D9), `s` the
-consistent first-moment sources (`consistent_fm`, source-on-the-LHS, hence the
-minus), and the last term the projector acting on `Dν`. Every drive term is
-behind a `Terms2D` switch. Then the charm second moment of the same cell, if
-`consistent_m2` is on (`relax_charm_m2_cell_2d!`).
+`w` is the vacuum ramp in the density, which also multiplies `τ_n`. `s` is the consistent
+first-moment source (`consistent_fm`), written on the left-hand side of the row, so it enters
+here with a minus. The last term is the projector acting on `Dν`. Every drive term has a
+`Terms2D` switch. The charm second moment of the same cell follows if `consistent_m2` is on.
 """
 @inline function relax_charge_cell_2d!(U::AbstractMatrix, Q::AbstractMatrix, i::Int,
                                        g::Grid2D, work::Work2D, model::IdealDiffVisc2DModel,
@@ -559,7 +413,7 @@ behind a `Terms2D` switch. Then the charm second moment of the same cell, if
     @inbounds begin
         wv = vacuum_weight_2d(n, model)
         if wv <= 0.0
-            # true-vacuum backstop: no charge, no current
+            # vacuum: no charge and no current
             U[L.iNux,i] = 0.0
             U[L.iNuy,i] = 0.0
             return nothing
@@ -570,27 +424,22 @@ behind a `Terms2D` switch. Then the charm second moment of the same cell, if
         nux = phys_from_stored(U[L.iNux,i])
         nuy = phys_from_stored(U[L.iNuy,i])
 
-        # ∇^{⟨i⟩}α = ∂_i α + u^i Dα, with the limited gradient
+        # ∇^{⟨i⟩}α = ∂_i α + u^i Dα with the limited gradient
         dxa = work.gradAx[i]
         dya = work.gradAy[i]
         αp  = work.alpha_prev[i]
         dta = isfinite(αp) ? (work.alpha[i] - αp)/Δ : 0.0
 
-        # −κ∇^⟨i⟩α, the fugacity drive (the whole drive of the shipped row)
+        # −κ∇^⟨i⟩α, the fugacity drive
         nsx, nsy = model.terms.nu_gradalpha ?
                    ns_diffusion_target_2d(ux, uy, uτ, dxa, dya, dta, κ) : (0.0, 0.0)
 
-        # The consistent first moment (src2d/hq_consistent_firstmoment2d.jl).
-        # The five full-∇P sources ride on the same vacuum ramp as ν_NS: they
-        # are part of the same drive, and leaving them unramped would push a
-        # current into exactly the dilute cells the ramp exists to protect
-        # (D6/D9 in TWOD_PROGRAM.md — an unramped drive out there is how
-        # |ν|/n diverges and the charge row goes degenerate).
+        # The consistent first moment (hq_consistent_firstmoment2d.jl). Its sources carry the
+        # same vacuum ramp as ν_NS, because an unramped drive makes |ν|/n diverge in the
+        # dilute tail.
         if model.consistent_fm
             Tp = work.T_prev[i]
-            # No previous step ⇒ no ∂_τT. Dropping it is the same choice
-            # kinematics_2d makes for ∂_τu^i, and for the same reason:
-            # differencing against a fiction manufactures a spurious source.
+            # Without a previous step ∂_τT is dropped, as kinematics_2d does for ∂_τu^i.
             dtT = isfinite(Tp) ? (T - Tp)/Δ : 0.0
             dxT = (exp(work.yT[i+g.Nytot]) - exp(work.yT[i-g.Nytot]))/(2*g.dx)
             dyT = (exp(work.yT[i+1])       - exp(work.yT[i-1]))/(2*g.dy)
@@ -601,77 +450,28 @@ behind a `Terms2D` switch. Then the charm second moment of the same cell, if
                                                nux, nuy, n, dn_dT, τn, Ds, h, hp,
                                                θ, ax, ay, dxux, dxuy, dyux, dyuy;
                                                terms = model.terms)
-            # Fixed 2026-09-10. Subtract, not add. The source is returned in the
-            # source-on-the-LHS convention of the row it was derived from,
-            #     τ_n Δ Dν + ν + κ∇^⟨i⟩α + s = 0 ,
-            # exactly as the 1-D `hq_consistent_extras` (added to src[2] of a
-            # system whose update is dU = −At⁻¹(src + …), main2IS2.jl) and
-            # Fluidum's `hq2d_matrices_consistent` (header: "source-on-the-LHS")
-            # use it. This relaxation's numerator is the right-hand side, so
-            # `s` enters it with a minus. It read `nsx += csx` from 2026-09-08
-            # until 2026-09-10: every consistent term had the wrong sign, the
-            # expansion term τ_n θ ν anti-damped the current instead of diluting
-            # it, and the at-rest T drive pushed charm up the temperature
-            # gradient. Measured on a uniform Bjorken state with an initial
-            # uniform ν^x: τ·ν^x grew 1.00 -> 1.63 over τ = 0.4 -> 1.2, and the
-            # solver tracked τ_n dν/dτ = −(1 − b)ν to 1e-3 where the derived row
-            # is −(1 + b)ν (b = τ_nθ + (D_s/T)h′DT ≈ 0.95 at τ = 0.4). Every
-            # RHS gate compares the source at a fixed state, and the source was
-            # right; only how the update consumes it was wrong — the same blind
-            # spot as the second moment's four update defects of 2026-09-09.
-            # Gate Gc7 (test_consistent_fm2d.jl) now evolves that Bjorken state.
+            # The source is on the left-hand side, τ_n Δ Dν + ν + κ∇^⟨i⟩α + s = 0, so it is
+            # subtracted from the drive.
             nsx -= csx; nsy -= csy
         end
 
-        nsx *= wv; nsy *= wv        # ramp the drive out through the tail
+        nsx *= wv; nsy *= wv        # ramp the drive
 
-        # 2026-09-02 (D9): ramp the relaxation time by the same weight,
-        # not just the drive.
-        #
-        # The ramp was written to kill ν_NS in the dilute tail, and that
-        # was sufficient only while τ_n was 6x too short (D8): killing the
-        # drive killed the current, because ν relaxed to the new target
-        # within a step. At the corrected τ_n it does not. ν made earlier
-        # in the fluid is then frozen into the tail while n collapses
-        # around it, |ν|/n diverges, and the charge row `n u^τ + ν^τ = J^τ`
-        # goes degenerate -- D6's mechanism, reached from the other side.
-        # Measured at N=300 on the production IC: primfail 0 -> 12292 with
-        # the corrected τ_n, every failure in the tail, and turning
-        # diffusion off restores every field exactly.
-        #
-        # With τ_eff = wv τ_n the tail relaxes to wv ν_NS -> 0 fast instead
-        # of freezing, and the deep-vacuum limit is ν -> 0 in one step.
-        #
-        # Not inert. An earlier version of this note claimed it was "bitwise identical
-        # wherever the fluid is"; that was wrong -- measured, not argued. The
-        # ramp band reaches above freeze-out: on the production IC at
-        # N=300 the minimum wv over cells with T > T_fo is 0.22 (0.41 at
-        # the old τ_n), so this acts where observables come from.
-        #
-        # What is true, and is the licence:
-        #   * it does not move the fixed point. Both variants relax toward
-        #     the same ramped target wv·ν_NS; only the approach rate
-        #     differs. A clip would move the answer; this moves the rate.
-        #   * in the regime where the solver was healthy (the pre-D8 τ_n,
-        #     primfail 0 either way) the A/B is T 1.5e-6, n 1.4e-4,
-        #     ν 2.4e-3 -- it changes no conclusion there.
-        #   * at the corrected τ_n it is the difference between a run that
-        #     works and one that fails in 12292 cells.
-        # `vacuum_ramp_relax = false` reproduces the old behaviour for A/B.
-        # δ_N = deltaN_factor·τ_n by construction, so ramping τ_n without
-        # ramping δ_N would leave the two halves of the same relaxation
-        # operator on different clocks. Inert at the default
-        # deltaN_factor = 0, but wrong the moment anyone sets it.
+        # The ramp also multiplies τ_n and δ_N (vacuum_ramp_relax). With the full τ_n a current
+        # made earlier stays in the tail while n drops, |ν|/n diverges and the charge row
+        # n u^τ + ν^τ = J^τ has no solution. The fixed point wv·ν_NS does not change, only the
+        # rate of approach. The ramp band can reach above the freeze-out temperature.
+        # `vacuum_ramp_relax = false` keeps the full τ_n.
         if model.vacuum_ramp_relax
             τn = wv*τn; δN = wv*δN
         end
 
-        # projected-derivative correction: ν·a with ν^τ from orthogonality
+        # ν·a with ν^τ from orthogonality
         nut = nu_tau_2d(ux, uy, uτ, nux, nuy)
         nua = -nut*aτ + nux*ax + nuy*ay
 
         A = safe_div(τn*uτ, Δ)
-        den = max(A + 1 + δN*θ, 0.5*(A + 1))   # see the shear block above
+        den = max(A + 1 + δN*θ, 0.5*(A + 1))   # floor as in the shear update
 
         pdn = model.diff_projected_deriv ? τn : 0.0
         anx = model.relax_advect_nu ? -τn*upw(L.iNux, i, ux, uy) : 0.0
@@ -679,7 +479,7 @@ behind a `Terms2D` switch. Then the charm second moment of the same cell, if
         nux = (A*nux + nsx + pdn*ux*nua + anx) / den
         nuy = (A*nuy + nsy + pdn*uy*nua + any_) / den
 
-        # causality guard, as in the 1-D `nur_clip_factor`
+        # causality guard |ν| ≤ nu_clip_factor n u^τ
         if model.nu_clip_factor > 0
             cap = model.nu_clip_factor * max(n, 0.0) * uτ
             mag = hypot(nux, nuy)
@@ -692,10 +492,8 @@ behind a `Terms2D` switch. Then the charm second moment of the same cell, if
         U[L.iNux,i] = stored_from_phys(nux)
         U[L.iNuy,i] = stored_from_phys(nuy)
 
-        # Note: the second moment is handed the ramped τ_n (τn = wv·τ_n above when
-        # vacuum_ramp_relax is on), so in the ramp band n < vacuum_n_hi its τ_M, η_M
-        # and η̄ are scaled by the same weight. Identical to 1 wherever the fluid is
-        # dense; recorded (2026-09-10) because nothing said so.
+        # The second moment gets the ramped τ_n, so for n < vacuum_n_hi its τ_M, η_M and η̄
+        # carry the same weight.
         if model.consistent_m2 && L.hasM2
             relax_charm_m2_cell_2d!(U, Q, i, g, work, model, ux, uy, uτ, τ, kin, T, n, τn,
                                     nux, nuy, dta, dxa, dya, Δ, upw, invdx, invdy)
@@ -704,20 +502,17 @@ behind a `Terms2D` switch. Then the charm second moment of the same cell, if
     return nothing
 end
 
-# ------------------------------------------------------------------------------
-# the charm second moment
-# ------------------------------------------------------------------------------
+# ---- the charm second moment ----
 """
     relax_charm_m2_cell_2d!(U, Q, i, g, work, model, ux, uy, uτ, τ, kin, T, n, τn,
                             nux, nuy, dta, dxa, dya, Δ, upw, invdx, invdy)
 
     τ_M (u^τ ∂_τ + u^k ∂_k) X + S(X) = 0,    X ∈ {π_Q^{xx}, π_Q^{xy}, π_Q^{yy}, Π_Q}
 
-with `S` from `consistent_m2_source_2d` (every term behind a `Terms2D` switch).
-Each channel is affine in its own field; its coefficient is measured by one extra
-source evaluation and the backward-Euler step is then exact. `π_Q^η_η` is
-restored from tracelessness. Passive at c_M = 0: reads the current and the
-medium, feeds back into neither.
+`S` comes from `consistent_m2_source_2d`, where every term has a `Terms2D` switch. Each channel
+is affine in its own field, so one extra source evaluation gives its coefficient and the
+backward-Euler step is exact in it. `π_Q^η_η` follows from tracelessness. The second moment
+reads the current and the medium and feeds back into neither.
 """
 @inline function relax_charm_m2_cell_2d!(U::AbstractMatrix, Q::AbstractMatrix, i::Int,
                                          g::Grid2D, work::Work2D, model::IdealDiffVisc2DModel,
@@ -729,37 +524,18 @@ medium, feeds back into neither.
     L = model.layout
     θ, ax, ay, aτ, dxux, dxuy, dyux, dyuy = kin
     @inbounds begin
-        # ── The charm second moment (src2d/hq_consistent_m2_2d.jl) ────────
-        # Passive at c_M = 0: it reads the current and the medium but feeds
-        # back into neither, so it relaxes here and never enters primitive
-        # recovery or the fluxes. Backward Euler on the same pattern as the
-        # medium shear, with the source supplying the drive.
         pQxx = phys_from_stored(U[L.iPQxx,i]); pQxy = phys_from_stored(U[L.iPQxy,i])
         pQyy = phys_from_stored(U[L.iPQyy,i]); pQeta = phys_from_stored(U[L.iPQeta,i])
         PiQv = phys_from_stored(U[L.iPiQ,i])
-        # the transport charm mass -- see `transport_mass` in primitives2d.jl
+        # the charm mass of the transport coefficients (`transport_mass`, primitives2d.jl)
         mq_transport = model.transport_mass > 0.0 ? model.transport_mass :
                                                     hq_mass(model.eos)
         τMq = tauM_charm_2d(T, τn, mq_transport)
-        # Fixed 2026-09-09. Skip the update until the D_tau history exists.
-        # On the first substep `alpha_prev` and `T_prev` are NaN-seeded,
-        # so `dta` and `dtT2` fall back to zero and the row is driven by
-        # a D alpha and a D ln T that are not merely inaccurate but
-        # absent. Those two are the dominant terms of the trace channel
-        # (etabar*(A/B DlnT + 5/3 theta + D alpha) with A/B ~ 6.8), and
-        # with both zeroed the instantaneous fixed point comes out
-        # -0.169 against a steady -0.011: a fifteenfold overshoot on
-        # step one. Measured, Pi_Q then spends the whole run climbing
-        # back out of that hole and crosses zero at tau ~ 0.55, ending
-        # positive where the drive and the closed-form fixed point are
-        # both negative -- which is exactly the cos = -0.995 against
-        # Fluidum. Starting the moments one step later costs nothing:
-        # they are initialised to zero anyway and tau_M ~ 0.26 fm is
-        # many steps.
+        # The update waits for the ∂_τ history. Without it Dα and D ln T would be zero, and
+        # these are the dominant terms of the trace channel, so the first step would overshoot.
         have_hist = isfinite(work.alpha_prev[i]) && isfinite(work.T_prev[i])
         if τMq > 0.0 && have_hist
-            # a_ν^i = Dν^i, from the pre-relaxation snapshot so every
-            # cell sees the same stage (the reason `Q` exists).
+            # spatial gradients of ν from the snapshot, so that every cell sees the same stage
             dtnx = isfinite(work.nux_prev[i]) ? (nux - work.nux_prev[i])/Δ : 0.0
             dtny = isfinite(work.nuy_prev[i]) ? (nuy - work.nuy_prev[i])/Δ : 0.0
             ixm = i - g.Nytot; ixp = i + g.Nytot
@@ -772,21 +548,12 @@ medium, feeds back into neither.
             aνx = uτ*dtnx + ux*dxnx + uy*dynx
             aνy = uτ*dtny + ux*dxny + uy*dyny
             nut2 = nu_tau_2d(ux, uy, uτ, nux, nuy)
-            # theta_nu = d_mu nu^mu. The tau-row is d_tau of
-            # nu^tau = (u.nu)/u^tau, and that is a quotient: the
-            # denominator carries u^tau(tau) too. FiVo dropped the
-            # second half of the quotient rule here until 2026-09-09 --
-            # the -nu^tau (u^x dtu^x + u^y dtu^y)/(u^tau)^2 below --
-            # which Fluidum's `thnu` has always had. It is invisible to
-            # the RHS gates, which take theta_nu as an input rather than
-            # building it, and it hits the trace channel hardest because
-            # zeta_Q*theta_nu is that row's dominant drive: it left Pi_Q
-            # a factor ~10 low against Fluidum on the physical IC.
+            # θ_ν = ∂_μ ν^μ + ν^τ/τ. ∂_τ of ν^τ = (u·ν)/u^τ also acts on the denominator u^τ,
+            # which gives the term with nut2/(u^τ)².
             θν  = (ux*dtnx + uy*dtny + nux*dtux2 + nuy*dtuy2)*safe_inv(uτ) -
                   nut2*(ux*dtux2 + uy*dtuy2)*safe_inv(uτ*uτ) +
                   dxnx + dyny + nut2*safe_inv(τ)
-            # T gradients, computed here so the m2 sector does not
-            # depend on the consistent_fm block having run.
+            # T gradients, independent of the consistent_fm block
             Tp2   = work.T_prev[i]
             dtT2  = isfinite(Tp2) ? (T - Tp2)/Δ : 0.0
             dxT2  = (exp(work.yT[ixp]) - exp(work.yT[ixm]))*0.5*invdx
@@ -794,74 +561,38 @@ medium, feeds back into neither.
             h2, hp2 = hq_h_hprime_2d(T, model.eos)
             Ds2 = safe_div(model.kappa_coeff, T) / fmGeV
             tm = model.terms
+            cf2 = hq_m2_coeffs_2d(max(T, T_MIN), n, τn, Ds2, h2, mq_transport)
+            pQeta0 = pQeta
             sxx, sxy, syy, sB, geo2 = consistent_m2_source_2d(
                 ux, uy, uτ, τ, T, dxT2, dyT2, dtT2,
                 nux, nuy, pQxx, pQxy, pQyy, pQeta, PiQv,
                 dta, dxa, dya, θν, aνx, aνy, dtnx, dtny,
                 dxnx, dxny, dynx, dyny,
                 θ, ax, ay, dtux2, dtuy2, dxux, dxuy, dyux, dyuy,
-                n, τn, Ds2, h2, hp2, τMq, ηM_charm_2d(T, τn), mq_transport; terms = tm)
-            # ── backward Euler on  tau_M u^tau d_tau X = -S(X) ──────────
-            # Fixed 2026-09-09. This block used to read
-            #     X_new = (A2*X_old + tau_M u^tau * s) / (A2 + 1)
-            # and that double-counts the field. `consistent_m2_source_2d`
-            # returns s = -S/(tau_M u^tau), and S is affine in X with the
-            # field appearing bare at the front of every channel:
-            #     S = (1 + geo)*X + R,   geo = tau_M*(5/3 theta + DlnC)
-            # (`sxx = pxx + ...`, `sB = PiQ + ...`). So tau_M u^tau * s
-            # = -(1+geo)*X_old - R, and the old numerator was
-            #     A2*X_old - (1+geo)*X_old - R
-            # i.e. an extra -(1+geo)*X_old against the exact implicit solve
-            #     X_new = (A2*X_old - R) / (A2 + 1 + geo).
-            # The error vanishes as A2 -> infinity and is O(1) at
-            # production steps (A2 ~ 5 gives a factor 0.67), so it survived
-            # every RHS gate -- those evaluate the source at a state and
-            # never step it -- and it does not go away under refinement,
-            # which is exactly what the FiVo-vs-Fluidum solve comparison
-            # measured: pi_Q^xx amplitude ratio 0.57 and Pi_Q 0.076 against
-            # Fluidum, growing from cos = 1.00000 four steps out of the IC.
-            # Recover R by adding the field term back, then solve exactly.
-            # Fixed 2026-09-09 (second pass). The affine coefficient is not
-            # (1 + geo). Every channel is affine in its own field with
-            # coefficient (1 + geo) from the explicit `X + geo*X` terms
-            # plus a contribution from the class-(iii) coupling
-            # pi^{(i}_lambda sigma^{j)lambda}, which is also linear in pi.
-            # Measured at a representative state: the true coefficient is
-            # 1.6474 against (1 + geo) = 1.4706 -- a 12% error in the
-            # relaxation rate, which is exactly the size of the residual
-            # that survived normalising pi_Q^xx by each code's own
-            # eta_bar (0.733). Both codes' rates agree to all digits
-            # (d(rate)/d(pxx) = -6.243942 in each), so this was purely an
-            # error in FiVo's implicit solve, invisible to every RHS gate.
-            #
-            # Rather than re-derive the coefficient analytically, measure
-            # it: the row is exactly affine in its own field (the system
-            # is quasi-linear), so one extra source evaluation at a
-            # perturbed field gives the slope to round-off, and the
-            # implicit step is then exact rather than approximate.
+                n, τn, Ds2, h2, hp2, τMq, ηM_charm_2d(T, τn), mq_transport; terms = tm, cf = cf2)
+            # Backward Euler for τ_M u^τ ∂_τ X = -S(X). The source returns s = -S/(τ_M u^τ), and
+            # S = c X + R in each channel. The coefficient c is not (1 + τ_M(5/3 θ + D ln C))
+            # alone, because the coupling π^{λ⟨i}σ^{j⟩}_λ is also linear in π. It is the slope
+            # of the source under a small change of the field. Then X_new = (A X - R)/(A + c).
             A2   = safe_div(τMq*uτ, Δ)
-            # One perturbation per channel: perturbing all four at once
-            # would fold the cross-couplings (pi^xx feeds the trace through
-            # pi:sigma) into what is meant to be the diagonal coefficient.
+            # One perturbation per channel. Perturbing all four at once would add the
+            # cross-couplings, such as π^xx in the trace channel, to the diagonal coefficient.
             δp = 1e-7 * max(one(pQxx), abs(pQxx), abs(pQxy),
                             abs(pQyy), abs(PiQv))
             m2at(a, b, c, e) = consistent_m2_source_2d(
                 ux, uy, uτ, τ, T, dxT2, dyT2, dtT2,
-                nux, nuy, a, b, c, pQeta, e,
+                nux, nuy, a, b, c, pQeta0, e,
                 dta, dxa, dya, θν, aνx, aνy, dtnx, dtny,
                 dxnx, dxny, dynx, dyny,
                 θ, ax, ay, dtux2, dtuy2, dxux, dxuy, dyux, dyuy,
-                n, τn, Ds2, h2, hp2, τMq, ηM_charm_2d(T, τn), mq_transport; terms = tm)
-            # d(rate)/d(field) = -c/(tau_M u^tau)  =>  c = -slope*tau_M*u^tau
+                n, τn, Ds2, h2, hp2, τMq, ηM_charm_2d(T, τn), mq_transport; terms = tm, cf = cf2)
+            # ∂(rate)/∂(field) = -c/(τ_M u^τ)
             cxx = -(m2at(pQxx+δp, pQxy, pQyy, PiQv)[1] - sxx)/δp * τMq*uτ
             cxy = -(m2at(pQxx, pQxy+δp, pQyy, PiQv)[2] - sxy)/δp * τMq*uτ
             cyy = -(m2at(pQxx, pQxy, pQyy+δp, PiQv)[3] - syy)/δp * τMq*uτ
             cB  = -(m2at(pQxx, pQxy, pQyy, PiQv+δp)[4] - sB )/δp * τMq*uτ
-            dn(c) = max(A2 + c, 0.5*(A2 + 1))   # as the shear block guards
-            # tau_M u^i d_i X: the transverse half of tau_M u^mu d_mu X.
-            # These fields carry no flux entries, so without this the
-            # second moment was advected by nothing -- see the note on
-            # `relax_advect_m2` in primitives2d.jl.
+            dn(c) = max(A2 + c, 0.5*(A2 + 1))   # floor as in the shear update
+            # τ_M u^k ∂_k X, the transverse advection. These fields have no flux entries.
             ram  = model.relax_advect_m2
             amxx = ram ? -τMq*upw(L.iPQxx, i, ux, uy) : 0.0
             amxy = ram ? -τMq*upw(L.iPQxy, i, ux, uy) : 0.0
@@ -875,7 +606,7 @@ medium, feeds back into neither.
             pQxy = (A2*pQxy - Rxy) / dn(cxy)
             pQyy = (A2*pQyy - Ryy) / dn(cyy)
             PiQv = (A2*PiQv - RB)  / dn(cB)
-            # tracelessness: correct pQeta alone, as the medium shear does
+            # tracelessness corrects pQeta alone
             pQeta, _ = project_shear_traceless_2d(ux, uy, uτ, pQxx, pQxy, pQyy, pQeta)
             U[L.iPQxx,i]  = stored_from_phys(pQxx)
             U[L.iPQxy,i]  = stored_from_phys(pQxy)

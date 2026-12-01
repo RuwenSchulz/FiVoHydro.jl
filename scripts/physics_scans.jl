@@ -1,23 +1,21 @@
-# ==============================================================================
-# physics_scans.jl — three physics scans with the 2+1D solver.
-#   julia -t auto --project=Julia Julia/FiVoHydro.jl/physics_scans.jl
+# scripts/physics_scans.jl: three scans with the 2+1D solver.
 #
-#   A. CENTRALITY:   eps_p vs centrality over six classes, ideal and viscous.
-#   B. VISCOSITY:    eps_p and <u_T> vs eta/s -- the classic QGP result that
-#                    shear viscosity suppresses elliptic flow and enhances radial.
-#   C. CHARM:        the tracer's spatial spread <r^2> vs D_sT.
+#   julia -t auto --project=. scripts/physics_scans.jl
+#
+#   A. ε_p against centrality, ideal and viscous
+#   B. ε_p and ⟨u_T⟩ against η/s
+#   C. spatial spread ⟨r²⟩ of the charm density against D_sT
 #
 # Writes plots2d/scan_*.png|pdf.
-# ==============================================================================
 using Printf, Statistics, Plots
-const _ROOT = @__DIR__
+const _ROOT = normpath(joinpath(@__DIR__, ".."))
 include(joinpath(_ROOT, "main2D.jl")); using .hydro2d; const H = hydro2d
 const DATA = normpath(joinpath(_ROOT, "..", "Projects", "ALICE_IC_Creation", "PbPb", "data"))
 const OUT  = joinpath(_ROOT, "plots2d")
 const T_FO = 0.1565
 gr(); default(fontfamily="sans-serif", grid=false, framestyle=:box)
 
-"""Run and return eps_p(tau), <u_T>(tau), charm <r^2>(tau), entropy, on `taus`."""
+"""One run. Returns ε_p, ⟨u_T⟩, ⟨r²⟩ of charm and the entropy on `taus`."""
 function run1(tag; N=250, box=20.0, ηs=0.10, ζs=0.10, DsT=0.1163, ideal=false,
               taus=[0.4,1.0,2.0,3.0,4.0,5.0,6.0,7.0,8.0])
     g = H.make_grid2d(N, N; xmax=box, ymax=box)
@@ -44,7 +42,7 @@ function run1(tag; N=250, box=20.0, ηs=0.10, ζs=0.10, DsT=0.1163, ideal=false,
             pyy += (e+P+Pi)*uy*uy + (P+Pi) + (L.hasShear ? H.phys_from_stored(U[L.iPiyy,i]) : 0.0)
             pxy += (e+P+Pi)*ux*uy + (L.hasShear ? H.phys_from_stored(U[L.iPixy,i]) : 0.0)
             T > 1e-3 && (St += (e+P)/T*uτ)
-            nq = U[L.iDtau,i]                     # tau*J^tau, the conserved charm
+            nq = U[L.iDtau,i]                     # τ J^τ
             sn += nq; snr += nq*(x*x+y*y)
             r = hypot(x,y)
             if r > 1e-9
@@ -97,7 +95,7 @@ function main()
                 D, 2π*D, r.r2[1], r.r2[end], 100*(r.r2[end]/r.r2[1]-1)); flush(stdout)
     end
 
-    # ---- plots ----
+    # plots
     p1 = plot(; xlabel="centrality [%]", ylabel="ε_p at τ = 8 fm/c", legend=:topleft,
               title="Elliptic flow vs centrality", titlefontsize=10, size=(700,470))
     plot!(p1, CMID, [r.epsp[end] for r in vis]; lw=2, marker=:circle, c=:firebrick,

@@ -1,12 +1,6 @@
-# ==============================================================================
-# src/primitives.jl
-#
-# Primitive state + transport models + main model struct.
-# ==============================================================================
+# src/primitives.jl: primitive state, transport coefficients and the model struct
 
-# ------------------------------------------------------------
-# Primitives (physical dissipatives)
-# ------------------------------------------------------------
+# --- primitives (dissipative fields in physical units) ---
 struct PrimIdealVisc
     T::Float64
     mu::Float64
@@ -14,16 +8,14 @@ struct PrimIdealVisc
     n::Float64
     e::Float64
     P::Float64
-    nur::Float64     # ν^r (physical)
-    Pi::Float64      # Π (physical)
-    piR::Float64     # πR (physical)
-    piEta::Float64   # πEta (physical)
+    nur::Float64     # ν^r
+    Pi::Float64      # Π
+    piR::Float64     # shear along l = (u^r, u^τ)
+    piEta::Float64   # τ² π^{ηη}
     ok::Bool
 end
 
-# ------------------------------------------------------------
-# Transport models (shear + bulk)
-# ------------------------------------------------------------
+# --- transport models: η = ηs·s and τ_π = η/(Cs T s) ---
 abstract type ShearViscosity end
 abstract type BulkViscosity  end
 
@@ -43,10 +35,9 @@ end
     return LocalThermo(T, μ, n, e, P, s, cs2)
 end
 
-# ---- Shear ----
 struct QGPViscosity{T} <: ShearViscosity
     ηs::T   # eta/s
-    Cs::T   # relaxation coefficient
+    Cs::T   # C_s
 end
 struct ZeroViscosity <: ShearViscosity end
 
@@ -67,29 +58,26 @@ end
 """
     warn_if_acausal_shear(; enable_shear, eta_over_s, tauShear_coeff, solver)
 
-Warn when the Israel–Stewart shear sector is acausal. With τ_π = η/(C_s T s) the
-coupling is η/(τ_π(e+P)) = C_s (at μ = 0), and for a conformal fluid causality of the
-longitudinal mode needs c_s² + (4/3) C_s ≤ 1, i.e. **C_s ≤ 1/2** (the bound loosens as
-c_s² drops below 1/3). An acausal IS theory is unstable in a moving frame (Pu, Koide &
-Rischke, PRD 81 (2010) 114039). Measured in the 1+1D solver on viscous Gubser flow
-(η/s = 0.1): stable at C_s ≤ 0.6, a runaway that grows with resolution at 0.8, a crash
-at 1.0 (2026-09-11; FiVoBenchmark's viscous Gubser ran at 1.0 only while ∂_τu^r was
-~4 % of its value — EQUATIONS1D.md §8). Production uses C_s = 0.2.
+Warn when the Israel–Stewart shear sector is acausal. With τ_π = η/(C_s T s) the coupling is
+η/(τ_π(e+P)) = C_s at μ = 0, and for a conformal fluid causality of the longitudinal mode needs
+c_s² + (4/3) C_s ≤ 1, so C_s ≤ 1/2. The bound loosens as c_s² drops below 1/3. An acausal theory is
+unstable in a moving frame (Pu, Koide & Rischke, PRD 81 (2010) 114039). On viscous Gubser flow with
+η/s = 0.1 the 1+1D solver is stable for C_s ≤ 0.6 and runs away at 0.8. The usual value is 0.2.
 """
 function warn_if_acausal_shear(; enable_shear::Bool, eta_over_s::Real, tauShear_coeff::Real,
                                solver::AbstractString = "FiVo")
     if enable_shear && eta_over_s > 0 && tauShear_coeff > 0.5
-        @warn "$solver: tauShear_coeff = C_s = $tauShear_coeff > 1/2 — the shear sector is acausal " *
-              "(conformal IS needs η/(τ_π(e+P)) = C_s ≤ 1/2) and unstable in a moving frame. Production uses 0.2." maxlog = 1
+        @warn "$solver: tauShear_coeff = C_s = $tauShear_coeff > 1/2 and the shear sector is acausal " *
+              "(conformal IS needs η/(τ_π(e+P)) = C_s ≤ 1/2) and unstable in a moving frame. The usual value is 0.2." maxlog = 1
     end
     return nothing
 end
 
-# ---- Bulk ----
 struct ZeroBulkViscosity <: BulkViscosity end
 @inline bulk_viscosity(T, th::LocalThermo, ::ZeroBulkViscosity) = 0.0
 @inline τ_bulk(T, th::LocalThermo, ::ZeroBulkViscosity) = 0.0
 
+# ζ/s = ζs/(1 + ((T - 0.175 GeV)/0.024 GeV)²) and τ_Π = ζ/(Cζ T s (1/3 - c_s²)²) + 0.1 fm
 struct SimpleBulkViscosity{T} <: BulkViscosity
     ζs::T   # zeta/s peak height
     Cζ::T   # relaxation coefficient
@@ -107,12 +95,9 @@ end
     return safe_div(ζ, (posden(T) * s * posden(b.Cζ))) * (1/Δ^2) + 0.1
 end
 
-# ------------------------------------------------------------
-# Model
-# ------------------------------------------------------------
-# The per-term switches (`Terms`, src/terms.jl) are a field of the model. Every
-# driver includes the register first; the guard covers the scripts that include
-# this file on its own (test_primrec2d*.jl, test_charge2d.jl).
+# --- model ---
+# The model holds the term switches of src/terms.jl. The guard is for scripts that include this
+# file alone.
 @isdefined(Terms) || include(joinpath(@__DIR__, "terms.jl"))
 
 struct IdealDiffViscModel{EOS,LAY,PR,SH<:ShearViscosity,BU<:BulkViscosity}
@@ -122,8 +107,8 @@ struct IdealDiffViscModel{EOS,LAY,PR,SH<:ShearViscosity,BU<:BulkViscosity}
 
     # charge diffusion
     enable_diff::Bool
-    diffusion_drive::Symbol      # :alpha (ν_NS ∝ ∂r(μ/T)) or :n (density-based form with thermal piece subtracted)
-    kappa_coeff::Float64
+    diffusion_drive::Symbol      # :alpha (ν_NS ∝ ∂r(μ/T)) or :n (density gradient at fixed α)
+    kappa_coeff::Float64         # D_sT, dimensionless
     tauN_coeff::Float64
     deltaN_factor::Float64
     diff_dt_coeff::Float64
@@ -139,10 +124,10 @@ struct IdealDiffViscModel{EOS,LAY,PR,SH<:ShearViscosity,BU<:BulkViscosity}
 
     do_axis_project_nur::Bool
     axis_project_nfit::Int
-    advect_nur::Bool            # flux advection of stored ν
-    relax_advect_nur::Bool      # snapshot transport term in relaxation
+    advect_nur::Bool            # advect the stored ν with the fluxes
+    relax_advect_nur::Bool      # advection inside the relaxation step
 
-    # viscosity (explicit models)
+    # viscosity
     enable_shear::Bool
     enable_bulk::Bool
     shear::SH
@@ -151,9 +136,7 @@ struct IdealDiffViscModel{EOS,LAY,PR,SH<:ShearViscosity,BU<:BulkViscosity}
     deltaPi_factor::Float64
     deltaShear_factor::Float64
 
-    # Second-order relaxation couplings (scaled by relaxation times).
-    # These are expressed as dimensionless factors multiplying τΠ, τπ, τn.
-    # Set factors to 0.0 to recover minimal MIS relaxation.
+    # Second-order couplings as dimensionless multiples of τΠ, τπ, τn. 0.0 switches one off.
     taupi_pi_factor::Float64      # τππ = factor * τπ
     lambda_Pi_pi_factor::Float64  # λΠπ = factor * τΠ
     lambda_pi_Pi_factor::Float64  # λπΠ = factor * τπ
@@ -168,44 +151,29 @@ struct IdealDiffViscModel{EOS,LAY,PR,SH<:ShearViscosity,BU<:BulkViscosity}
     advect_Pi::Bool
     advect_pi::Bool
 
-    # New: snapshot transport term in relaxation for Π and π
+    # advection of Π and π inside the relaxation step
     relax_advect_Pi::Bool
     relax_advect_pi::Bool
 
-    # Charge-sector closure:
-    #   :mis           -> Israel-Stewart relaxation of ν^r toward ν_NS (default)
-    #   :density_frame -> canonical density frame: μ fixed by the on-slice charge
-    #                     density (no auxiliary ν field; realized by a ν-less layout),
-    #                     diffusion added as a first-order-in-time parabolic flux
-    #                     J^r_D = -κ (u^τ)^2 ∂_r α in rhs!.  See
-    #                     Tex/DensityFrame/df_fp_derivation.tex.
+    # Closure of the charge current. :mis (default) relaxes ν^r towards ν_NS. :density_frame has no
+    # ν^r field; μ follows from the charge density and diffusion is the flux
+    # J^r_D = -κ (u^τ)² ∂_r α in rhs!.
     charge_mode::Symbol
 
-    # The thermodynamically consistent first moment in the bulk solver (2026-09-11):
-    # the five full-∇P sources of src/hq_consistent_firstmoment.jl (the O+O charm IS2
-    # production closure) subtracted from the ν^r relaxation target — the 1+1D twin of
-    # the 2-D `consistent_fm`. Default false = the shipped ∇α-only drive, bit-identical.
+    # true subtracts the five pressure-gradient sources of src/hq_consistent_firstmoment.jl from the
+    # ν^r target. The default false keeps only the ∇α drive.
     consistent_fm::Bool
-    # Per-term switches (src/terms.jl). `Terms()` = the equations as they stand.
+    # per-term switches (src/terms.jl)
     terms::Terms
 
-    # Band limit, in fm, for the ∂_τ u^r that feeds θ_full, the NS targets and the charge
-    # projector (2026-09-13).  0.0 = off = the raw pointwise backward difference, which is
-    # what every result before this date used and what this default reproduces bit for bit.
-    # A positive value filters ∂_τ u^r to wavelengths above `dtau_u_smooth_len` before it is
-    # used, at a fixed physical scale rather than a fixed number of cells, so the term is
-    # grid-convergent.  See the note in `relax_dissipative!`.
+    # Gaussian smoothing width (fm) of the ∂_τ u^r used in θ_full, the Navier–Stokes values and the
+    # charge projector. 0.0 uses the raw backward difference. See `relax_dissipative!`.
     dtau_u_smooth_len::Float64
 end
 
 
-# Backward-compatible constructors. Callers that predate the charge_mode field
-# (e.g. mainBDNK.jl, the benches, test/runtests.jl) pass eos, layout, primrec + the 36 fields
-# up to relax_advect_pi (39 positional args); callers that predate consistent_fm/terms pass 40
-# (… charge_mode); callers that predate dtau_u_smooth_len (2026-09-13) pass 42 (… terms).
-# All get the shipped defaults: charge_mode = :mis, consistent_fm = false, terms = Terms(),
-# dtau_u_smooth_len = 0.0 (the raw ∂_τu^r, i.e. every result up to 2026-09-13).
-# The full 43-argument inner constructor is what main.jl and build_model_1d use.
+# Shorter constructors for older callers. 39 arguments end at relax_advect_pi, 40 at charge_mode and
+# 42 at terms. The missing fields are :mis, false, Terms() and 0.0.
 IdealDiffViscModel(eos, layout, primrec, rest::Vararg{Any,36}) =
     IdealDiffViscModel(eos, layout, primrec, rest..., :mis, false, Terms(), 0.0)
 IdealDiffViscModel(eos, layout, primrec, rest::Vararg{Any,37}) =

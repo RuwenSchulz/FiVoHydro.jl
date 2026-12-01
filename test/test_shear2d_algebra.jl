@@ -1,16 +1,9 @@
-# ==============================================================================
-# test/test_shear2d_algebra.jl
+# test/test_shear2d_algebra.jl: the 2+1D shear closure (src2d/shear2d.jl) gives a symmetric, traceless tensor
+# orthogonal to u, and reduces to the 1-D parametrisation with azimuthal symmetry.
 #
-# Gate G1(algebra): the 2+1D shear closure in src2d/shear2d.jl is a genuine
-# symmetric / traceless / u-orthogonal tensor, and it reduces to the 1-D
-# production parametrisation in the azimuthally symmetric limit.
+# The metric contractions are written out here and share no code with shear2d.jl.
 #
-# Every check is against an independently written expression — the metric
-# contractions here are spelled out explicitly rather than reusing the closure,
-# so a sign error in shear2d.jl cannot cancel itself.
-#
-# Run:  julia --project=Julia/FiVoHydro.jl Julia/FiVoHydro.jl/test/test_shear2d_algebra.jl
-# ==============================================================================
+# Run:  julia --project=. test/test_shear2d_algebra.jl
 
 using Printf
 using Random
@@ -23,17 +16,14 @@ include(joinpath(_ROOT, "src", "constants.jl"))
 include(joinpath(_ROOT, "src", "utils.jl"))
 include(joinpath(_ROOT, "src2d", "shear2d.jl"))
 
-# ------------------------------------------------------------------------------
-# Independent metric machinery — deliberately not sharing code with shear2d.jl.
-# Coordinates (τ, x, y, η); g = diag(-1, 1, 1, τ²).
-# ------------------------------------------------------------------------------
+# --- Metric, coordinates (τ, x, y, η), g = diag(-1, 1, 1, τ²) ---
 
 metric_lower(τ) = [-1.0 0.0 0.0 0.0;
                     0.0 1.0 0.0 0.0;
                     0.0 0.0 1.0 0.0;
                     0.0 0.0 0.0 τ*τ]
 
-"""Assemble the full 4×4 contravariant π^{μν} from the closure under test."""
+"""The full 4×4 contravariant π^{μν} of the closure."""
 function pi_full(ux, uy, uτ, τ, pixx, pixy, piyy, pieta)
     Π = shear_tensor_contravariant_2d(ux, uy, uτ, τ, pixx, pixy, piyy, pieta)
     return [Π.tt  Π.tx  Π.ty  0.0;
@@ -44,8 +34,8 @@ end
 
 uvec(ux, uy) = [sqrt(1 + ux^2 + uy^2), ux, uy, 0.0]
 
-"""Random constraint-satisfying state: pick the transverse block freely, then let
-the projection fix pieta. Returns (ux, uy, uτ, pixx, pixy, piyy, pieta)."""
+"""Random state with a free transverse block and `pieta` from the projection.
+Returns (ux, uy, uτ, pixx, pixy, piyy, pieta)."""
 function random_projected_state(rng; umax = 2.0, pscale = 0.3)
     ux = umax*(2rand(rng) - 1)
     uy = umax*(2rand(rng) - 1)
@@ -56,8 +46,6 @@ function random_projected_state(rng; umax = 2.0, pscale = 0.3)
     pieta, _ = project_shear_traceless_2d(ux, uy, uτ, pixx, pixy, piyy, 0.0)
     return ux, uy, uτ, pixx, pixy, piyy, pieta
 end
-
-# ------------------------------------------------------------------------------
 
 const RNG = MersenneTwister(20260901)
 const NTRIAL = 2000
@@ -96,8 +84,7 @@ const NTRIAL = 2000
     end
 
     @testset "residual monitor detects a deliberately broken constraint" begin
-        # Perturb pieta away from its projected value; the monitor must report it
-        # at the size of the perturbation, and the projection must undo it.
+        # with a wrong pieta the residual equals the error, and the projection removes it
         worst_detect = 0.0
         worst_restore = 0.0
         for _ in 1:NTRIAL
@@ -116,8 +103,7 @@ const NTRIAL = 2000
     end
 
     @testset "independent 3-dof closure (Fluidum parametrisation) agrees" begin
-        # pixx_from_closure_2d eliminates π^{xx} instead of π^{ηη}. On a
-        # constraint-satisfying state the two closures must return the same tensor.
+        # pixx_from_closure_2d eliminates π^{xx} instead of π^{ηη}; both must give the same tensor
         worst = 0.0
         for _ in 1:NTRIAL
             ux, uy, uτ, pixx, pixy, piyy, pieta = random_projected_state(RNG)
@@ -129,9 +115,8 @@ const NTRIAL = 2000
     end
 
     @testset "x↔y exchange symmetry" begin
-        # Swapping the axes must map the tensor onto itself with x and y traded.
-        # The 3-dof-eliminate-π^{xx} closure would FAIL this; that is why the
-        # solver projects pieta instead. See TWOD_PROGRAM.md §2.
+        # Swapping the axes must give the tensor with x and y exchanged. A closure that eliminates π^{xx} would
+        # not do this, so the solver projects pieta.
         worst = 0.0
         for _ in 1:NTRIAL
             τ = 0.4 + 12*rand(RNG)
@@ -153,12 +138,10 @@ const NTRIAL = 2000
     end
 
     @testset "reduces to the 1-D production parametrisation (src/shear_tensor.jl)" begin
-        # The 1-D code stores piR, piEta as the local-rest-frame diagonal, boosted:
+        # The 1-D code stores piR, piEta as the local-rest-frame diagonal:
         #     Π^{ττ} = (u^r)² piR,  Π^{τr} = u^τu^r piR,  Π^{rr} = (u^τ)² piR
         #     π^φ_φ  = piPhi = -(piR + piEta),  π^η_η = piEta
-        # So in the u^y = 0, π^{xy} = 0 limit the correspondence is
-        #     pixx = (u^τ)² piR,   piyy = piPhi,   pieta = piEta
-        # and our projection must return piEta on its own.
+        # For u^y = 0, π^{xy} = 0 this is pixx = (u^τ)² piR, piyy = piPhi, pieta = piEta.
         worst_tt = 0.0; worst_tx = 0.0; worst_eta = 0.0
         for _ in 1:NTRIAL
             τ  = 0.4 + 12*rand(RNG)
@@ -171,7 +154,7 @@ const NTRIAL = 2000
             pixx = uτ^2 * piR
             piyy = piPhi
 
-            # our projection, told nothing about piEta, must reconstruct it
+            # the projection must return piEta
             pieta, _ = project_shear_traceless_2d(ur, 0.0, uτ, pixx, 0.0, piyy, 0.0)
             worst_eta = max(worst_eta, abs(pieta - piEta))
 

@@ -1,7 +1,9 @@
 #!/usr/bin/env julia
+# plot_is_vs_bdnk.jl: charm density and current of the IS and BDNK solvers in one figure.
 #
-# plot_is_vs_bdnk.jl — Compare IS and BDNK current-only evolution results
-# Generates fig26_is_vs_bdnk_evolution.pdf for the paper
+#   julia --project=. scripts/plot_is_vs_bdnk.jl <is_bundle.jld2> <bdnk_bundle.jld2>
+#
+# The inputs are the hydro_currents_*.jld2 files written by main2.jl (IS) and main2BDNK.jl (BDNK).
 #
 
 using Pkg
@@ -12,12 +14,7 @@ using LaTeXStrings, Printf
 
 const FIGDIR = joinpath(@__DIR__, "..", "..", "MainFluidum", "Modes", "tex", "figures")
 
-# ═══════════════════════════════════════════════════════════════════
-#  Load data
-# ═══════════════════════════════════════════════════════════════════
-# The two inputs are the hydro_currents_*.jld2 bundles written by main2.jl (IS) and main2BDNK.jl (BDNK).
-# They are not shipped with the repo (the snapshots/ they used to default to no longer exist):
-#   julia --project=Julia/FiVoHydro.jl scripts/plot_is_vs_bdnk.jl <is_bundle.jld2> <bdnk_bundle.jld2>
+# --- input ---
 length(ARGS) >= 2 || error("usage: plot_is_vs_bdnk.jl <IS hydro_currents_*.jld2> <BDNK hydro_currents_*.jld2>")
 isfile(ARGS[1]) || error("IS bundle not found: $(ARGS[1])")
 isfile(ARGS[2]) || error("BDNK bundle not found: $(ARGS[2])")
@@ -32,27 +29,18 @@ tau_bd = bdnk["tau"]
 println("  IS:   r ∈ [$(round(r_is[1],digits=2)), $(round(r_is[end],digits=2))], τ ∈ [$(tau_is[1]), $(tau_is[end])], Nr=$(length(r_is)), Nτ=$(length(tau_is))")
 println("  BDNK: r ∈ [$(round(r_bd[1],digits=2)), $(round(r_bd[end],digits=2))], τ ∈ [$(tau_bd[1]), $(tau_bd[end])], Nr=$(length(r_bd)), Nτ=$(length(tau_bd))")
 
-# ═══════════════════════════════════════════════════════════════════
-#  Helper: find nearest index
-# ═══════════════════════════════════════════════════════════════════
+# --- nearest index ---
 nearest(arr, val) = argmin(abs.(arr .- val))
 
-# ═══════════════════════════════════════════════════════════════════
-#  Fig 26: IS vs BDNK evolution — 4 panels
-#  (a) J^τ vs r at several τ
-#  (b) ν_r vs r at several τ
-#  (c) J^τ(τ) at r=1 fm
-#  (d) ν_r(τ) at r=1 fm
-# ═══════════════════════════════════════════════════════════════════
+# --- first figure: (a) J^τ(r) and (b) ν_r(r) at several τ, (c) J^τ(τ) and (d) ν_r(τ) at r = 1 fm ---
 println("\n── Generating Fig 26: IS vs BDNK evolution comparison ──")
 
 tau_slices = [1.0, 3.0, 6.0, 10.0]
 r_ref = 1.0
 
-# Colors: blue for IS, red for BDNK
-# Opacity: lighter (early) → darker (late)
+# IS blue, BDNK red, from light (early) to dark (late)
 Nt = length(tau_slices)
-alphas = range(0.25, 1.0, length=Nt)  # 0.25 at τ=1, 1.0 at τ=10
+alphas = range(0.25, 1.0, length=Nt)
 
 col_is   = :blue
 col_bdnk = :red
@@ -65,7 +53,7 @@ for (i, τ) in enumerate(tau_slices)
     it_bd = nearest(tau_bd, τ)
     α = alphas[i]
     τ_str = string(round(τ, digits=0) == τ ? Int(τ) : round(τ, digits=1))
-    # IS: solid; BDNK: dashed.  Label only first & last for legend clarity.
+    # IS solid, BDNK dashed, one label each
     lbl_is   = i == 1 ? L"\mathrm{IS}" : ""
     lbl_bdnk = i == 1 ? L"\mathrm{BDNK}" : ""
     plot!(pa, r_is, is["Jau"][:, it_is], lw=2, color=col_is, ls=:solid,
@@ -73,7 +61,7 @@ for (i, τ) in enumerate(tau_slices)
     plot!(pa, r_bd, bdnk["Jau"][:, it_bd], lw=2, color=col_bdnk, ls=:dash,
           alpha=α, label=lbl_bdnk)
 end
-# Add a text annotation for the time ordering
+# order of the times
 annotate!(pa, 11.5, maximum(is["Jau"][:, nearest(tau_is, 1.0)])*0.85,
           text(L"\tau = 1 \to 10\;\mathrm{fm}/c", 7, :black))
 annotate!(pa, 12.0, maximum(is["Jau"][:, nearest(tau_is, 1.0)])*0.7,
@@ -113,13 +101,10 @@ fig26 = plot(pa, pb, pc, pd, layout=(2,2), size=(900, 700),
 savefig(fig26, joinpath(FIGDIR, "fig26_is_vs_bdnk_evolution.pdf"))
 println("  → fig26_is_vs_bdnk_evolution.pdf")
 
-# ═══════════════════════════════════════════════════════════════════
-#  Fig 27: Relative difference |IS - BDNK| / |IS|
-# ═══════════════════════════════════════════════════════════════════
+# --- second figure: relative difference |IS − BDNK|/|IS| ---
 println("\n── Generating Fig 27: Relative difference ──")
 
-# Use common tau grid (they should be the same)
-# For J^τ at several radii
+# J^τ at several radii; both files are assumed to have the same τ grid
 r_compare = [1.0, 3.0, 5.0]
 colors_r = [:blue, :red, :green]
 
@@ -131,7 +116,7 @@ p27 = plot(xlabel=L"\tau\;[\mathrm{fm}/c]",
 for (i, rv) in enumerate(r_compare)
     ir_i = nearest(r_is, rv)
     ir_b = nearest(r_bd, rv)
-    # Match tau grids
+    # common length of the τ grids
     Nt = min(length(tau_is), length(tau_bd))
     Jtau_is = is["Jau"][ir_i, 1:Nt]
     Jtau_bd = bdnk["Jau"][ir_b, 1:Nt]

@@ -1,32 +1,14 @@
 #!/usr/bin/env julia
-# ==============================================================================
-# main2BDNK.jl — BDNK current-only solver on fixed background fields
+# The charm current with a BDNK constitutive relation for ν^r on a given background, with the grid, the transport of
+# q = r J^τ and the output of main2.jl. ν^r is set algebraically at each step.
 #
-# Analogue of main2.jl (IS current-only) but with BDNK constitutive relation
-# instead of Israel-Stewart relaxation for ν^r.
-#
-# FP-matched BDNK constitutive relation (FP_Hydro_matching eq:BDNK_nu_matched):
-#   ν^μ = σ_α ∇^μ α  +  σ_T ∇^μ ln T  +  σ_a u̇^μ
-#
-# with matched coefficients (eq:BDNK_coeffs):
-#   σ_α = κ_n = D_s n₀
-#   σ_T = κ_n z K₃(z)/K₂(z)       (Soret / thermo-diffusion)
-#   σ_a = −κ_n / T                 (inertial / acceleration coupling)
-#
-# In Milne 1+1D (mostly-plus metric, boost-invariance):
-#   ν^r = −κ [u^r u^τ ∂_τα + (u^τ)² ∂_rα]
-#         −σ_T [u^r u^τ ∂_τ(ln T) + (u^τ)² ∂_r(ln T)]
-#         +σ_a [u^τ ∂_τu^r + u^r ∂_ru^r]
-#
-# Note: in 1+1D boost-invariant Milne, ν^τ = (u^r/u^τ) ν^r exactly,
-# so J^r = v J^τ + ν^r/(u^τ)² as in IS.
-#
-# Legacy modes (:kappa, :is_match) retain the old 2-parameter ansatz
-#   ν^μ = −κ Δ^{μν} ∂_ν α  +  ε_ν u^μ (u^ν ∂_ν α)
-#
-# The charge q = r J^τ is evolved with the same FV transport as main2.jl.
-# ν^r is set algebraically at each step (no ODE, no relaxation).
-# ==============================================================================
+# The current matched to the Fokker–Planck equation (`:fp_matched`) is
+#   ν^r = −κ   [u^r u^τ ∂_τα + (u^τ)² ∂_rα]
+#         −σ_T [u^r u^τ ∂_τ ln T + (u^τ)² ∂_r ln T]
+#         +σ_a [u^τ ∂_τu^r + u^r ∂_ru^r],     κ = D_s n,  σ_T = κ z K₃(z)/K₂(z),  σ_a = −σ_T.
+# It is transverse, so ν^τ = (u^r/u^τ) ν^r and J^r = v J^τ + ν^r/(u^τ)². The modes `:kappa` and `:is_match` use
+#   ν^μ = −κ Δ^{μν} ∂_να + ε_ν u^μ (u^ν ∂_να)
+# with ε_ν = κ and ε_ν = χ τ_n, and `:density_frame` keeps only ν^r = −κ (u^τ)² ∂_rα.
 
 include("main2.jl")
 
@@ -56,21 +38,10 @@ using Printf
 using Logging
 
 
-# ============================================================================
-# BDNK flux builder  (replaces build_q_flux! from main2.jl)
-#
-# In 1+1D boost-invariant Milne, ν^τ = (u^r/u^τ) ν^r for all three BDNK
-# terms (σ_α, σ_T, σ_a).  Therefore:
-#   J^r = v J^τ + ν^r/(u^τ)²
-#
-# Substituting the constitutive relation and dividing by (u^τ)²:
-#   ν^r/(u^τ)² = −κ (v ∂_τα + ∂_rα)
-#                −σ_T (v ∂_τ ln T + ∂_r ln T)
-#                +(σ_a/u^τ)(∂_τu^r + v ∂_ru^r)
-#
-# The advective part (v J^τ) is upwinded; all constitutive terms are
-# centered at faces from background splines.
-# ============================================================================
+# --- Flux of q ---
+# With v = u^r/u^τ, J^r = v J^τ + ν^r/(u^τ)² becomes
+#   J^r = v J^τ − κ (v ∂_τα + ∂_rα) − σ_T (v ∂_τ ln T + ∂_r ln T) + (σ_a/u^τ)(∂_τu^r + v ∂_ru^r).
+# v J^τ is upwinded. The other terms are centred at the faces and read from the background.
 function build_q_flux_bdnk!(
     flux_q::Vector{Float64},
     q::Vector{Float64},
@@ -90,12 +61,12 @@ function build_q_flux_bdnk!(
         rface = grid.rF[i]
         vface = v_bg(bg, τ, rface)
 
-        # ---- advection: upwind J^τ ----
+        # upwind J^τ
         Jtau_up = vface >= 0.0 ?
             q[i - 1] / max(grid.r[i - 1], 1e-12) :
             q[i]     / max(grid.r[i],     1e-12)
 
-        # ---- face thermodynamics ----
+        # thermodynamics at the face
         T_face = max(T_bg(bg, τ, rface), T_floor)
         α_face = alpha_bg(bg, τ, rface)
         μ_face = α_face * T_face
@@ -105,32 +76,24 @@ function build_q_flux_bdnk!(
                                  bg.r_grid, bg.t_grid)
         κ_face = diff_kappa_bg(T_face, α_face, n_face, DsT, eos)
 
-        # ∂_r α at face via centered difference of cell-centre background α
         α_L = alpha_bg(bg, τ, grid.r[i - 1])
         α_R = alpha_bg(bg, τ, grid.r[i])
         drα_face = (α_R - α_L) / dr
 
-        # ∂_τ α at face from background spline
         dtα_face = dt_alpha_bg(bg, τ, rface)
 
         if ε_ν_mode === :fp_matched
-            # Full FP-matched BDNK flux:
-            # J^r = v J^τ − κ(v ∂_τα + ∂_rα)
-            #             − σ_T(v ∂_τ ln T + ∂_r ln T)
-            #             + (σ_a/u^τ)(∂_τu^r + v ∂_ru^r)
             σ_T = diff_sigmaT_bg(T_face, α_face, n_face, DsT, eos)
             σ_a = diff_sigmaa_bg(T_face, α_face, n_face, DsT, eos)
 
             urface = ur_bg(bg, τ, rface)
             uτface = sqrt(1.0 + urface^2)
 
-            # ∂ ln T at face
             T_L = max(T_bg(bg, τ, grid.r[i - 1]), T_floor)
             T_R = max(T_bg(bg, τ, grid.r[i]), T_floor)
             dr_lnT_face = (log(T_R) - log(T_L)) / dr
             dt_lnT_face = dt_T_bg(bg, τ, rface) / T_face
 
-            # ∂ u^r at face
             dtur_face = dt_ur_bg(bg, τ, rface)
             drur_face = dr_ur_bg(bg, τ, rface)
 
@@ -139,22 +102,17 @@ function build_q_flux_bdnk!(
                       σ_T * (vface * dt_lnT_face + dr_lnT_face) +
                       (σ_a / uτface) * (dtur_face + vface * drur_face)
         elseif ε_ν_mode === :density_frame
-            # Density frame: μ is fixed from the on-slice density, so the comoving
-            # ∂_τα term is eliminated and only the spatial parabolic flux survives.
-            # Using J^r = v J^τ + ν^r/(u^τ)^2 with ν^r = -κ (u^τ)^2 ∂_rα this is
-            #   J^r = v J^τ − κ ∂_rα ,
-            # i.e. the legacy alpha-only flux with the ∂_τα piece dropped.
-            # See Tex/DensityFrame/df_fp_derivation.tex.
+            # J^r = v J^τ − κ ∂_rα. α is fixed by the density on the slice, so there is no ∂_τα term.
             Jr_face = vface * Jtau_up - κ_face * drα_face
         else
-            # Legacy 2-parameter mode: J^r = v(J^τ − κ ∂_τα) − κ ∂_rα
+            # J^r = v (J^τ − κ ∂_τα) − κ ∂_rα, where ε_ν has cancelled
             Jr_face = vface * (Jtau_up - κ_face * dtα_face) - κ_face * drα_face
         end
 
         flux_q[i] = rface * Jr_face
     end
 
-    # ---- outer boundary: advection only, zero-gradient diffusion ----
+    # outer boundary: advection only
     rface = grid.rF[Nr + 1]
     vface = v_bg(bg, τ, rface)
     Jtau_up = q[Nr] / max(grid.r[Nr], 1e-12)
@@ -162,26 +120,18 @@ function build_q_flux_bdnk!(
     return nothing
 end
 
-# ============================================================================
-# BDNK algebraic step for ν^r  (replaces step_nur_expanded! from main2.jl)
-# ============================================================================
+# --- ν^r from the constitutive relation ---
 """
     step_nur_bdnk!(nu_r, τ, grid, bg; DsT, T_floor, eos, ε_ν_mode)
 
-Set ν^r from the BDNK constitutive relation (algebraic, no time derivative).
+Set ν^r from the constitutive relation at time τ, with the background's α. `ε_ν_mode` is
 
-**:fp_matched** (default) — full FP-matched BDNK (eq:BDNK_nu_matched):
+- `:fp_matched` (default), the matched current with the gradients of α and ln T and the acceleration,
+- `:kappa`, ε_ν = κ, which gives ν^r = −κ ∂_rα and the signal speed c,
+- `:is_match`, ε_ν = χ τ_n,
+- `:density_frame`, ν^r = −κ (u^τ)² ∂_rα.
 
-    ν^r = −κ [u^r u^τ ∂_τα + (u^τ)² ∂_rα]
-          −σ_T [u^r u^τ ∂_τ(ln T) + (u^τ)² ∂_r(ln T)]
-          +σ_a [u^τ ∂_τu^r + u^r ∂_ru^r]
-
-with σ_α = κ_n, σ_T = κ_n z K₃/K₂, σ_a = −κ_n/T.
-
-**:kappa** — legacy 2-parameter, ε_ν = κ  (v_sig = c):
-    ν^r = −κ (u^τ)² ∂_r α
-
-**:is_match** — legacy 2-parameter, ε_ν = χ τ_D  (IS gap match)
+The result is bounded smoothly by |ν^r| < n u^τ.
 """
 function step_nur_bdnk!(nu_r::Vector{Float64}, τ::Float64,
                         grid::CurrentGrid1D, bg::BackgroundFields;
@@ -204,7 +154,6 @@ function step_nur_bdnk!(nu_r::Vector{Float64}, τ::Float64,
         dtα = dt_alpha_bg(bg, τ, r)
 
         νr = if ε_ν_mode === :fp_matched
-            # Full FP-matched BDNK (Milne mostly-plus sign convention)
             σ_T = diff_sigmaT_bg(T, α, nbg, DsT, eos)
             σ_a = diff_sigmaa_bg(T, α, nbg, DsT, eos)
 
@@ -217,12 +166,9 @@ function step_nur_bdnk!(nu_r::Vector{Float64}, τ::Float64,
              σ_T * (ur * uτ * dt_lnT + uτ^2 * dr_lnT) +
              σ_a * (uτ * dtur + ur * drur)
         elseif ε_ν_mode === :density_frame
-            # Density frame: spatial gradient only (no comoving ∂_τα), no σ_T/σ_a.
-            #   ν^r = -κ (u^τ)^2 ∂_rα      (Tex/DensityFrame/df_fp_derivation.tex)
             -κ * uτ^2 * drα
         else
-            # Legacy 2-parameter ansatz:
-            #   ν^r = (ε_ν − κ) u^r u^τ ∂_τα + (ε_ν u^r² − κ u^τ²) ∂_rα
+            # ν^r = (ε_ν − κ) u^r u^τ ∂_τα + (ε_ν u^r² − κ u^τ²) ∂_rα
             ε_ν = if ε_ν_mode === :kappa
                 κ
             elseif ε_ν_mode === :is_match
@@ -235,7 +181,7 @@ function step_nur_bdnk!(nu_r::Vector{Float64}, τ::Float64,
             (ε_ν - κ) * ur * uτ * dtα + (ε_ν * ur^2 - κ * uτ^2) * drα
         end
 
-        # Soft bound: |ν^r| < n u^τ  (physical admissibility)
+        # smooth bound |ν^r| < n u^τ
         νbound = max(nbg * uτ, 0.0)
         if νbound > 0.0
             νr = νbound * tanh(νr / (νbound + TINY))
@@ -246,7 +192,7 @@ function step_nur_bdnk!(nu_r::Vector{Float64}, τ::Float64,
         nu_r[i] = νr
     end
 
-    # Regularity at axis
+    # ν^r is odd at the axis
     if Nr >= 2
         nu_r[1] = nu_r[2] * (grid.r[1] / grid.r[2])
     elseif Nr == 1
@@ -257,13 +203,7 @@ function step_nur_bdnk!(nu_r::Vector{Float64}, τ::Float64,
 end
 
 
-# ============================================================================
-# Single time step (transport + BDNK ν^r)
-#
-# Order:  ν^r(τ) → flux(τ) → transport q → regularity BC
-# Computing ν^r before the flux ensures the diffusion current is evaluated
-# at the correct time level (unlike IS, where backward Euler is implicit).
-# ============================================================================
+# --- One time step: flux, transport of q, ν^r, regularity ---
 function step_system_current_only_bdnk!(
     q::Vector{Float64},
     nu_r::Vector{Float64},
@@ -277,23 +217,18 @@ function step_system_current_only_bdnk!(
     eos,
     ε_ν_mode::Symbol,
 )
-    # 1. Build BDNK flux with centered diffusion at current τ
     build_q_flux_bdnk!(ws.flux_q, q, τ, grid, bg;
                        DsT=DsT, T_floor=T_floor, eos=eos, ε_ν_mode=ε_ν_mode)
-    # 2. Forward-Euler transport of q
     transport_update_q!(q, τ, dt, grid, ws)
-    # 3. Set ν^r from BDNK constitutive at new τ (for snapshots / next step)
+    # for the output, the flux reads the background and not ν^r
     step_nur_bdnk!(nu_r, τ, grid, bg;
                    DsT=DsT, T_floor=T_floor, eos=eos, ε_ν_mode=ε_ν_mode)
-    # 4. Regularity at axis
     enforce_regularity_bc!(q, nu_r, grid)
     return nothing
 end
 
 
-# ============================================================================
-# Solver loop
-# ============================================================================
+# --- Solver loop ---
 function solve_current_bdnk(
     grid::CurrentGrid1D,
     q0::Vector{Float64},
@@ -326,25 +261,21 @@ function solve_current_bdnk(
     qs  = Vector{Float64}[copy(q)]
     nus = Vector{Float64}[copy(nu_r)]
 
-    # Initialize ν^r from BDNK constitutive relation
     step_nur_bdnk!(nu_r, τ, grid, bg;
                    DsT=DsT, T_floor=T_floor, eos=eos, ε_ν_mode=ε_ν_mode)
 
     while τ < τf - 1e-12
         dr = minimum(grid.dr)
 
-        # ---- Advection CFL (background flow speed) ----
+        # advection
         vmax = maximum(abs.(v_bg.(Ref(bg), Ref(τ), grid.rF[2:end])))
 
-        # ---- BDNK characteristic speed ----
-        # For :fp_matched and :kappa, v_sig = 1 (maximally causal).
+        # signal speed of the constitutive relation
         v_sig = ε_ν_mode === :is_match ? 0.99 : 1.0
         λmax = max(vmax, v_sig, 1e-8)
         dt_adv = CFL * dr / λmax
 
-        # ---- Parabolic (diffusion) CFL:  dt < C dr²/(2 D_max) ----
-        # Conservative: use max(κ, σ_T) as effective diffusion coefficient.
-        # σ_T = κ z K₃/K₂ ≥ κ for z > 0.
+        # diffusion, dt < C dr²/(2 D_max) with the larger of κ and σ_T
         D_max = 0.0
         @inbounds for i in 1:Nr
             ri = grid.r[i]
@@ -361,7 +292,7 @@ function solve_current_bdnk(
         end
         dt_diff = D_max > TINY ? CFL_diff * dr^2 / (2.0 * D_max) : Inf
 
-        # ---- Proper-time CFL ----
+        # expansion
         dt_tau = CFLτ * τ
 
         Δτ = min(dt_adv, dt_diff, dt_tau)
@@ -398,9 +329,7 @@ function solve_current_bdnk(
 end
 
 
-# ============================================================================
-# Driver
-# ============================================================================
+# --- Driver ---
 function run_current_background_bdnk(;
     outdir::String,
     Nr::Int = 300,
@@ -438,17 +367,13 @@ function run_current_background_bdnk(;
 
     bg.α_spline === nothing && error("Background file needs α_spline for BDNK constitutive relation")
 
-    # ---- BDNK-consistent initial condition ----
-    # Use n from background, compute ν^r from BDNK constitutive at τ₀,
-    # then set q₀ = r (n u^τ + ν^τ_BDNK).
+    # Initial state: n from the background, ν^r from the constitutive relation, q₀ = r (n u^τ + ν^τ).
     q0  = Vector{Float64}(undef, length(grid.r))
     nu0 = Vector{Float64}(undef, length(grid.r))
 
-    # First pass: set ν^r from BDNK constitutive
     step_nur_bdnk!(nu0, τ0, grid, bg;
                    DsT=DsT, T_floor=T_floor, eos=eos, ε_ν_mode=ε_ν_mode)
 
-    # Second pass: build q₀ = r J^τ with BDNK ν^τ
     @inbounds for i in eachindex(grid.r)
         r = grid.r[i]
         T0 = T_bg(bg, τ0, r)
@@ -459,7 +384,7 @@ function run_current_background_bdnk(;
             _eval_spline_clamped(bg.n_spline, r, τ0, bg.r_grid, bg.t_grid)
         ur0 = ur_bg(bg, τ0, r)
         uτ0 = sqrt(1.0 + ur0^2)
-        # ν^τ = (u^r / u^τ) ν^r  (exact in 1+1D boost-inv. Milne for all BDNK terms)
+        # ν^τ = (u^r/u^τ) ν^r, which holds for a transverse current
         ντ0 = uτ0 > 0.0 ? (ur0 / uτ0) * nu0[i] : 0.0
         Jτ0 = n0 * uτ0 + ντ0
         q0[i] = r * Jτ0
@@ -483,7 +408,7 @@ function run_current_background_bdnk(;
             q, nu_r, τ, grid, bg; DsT=DsT, T_floor=T_floor, eos=eos)
     end
 
-    # ---- Serialization (same format as main2.jl) ----
+    # output in the format of main2.jl
     param_stamp = "tau0_$(_fname_float(τ0))_tauf_$(_fname_float(τfinal))_rmax_$(_fname_float(rmax_use))_nr_$(Nr)_dst_$(_fname_float(DsT))"
 
     label_clean = strip(run_label)
@@ -496,7 +421,7 @@ function run_current_background_bdnk(;
     currents_tag *= "_" * param_stamp
     currents_path = write_hydro_currents_jld2(outdir; outdir=outdir, tag=currents_tag)
 
-    plot_splines_dir = normpath(joinpath(@__DIR__, "..", "Plot", "splines"))
+    plot_splines_dir = default_splines_dir(outdir)
     splines_path = write_hydro_currents_splines_jld2(
         outdir;
         outdir=plot_splines_dir,
@@ -512,9 +437,8 @@ function run_current_background_bdnk(;
 end
 
 
-# ============================================================================
-# Entry point
-# ============================================================================
+# --- Entry point ---
+# EPS_NU selects the constitutive relation: kappa (default), is_match, fp_matched or density_frame.
 function main()
     setup_logger!(level=Logging.Info)
 

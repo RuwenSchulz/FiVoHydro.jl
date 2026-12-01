@@ -1,8 +1,4 @@
-# ==============================================================================
-# src/logging_setup.jl
-#
-# Logging configuration helpers.
-# ==============================================================================
+# src/logging_setup.jl: console logger
 
 function setup_logger!(; level::LogLevel=Logging.Info)
     global_logger(ConsoleLogger(stderr, level))

@@ -1,18 +1,12 @@
 """tools/snapshot_splines.jl
 
-Helpers to read FiVoHydro `snapshot_tau_*.csv` outputs and build splines.
+Read the `snapshot_tau_*.csv` files of a run and build splines.
 
-Main entry point (what you asked for):
-
-        r_grid, tau_grid, spl = load_snapshot_dir_spline2d("snapshots/snapshots_ideal_diff_visc_phi")
+        r_grid, tau_grid, spl = load_snapshot_dir_spline2d("snapshots/run")
         T = spl[:T](r, tau)
 
-This returns one `Dierckx.Spline2D` per numeric field (excluding `:r`, `:tau`, `:ok`).
-
-Notes:
-- Assumes files like `snapshot_tau_XX.XXX.csv` (not `*_meta.csv`).
-- Requires the snapshots to live on a consistent 1D r-grid across τ, or you can
-    enable linear resampling onto the first snapshot's r-grid.
+gives one `Dierckx.Spline2D` per numeric field (without `:r`, `:tau`, `:ok`). All snapshots need the same r grid,
+or `rgrid_mode = :resample` to interpolate them on the first one.
 """
 
 using CSV
@@ -59,12 +53,8 @@ end
 """
     load_snapshot_splines(snapshot_csv; k=1, exclude=Set([:r,:tau,:ok])) -> (tau, r_sorted, splines)
 
-Reads a single FiVoHydro `snapshot_tau_*.csv` and returns:
-- `tau::Float64`: snapshot time
-- `r_sorted::Vector{Float64}`: sorted radial coordinates
-- `splines::Dict{Symbol,Spline1D}`: one spline per *numeric* column (excluding `exclude`)
-
-Columns with fewer than 2 finite points are skipped.
+Read one snapshot. Returns the time `tau`, the sorted radii `r_sorted` and a dictionary with one `Spline1D` per
+numeric column. Columns with fewer than 2 finite points are skipped.
 """
 function load_snapshot_splines(snapshot_csv::AbstractString; k::Int=1, exclude::AbstractSet{Symbol}=_DEFAULT_EXCLUDE)
     tbl = Tables.columntable(CSV.File(snapshot_csv))
@@ -96,12 +86,8 @@ end
 """
     load_snapshot_dir_splines(dir; k=1, exclude=Set([:r,:tau,:ok])) -> (taus, spl_by_tau)
 
-Loads all `snapshot_tau_*.csv` files in `dir` (excluding `*_meta.csv`), builds
-splines for all numeric fields, and returns:
-- `taus::Vector{Float64}` sorted
-- `spl_by_tau::Dict{Float64,Dict{Symbol,Spline1D}}`
-
-If multiple files have the same `tau` value (unlikely), later ones overwrite.
+Read all `snapshot_tau_*.csv` files in `dir`. Returns the sorted times and a dictionary of splines per time. Of
+files with the same `tau` the last one is used.
 """
 function load_snapshot_dir_splines(dir::AbstractString; k::Int=1, exclude::AbstractSet{Symbol}=_DEFAULT_EXCLUDE)
     isdir(dir) || error("Not a directory: $dir")
@@ -112,7 +98,6 @@ function load_snapshot_dir_splines(dir::AbstractString; k::Int=1, exclude::Abstr
     taus = Float64[]
     out = Dict{Float64,Dict{Symbol,Spline1D}}()
 
-    # Sort by filename for determinism
     sort!(files)
     for f in files
         τ, _, spl = load_snapshot_splines(f; k=k, exclude=exclude)
@@ -129,16 +114,11 @@ end
                                rgrid_mode=:strict, rtol=1e-12, atol=0.0)
         -> (r_grid, tau_grid, splines)
 
-Builds `Dierckx.Spline2D` in `(r, τ)` for every numeric field column in the snapshots.
+Build `Dierckx.Spline2D` in `(r, τ)` for every numeric column. Returns the r grid, the sorted τ grid and a
+dictionary field => spline.
 
-`rgrid_mode`:
-- `:strict` (default): require identical r-grid in every snapshot.
-- `:resample`: linearly resample each snapshot onto the first snapshot's r-grid.
-
-Returns:
-- `r_grid::Vector{Float64}`
-- `tau_grid::Vector{Float64}` (sorted)
-- `splines::Dict{Symbol,Spline2D}` mapping field -> spline
+`rgrid_mode = :strict` (default) requires the same r grid in every snapshot, `:resample` interpolates each snapshot
+linearly on the first r grid.
 """
 function load_snapshot_dir_spline2d(
     dir::AbstractString;
@@ -154,14 +134,13 @@ function load_snapshot_dir_spline2d(
     isempty(files) && error("No snapshot_tau_*.csv found in $dir")
     sort!(files)
 
-    # Read first snapshot: define r-grid and field list
+    # the first snapshot defines the r grid and the fields
     tbl0 = Tables.columntable(CSV.File(files[1]))
     haskey(tbl0, :r)   || error("Missing column :r in $(files[1])")
     haskey(tbl0, :tau) || error("Missing column :tau in $(files[1])")
     r0_raw, p0 = _sorted_perm(tbl0.r)
     r0 = r0_raw[p0]
 
-    # Determine numeric fields to spline (from first snapshot)
     fields = Symbol[]
     for sym in propertynames(tbl0)
         sym in exclude && continue
@@ -205,7 +184,7 @@ function load_snapshot_dir_spline2d(
         end
     end
 
-    # Sort by τ and permute all data accordingly
+    # sort by τ
     pt = sortperm(taus)
     tau_grid = taus[pt]
 

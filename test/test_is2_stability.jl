@@ -1,25 +1,20 @@
 #!/usr/bin/env julia
-# ==============================================================================
-# test_is2_stability.jl — production-readiness / stability test for the FiVo IS2
-# charm-current solver (`hydro_current_IS2.run_static_IS2_test`, main2IS2.jl).
+# test_is2_stability.jl: a run of the IS2 charm solver on a cooling Bjorken-like background with weak radial flow.
 #
-# On a synthetic cooling Bjorken-like background with mild radial flow, a fresh IS2
-# solve must:
-#   (a) reach τfinal (no early termination / NaN blow-up),
-#   (b) stay finite everywhere,
-#   (c) keep the diffusion current sub-dominant:  max |ν^r| / (n u^τ) < 1,
-#   (d) conserve the charm number  ∫ 2πτ r J^τ dr  (advective + ν^r contribution).
+# The run must
+#   (a) reach τfinal,
+#   (b) stay finite,
+#   (c) keep max |ν^r|/(n u^τ) < 1 where there is charm,
+#   (d) conserve the charm number ∫ 2πτ r J^τ dr.
 #
-# This is the unit-scale standalone version of the 2026-06 fresh-IS2 verification script. It is heavier
-# than the pure-coefficient tests, so runtests.jl runs it only under FIVOHYDRO_LONG_TESTS=1.
-#   julia --project=Julia/FiVoHydro.jl Julia/FiVoHydro.jl/test/test_is2_stability.jl
-# ==============================================================================
+# runtests.jl runs it only with FIVOHYDRO_LONG_TESTS=1.
+#   julia --project=. test/test_is2_stability.jl
 
 using Test, JLD2, Dierckx, Printf
 include(joinpath(@__DIR__, "..", "main2IS2.jl"))
 using .hydro_current_IS2
 
-# Synthetic cooling background: T(τ,r) = T0 (τ0/τ)^{1/3} e^{-(r/9)²}, small outward u^r.
+# Cooling background T(τ,r) = T0 (τ0/τ)^{1/3} e^{-(r/9)²} with a small outward u^r.
 function make_bg(path; T0 = 0.45, rmax = 12.0)
     rg = collect(range(0.0, rmax; length = 140))
     tg = collect(range(0.4, 5.0; length = 48))
@@ -48,12 +43,10 @@ end
     @test t[end] ≥ 4.99                          # (a) reached τfinal
     @test all(isfinite, n) && all(isfinite, nur) # (b) finite
 
-    # (c) ν^r sub-dominant vs the advective current n u^τ — measured only where the charm
-    # is actually present (adv current ≥ 1e-3 of its peak). At the vanishing cold edge both
-    # n and ν^r → 0 and the ratio is numerically meaningless, so it is excluded.
+    # (c) |ν^r| against n u^τ, where n u^τ is at least 0.1 of its peak
     advc(i, j) = abs(n[i, j]) * sqrt(1 + Float64(ur(r[i], t[j]))^2)
     peak  = maximum(advc(i, j) for j in 1:length(t), i in 1:length(r))
-    floor = 0.1 * peak     # bulk only: where the charm actually lives
+    floor = 0.1 * peak
     ratio = 0.0
     for j in 1:length(t), i in 2:length(r)
         a = advc(i, j)

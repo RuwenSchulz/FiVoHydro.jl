@@ -1,30 +1,10 @@
-# ==============================================================================
-# test/test_reproduction2d.jl — gate G4, the reproduction gate.
+# test/test_reproduction2d.jl: the ideal 2+1D solver against the 1+1D solver, both from the azimuthally symmetric
+# profile data/initial_profiles_physical.csv, which both read with `hydro.load_initial_interpolants`.
 #
-# The 2+1D solver, seeded from the production initial condition
-# (data/initial_profiles_physical.csv), must reproduce the 1+1D production run
-# from the same IC.
+# The azimuthal average of T(x,y) is compared with T(r) of the 1-D run in the hot region. The difference must shrink
+# with the 2-D resolution, because a systematic difference would stay.
 #
-# This is the money gate of the whole ladder, and also the one whose meaning is
-# easiest to overstate. The production IC is azimuthally symmetric by
-# construction — `Julia/Projects/ALICE_IC_Creation/MCGCollisionDensity.jl:34`
-# deposits every binary collision as `azimuthal_gauss(r, ρ, w)`, the φ-average of
-# a unit Gaussian. So this test contains no new physics. What it establishes is
-# that the 2-D solver, on the problem where an independent trusted answer exists,
-# gives that answer — which is the only way to validate a 2-D viscous solver
-# against something other than itself.
-#
-# Both solvers are run here, in-process, from the same loader: the IC comes from
-# `hydro.load_initial_interpolants`, the 1-D code's own function, so an IC
-# mismatch is impossible by construction.
-#
-# What is compared: the azimuthal average of T(x,y) binned onto the 1-D radial
-# grid, over the region where the fireball is hot. Agreement must improve with
-# 2-D resolution — a fixed offset would indicate a systematic difference, which a
-# single-resolution comparison could not distinguish from discretisation error.
-#
-# Run: julia -t auto --project=Julia/FiVoHydro.jl Julia/FiVoHydro.jl/test/test_reproduction2d.jl
-# ==============================================================================
+# Run: julia -t auto --project=. test/test_reproduction2d.jl
 
 using Printf
 using Test
@@ -32,8 +12,8 @@ using DelimitedFiles
 
 const _ROOT = normpath(joinpath(@__DIR__, ".."))
 
-include(joinpath(_ROOT, "main.jl"))     # module hydro   — 1-D production
-include(joinpath(_ROOT, "main2D.jl"))   # module hydro2d — under test
+include(joinpath(_ROOT, "main.jl"))     # module hydro, the 1-D solver
+include(joinpath(_ROOT, "main2D.jl"))   # module hydro2d, the 2-D solver
 using .hydro
 using .hydro2d
 const H = hydro2d
@@ -44,8 +24,7 @@ const TAUF    = 2.5
 const RMAX    = 20.0
 const TAPER_W = 1.0
 
-# ------------------------------------------------------------------------------
-"""Run the 1-D production solver and return its final snapshot."""
+"""Run the 1-D solver and return its final snapshot."""
 function reference_1d(outdir)
     hydro.run_sim_ideal_diff_visc(
         outdir = outdir,
@@ -65,9 +44,9 @@ function reference_1d(outdir)
     return (r = col("r"), T = col("T"), n = col("n"), tau = col("tau")[1])
 end
 
-"""Run the 2-D solver on the same IC to the same proper time."""
+"""Run the 2-D solver from the same profile to the same proper time."""
 function run_2d(N, τf)
-    # the 1-D code's own loader: identical IC by construction
+    # same loader as the 1-D solver
     itpT, itpF, _, _ = hydro.load_initial_interpolants(IC_CSV;
         fugacity_kind = :alpha, taper_width = TAPER_W, interp_kind = :linear)
 
@@ -85,7 +64,7 @@ function run_2d(N, τf)
     return g, m, U, res, time() - t0
 end
 
-"""Azimuthally average the 2-D temperature onto the 1-D radial grid and compare."""
+"""Azimuthal average of the 2-D temperature on the 1-D radial grid, compared with the 1-D run."""
 function compare(N, ref)
     g, m, U, res, el = run_2d(N, ref.tau)
     L = m.layout; ng = g.nghost
@@ -102,7 +81,7 @@ function compare(N, ref)
 
     num = 0.0; den = 0.0; linf = 0.0; azmax = 0.0
     for k in 1:nb
-        (cnt[k] < 8 || ref.T[k] < 0.15) && continue     # hot region, populated bins
+        (cnt[k] < 8 || ref.T[k] < 0.15) && continue     # hot region, filled bins
         Tm = sT[k]/cnt[k]
         v  = max(sT2[k]/cnt[k] - Tm^2, 0.0)
         d  = abs(Tm - ref.T[k])/ref.T[k]
@@ -123,7 +102,6 @@ function compare(N, ref)
     return (L2 = L2, linf = linf, azmax = azmax, asym = asym, res = res)
 end
 
-# ------------------------------------------------------------------------------
 @testset "G4 — 2+1D reproduces the 1+1D production run on the production IC" begin
     outdir = mktempdir()
     ref = reference_1d(outdir)
@@ -136,23 +114,20 @@ end
     order = log2(a.L2/b.L2)
     @printf("  convergence toward the 1-D answer: order %.2f in dx\n", order)
 
-    # The 2-D answer must approach the 1-D one as the grid refines. A systematic
-    # difference would show as a flat L2; discretisation error must converge.
+    # the difference must converge
     @test b.L2 < a.L2
     @test order > 0.8
 
-    # Absolute agreement at the coarser of the two resolutions (dx = 0.4, i.e. 16x
-    # coarser than the 1-D grid), so the bound is not resolution-flattering.
+    # absolute bounds, also at dx = 0.4
     @test a.L2   < 5e-3
     @test a.linf < 2e-2
     @test b.L2   < 2e-3
 
-    # The IC has no azimuthal structure, so any is the scheme's: it must stay small
-    # and must not grow with refinement.
+    # the azimuthal spread is small and does not grow with the resolution
     @test b.azmax < 5e-3
     @test b.azmax <= a.azmax * 1.5
 
-    # x<->y exchange symmetry of the raw 2-D field must hold to round-off.
+    # x <-> y symmetry to round-off
     @test a.asym < 1e-11
     @test b.asym < 1e-11
 

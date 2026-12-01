@@ -1,43 +1,21 @@
-# ==============================================================================
-# test/test_terms2d.jl — gate Gt: the per-term switches of the 2+1D charm sector,
-# and the vorticity coupling of the second moment.
+# test/test_terms2d.jl: the term switches of the 2+1D solver and the vorticity couplings.
 #
-#   julia --project=Julia/FiVoHydro.jl Julia/FiVoHydro.jl/test/test_terms2d.jl
+#   julia --project=. test/test_terms2d.jl
 #
-# A switch that exists but does nothing is worse than no switch: an attribution
-# study then reports "this term does not matter" about a term it never removed.
-# So every switch is tested for being wired (turning it off moves the answer), for
-# being clean (it removes exactly one term — the per-term differences add up to
-# the whole), and for being refused where it cannot act.
-#
-# Gt1  bookkeeping: `TERMS_2D` lists every `Terms2D` field exactly once, in order,
-#      and the defaults are the shipped equations (all on, vorticity off).
-# Gt2  first moment: each `fm_*` / `nu_gradalpha` switch removes a nonzero piece, and
-#      the pieces sum to the whole source (the row is linear in them).
-# Gt3  second moment: the same, channel by channel (xx, xy, yy and the trace).
-# Gt4  the vorticity coupling 2τ_M π_Q^{λ⟨μ}ω_λ^{ν⟩}, which neither 2-D code carried
-#      before 2026-09-10:
-#        a  it vanishes identically in the axisymmetric (1-D) limit — which is why
-#           every 1-D-limit gate was blind to its absence;
-#        b  σ-coupling + ω-coupling == the full contraction π^{λ⟨μ}∇⊥_λu^{ν⟩}, built
-#           here by brute-force 3×3 index algebra with the metric. This ties the
-#           new term's sign and normalisation to the σ coupling, which gate Gm1
-#           already holds to the 1-D reduction at 1e-15;
-#        c  rotational covariance (a rank-2 transverse tensor: X' = R X Rᵀ);
-#        d  it is Δ-traceless (the τ-row from orthogonality closes the trace).
-# Gt5  refusal: a switch in a disabled sector, and an unknown name, are errors.
-# Gt6  on a solve: default `terms` is bit-identical to no `terms` at all, and every
-#      first-moment switch moves the evolved current.
-# Gt7  the shared interface (src/terms.jl, 2026-09-11): presets, `without` by
-#      ingredient, the sector rule (implicit changes in an off sector are reset,
-#      explicit ones refused), and on a solve: `terms = :homogeneous` with
-#      consistent_fm = true reproduces consistent_fm = false exactly — the
-#      shipped row is the homogeneous-medium reduction.
-# Gt8  the medium vorticity coupling 2τ_π π^{λ⟨i}ω_λ^{j⟩} (terms.shear_vorticity):
-#      inert on an axisymmetric solve (radial flow has no vorticity), acts on a
-#      rotating one, and — the physical content of an antisymmetric coupling —
-#      leaves π:π unchanged to first order (it only rotates π).
-# ==============================================================================
+# Gt1  `TERMS_2D` lists every `Terms2D` field once, in order, and all terms except the vorticity couplings are on.
+# Gt2  First moment: each switch removes a nonzero piece, and the pieces sum to the whole source.
+# Gt3  Second moment: the same for xx, xy, yy and the trace.
+# Gt4  The coupling 2τ_M π_Q^{λ⟨μ}ω_λ^{ν⟩}:
+#        a  it vanishes in the axisymmetric limit;
+#        b  σ coupling + ω coupling equal π^{λ⟨μ}∇⊥_λu^{ν⟩} from 3×3 index sums with the metric;
+#        c  it rotates as a tensor, X' = R X Rᵀ;
+#        d  it is traceless, with the τ-row from orthogonality.
+# Gt5  A switch of a disabled sector and an unknown name are errors.
+# Gt6  In a solve, `terms = Terms2D()` equals the default, and every first-moment switch changes the current.
+# Gt7  Presets, `without`, and the sector rule (implicit changes in a disabled sector are reset, explicit ones
+#      refused). In a solve, `terms = :homogeneous` with consistent_fm = true equals consistent_fm = false.
+# Gt8  The coupling 2τ_π π^{λ⟨i}ω_λ^{j⟩} of the medium (terms.shear_vorticity) has no effect in radial flow, acts in
+#      rotating flow, and its contraction with π vanishes.
 
 using Printf
 using Test
@@ -49,9 +27,7 @@ include(joinpath(_ROOT, "main2D.jl"))
 using .hydro2d
 const H2 = hydro2d
 
-# ------------------------------------------------------------------------------
-# a generic flowing state
-# ------------------------------------------------------------------------------
+# --- a random flowing state ---
 function rand_state(rng; ux = 0.6*randn(rng), uy = 0.6*randn(rng))
     s = (; ux, uy, uτ = sqrt(1 + ux^2 + uy^2), τ = 0.6 + 2rand(rng),
          T = 0.18 + 0.3rand(rng),
@@ -67,7 +43,7 @@ function rand_state(rng; ux = 0.6*randn(rng), uy = 0.6*randn(rng))
     return s
 end
 
-"Kinematics derived from a state exactly as `kinematics_2d` builds them."
+"θ and a^i of a state, as in `kinematics_2d`."
 function kin(s)
     θ  = (s.ux*s.dtux + s.uy*s.dtuy)/s.uτ + s.dxux + s.dyuy + s.uτ/s.τ
     ax = s.uτ*s.dtux + s.ux*s.dxux + s.uy*s.dyux
@@ -113,7 +89,6 @@ with_off(name) = H2.Terms2D(; NamedTuple{(name,)}((false,))...)
 const ALL_OFF_FM = H2.Terms2D(; nu_gradalpha = false, fm_gradT = false, fm_inertial = false,
                                 fm_nu_gradu = false, fm_expansion = false, fm_dlnh = false)
 
-# ------------------------------------------------------------------------------
 function gate_Gt1()
     println("\nGt1 — the term register is complete and the defaults are the shipped equations")
     names = [t[1] for t in H2.TERMS_2D]
@@ -127,7 +102,6 @@ function gate_Gt1()
     return 0.0
 end
 
-# ------------------------------------------------------------------------------
 function gate_Gt2()
     println("\nGt2 — first-moment switches are wired and remove exactly one term each")
     rng = MersenneTwister(11)
@@ -137,10 +111,10 @@ function gate_Gt2()
         s = rand_state(rng)
         full = collect(fm_source(s))
         none = collect(fm_source(s; terms = ALL_OFF_FM))
-        @test none == [0.0, 0.0]         # `nu_gradalpha` is not in this function; the rest are
+        @test none == [0.0, 0.0]         # `nu_gradalpha` is not part of this function
         pieces = [full .- collect(fm_source(s; terms = with_off(k))) for k in fm_terms]
         for p in pieces
-            @test maximum(abs, p) > 0     # wired
+            @test maximum(abs, p) > 0     # the switch acts
         end
         rel = maximum(abs, sum(pieces) .- full) / max(maximum(abs, full), 1e-300)
         worst = max(worst, rel)
@@ -150,7 +124,6 @@ function gate_Gt2()
     return worst
 end
 
-# ------------------------------------------------------------------------------
 function gate_Gt3()
     println("\nGt3 — second-moment switches are wired and additive, channel by channel")
     rng = MersenneTwister(12)
@@ -173,7 +146,7 @@ function gate_Gt3()
         end
         scale = max(maximum(abs, collect(full)), 1e-300)
         worst = max(worst, maximum(abs, acc .- total)/scale)
-        # with every term off, only the relaxation −X/(τ_M u^τ) is left
+        # with every term off only the relaxation −X/(τ_M u^τ) is left
         @test isapprox(base[1], -s.pxx/(τM*s.uτ); rtol = 1e-12)
         @test isapprox(base[4], -s.PiQ/(τM*s.uτ); rtol = 1e-12)
     end
@@ -186,10 +159,8 @@ function gate_Gt3()
     return worst
 end
 
-# ------------------------------------------------------------------------------
-# Gt4 — the vorticity coupling
-# ------------------------------------------------------------------------------
-"The ω piece of the LHS source, as `S(ω on) − S(ω off)` in the (xx, xy, yy) channels."
+# --- Gt4: the vorticity coupling ---
+"The ω term as `S(ω on) − S(ω off)` in (xx, xy, yy)."
 function omega_piece(s)
     on,  τM = m2_source(s; terms = H2.Terms2D(; m2_vorticity = true))
     off, _  = m2_source(s)
@@ -198,7 +169,7 @@ function omega_piece(s)
     return [-(on[k] - off[k])*den for k in 1:3], τM
 end
 
-"Brute-force 3×3 index algebra on (τ, x, y): A^{αν} = ∇⊥^α u^ν, and π_Q^{μν}."
+"Index sums on (τ, x, y): A^{αν} = ∇⊥^α u^ν and π_Q^{μν}."
 function brute(s)
     g = Diagonal([-1.0, 1.0, 1.0])
     u = [s.uτ, s.ux, s.uy]
@@ -207,7 +178,7 @@ function brute(s)
     G[2, :] = [(s.ux*s.dxux + s.uy*s.dxuy)/s.uτ, s.dxux, s.dxuy]
     G[3, :] = [(s.ux*s.dyux + s.uy*s.dyuy)/s.uτ, s.dyux, s.dyuy]
     a = G' * u                            # a^ν = u^α ∂_α u^ν
-    A = g*G + u*a'                        # ∇⊥^α u^ν  (the derivative index first)
+    A = g*G + u*a'                        # ∇⊥^α u^ν, derivative index first
     θ = tr(G) + s.uτ/s.τ
     peta, _ = H2.project_shear_traceless_2d(s.ux, s.uy, s.uτ, s.pxx, s.pxy, s.pyy, 0.0)
     Π = H2.shear_tensor_contravariant_2d(s.ux, s.uy, s.uτ, s.τ, s.pxx, s.pxy, s.pyy, peta)
@@ -215,11 +186,11 @@ function brute(s)
     Δ = inv(g) + u*u'
     σ = (A + A')/2 - Δ*θ/3
     σeta = s.uτ/s.τ - θ/3
-    πσ = tr(g*P*g*σ) + peta*σeta          # π_{μν}σ^{μν}; the ηη piece is π^η_η σ^η_η
+    πσ = tr(g*P*g*σ) + peta*σeta          # π_{μν}σ^{μν}, with the ηη part π^η_η σ^η_η
     return (; g, u, A, P, Δ, θ, πσ, peta)
 end
 
-"The ω coupling straight from `vorticity_coupling_2d` — no subtraction, full precision."
+"The ω coupling from `vorticity_coupling_2d`, without the subtraction in `omega_piece`."
 function omega_direct(s)
     θ, ax, ay = kin(s)
     peta, _ = H2.project_shear_traceless_2d(s.ux, s.uy, s.uτ, s.pxx, s.pxy, s.pyy, 0.0)
@@ -231,7 +202,7 @@ function gate_Gt4()
     println("\nGt4 — the vorticity coupling 2τ_M π_Q^{λ⟨μ}ω_λ^{ν⟩}")
     rng = MersenneTwister(13)
 
-    # a — the 1-D limit: on the +x axis of a radial flow, u^y = 0 and ∂_x u^y = ∂_y u^x = 0
+    # a: on the +x axis of a radial flow u^y = 0 and ∂_x u^y = ∂_y u^x = 0
     a_worst = 0.0
     for _ in 1:20
         s = rand_state(rng; uy = 0.0)
@@ -242,19 +213,19 @@ function gate_Gt4()
     @printf("  a  axisymmetric limit: max |ω piece| = %.2e  (must be exactly zero)\n", a_worst)
     @test a_worst == 0.0
 
-    # b — σ piece + ω piece == the full contraction, by brute force
+    # b: σ term + ω term against the full contraction
     b_worst = 0.0
     for _ in 1:40
         s = rand_state(rng)
         pω, τM = omega_piece(s)
         full, _ = m2_source(s)
         offσ, _ = m2_source(s; terms = H2.Terms2D(; m2_pi_sigma = false))
-        # the σ piece carries the trace channel too; keep the traceless block
+        # only the traceless block; the σ term also has a trace channel
         pσ = [-(full[k] - offσ[k])*τM*s.uτ for k in 1:3]
         B = brute(s)
         X = B.P*B.g*B.A
-        X = X + X' - (2B.θ/3)*B.P                     # 2π^{λ⟨μ}∇⊥_λu^{ν⟩} before the Δ-trace
-        X = X - (2/3)*B.Δ*B.πσ                        # ... and its Δ-trace removed
+        X = X + X' - (2B.θ/3)*B.P                     # 2π^{λ⟨μ}∇⊥_λu^{ν⟩} before its trace is removed
+        X = X - (2/3)*B.Δ*B.πσ                        # trace removed
         ref = τM .* [X[2,2], X[2,3], X[3,3]]
         @test isapprox(pω, τM .* omega_direct(s); rtol = 1e-9, atol = 1e-14)
         rel = maximum(abs, (pσ .+ pω) .- ref)/max(maximum(abs, ref), 1e-300)
@@ -263,7 +234,7 @@ function gate_Gt4()
     @printf("  b  σ-coupling + ω-coupling vs brute-force π^{λ⟨μ}∇⊥_λu^{ν⟩}: worst rel %.2e\n", b_worst)
     @test b_worst < 1e-12
 
-    # c — rotational covariance of the ω piece
+    # c: rotation of the ω term
     c_worst = 0.0
     for _ in 1:20
         s = rand_state(rng); φ = 2π*rand(rng)
@@ -286,7 +257,7 @@ function gate_Gt4()
     @printf("  c  rotational covariance: worst rel %.2e\n", c_worst)
     @test c_worst < 1e-12
 
-    # d — the ω piece is Δ-traceless: with its τ-row from orthogonality, −X^{ττ} + X^{xx} + X^{yy} = 0
+    # d: trace with the τ-row from orthogonality, −X^{ττ} + X^{xx} + X^{yy} = 0
     d_worst = 0.0
     for _ in 1:20
         s = rand_state(rng)
@@ -299,7 +270,6 @@ function gate_Gt4()
     return max(b_worst, c_worst, d_worst)
 end
 
-# ------------------------------------------------------------------------------
 function gate_Gt5()
     println("\nGt5 — switches that cannot act are refused")
     base = (; eos = H2.LatticeHRGEOS(), enable_diff = true, kappa_coeff = 0.1163)
@@ -317,7 +287,6 @@ function gate_Gt5()
     return 0.0
 end
 
-# ------------------------------------------------------------------------------
 function gate_Gt6()
     println("\nGt6 — on a solve: default terms are bit-identical, every first-moment switch acts")
     function run(; kw...)
@@ -349,10 +318,9 @@ function gate_Gt6()
     return 0.0
 end
 
-# ------------------------------------------------------------------------------
 function gate_Gt7()
     println("\nGt7 — presets, without(), the sector rule, and :homogeneous == the shipped row")
-    # register-level
+    # presets
     h = H2.resolve_terms(:homogeneous)
     @test h.nu_gradalpha && h.m2_nu_gradient && h.m2_bg_Dalpha
     @test !h.fm_gradT && !h.fm_inertial && !h.fm_nu_gradu && !h.fm_expansion && !h.fm_dlnh
@@ -369,13 +337,13 @@ function gate_Gt7()
     @test !g.fm_nu_gradu && !g.fm_expansion && !g.m2_pi_sigma && g.fm_inertial && g.fm_gradT
     @test_throws ErrorException H2.resolve_terms(H2.without(:vortcity))            # typo
     @test_throws ErrorException H2.resolve_terms(:homogenous)                       # typo
-    # sector rule: an implicit change in an off sector is reset, an explicit one refused
+    # an implicit change in a disabled sector is reset, an explicit one refused
     base = (; eos = H2.LatticeHRGEOS(), enable_diff = true, kappa_coeff = 0.1163)
-    m = H2.build_model_2d(; base..., terms = :homogeneous)        # consistent_fm off: fine
+    m = H2.build_model_2d(; base..., terms = :homogeneous)        # allowed, consistent_fm is off
     @test m.terms == H2.Terms()
     @test_throws ErrorException H2.build_model_2d(; base..., terms = (preset = :homogeneous, fm_dlnh = false))
     println("  presets / without / with / groups resolve as documented; typos refused; sector rule holds")
-    # on a solve: consistent_fm + :homogeneous  ==  the shipped row, bit for bit
+    # in a solve
     function run(; kw...)
         gr = H2.make_grid2d(24, 24; xmax = 6.0, ymax = 6.0)
         mm = H2.build_model_2d(; base..., kw...)
@@ -397,7 +365,6 @@ function gate_Gt7()
     return 0.0
 end
 
-# ------------------------------------------------------------------------------
 function gate_Gt8()
     println("\nGt8 — the medium vorticity coupling (terms.shear_vorticity)")
     function run(vort::Bool; swirl::Float64)
@@ -408,7 +375,7 @@ function gate_Gt8()
         for ix in 1:gr.Nxtot, iy in 1:gr.Nytot
             x = gr.xC[ix]; y = gr.yC[iy]; r2 = x^2 + y^2
             T = 0.15 + 0.30*exp(-r2/8)
-            # a rigid-ish swirl (u^φ ∝ r e^{-r²/8}) on top of a round fireball
+            # swirl u^φ ∝ r e^{-r²/8} on a round profile
             ux = -swirl*y*exp(-r2/8); uy = swirl*x*exp(-r2/8)
             H2.set_cell!(U, H2.lin(gr, ix, iy), T, -4.0, ux, uy, 0.6, mm)
         end
@@ -416,38 +383,32 @@ function gate_Gt8()
         res = H2.run_sim_2d!(U, gr, mm; τ0 = 0.6, τfinal = 1.6)
         return U, mm.layout, res
     end
-    # (a) no swirl: radial flow, no vorticity => the switch is inert up to the
-    #     O(h²) vorticity a Cartesian stencil manufactures on a round profile
-    #     (measured 5e-6 of max|π| at 32², not round-off — hence the bound, and the
-    #     comparison with (b) below rather than an absolute zero)
+    # (a) radial flow: no effect up to the O(h²) vorticity of the Cartesian stencil
     U0, L, _ = run(false; swirl = 0.0); U1, _, _ = run(true; swirl = 0.0)
     pis(U) = vcat(U[L.iPixx, :], U[L.iPixy, :], U[L.iPiyy, :])
     da = maximum(abs, pis(U1) .- pis(U0)) / maximum(abs, pis(U0))
-    @printf("  (a) round fireball, no swirl:    switch moves π by %.2e of max|π|\n", da)
+    @printf("  (a) round medium, no swirl:      switch moves π by %.2e of max|π|\n", da)
     @test da < 1e-4
-    # (b) with swirl the coupling acts, by far more than the stencil vorticity of (a)
+    # (b) with swirl the effect is much larger than in (a)
     S0, _, r0 = run(false; swirl = 0.3); S1, _, r1 = run(true; swirl = 0.3)
     @test r0.ok && r1.ok
     db = maximum(abs, pis(S1) .- pis(S0)) / maximum(abs, pis(S0))
-    @printf("  (b) swirling fireball:          switch moves π by %.2e of max|π|  (%.0f× (a))\n", db, db/da)
+    @printf("  (b) swirling medium:            switch moves π by %.2e of max|π|  (%.0f× (a))\n", db, db/da)
     @test db > 100*da
-    # (c) the coupling only rotates π: its contraction with π vanishes identically,
-    #     π_{ij} X^{ij} = 0 for X = 2π^{λ⟨i}ω_λ^{j⟩} (π symmetric, ω antisymmetric) —
-    #     checked at random states with the metric (π_{ij} = g g π^{ij}, τ-rows by
-    #     orthogonality), so the coupling cannot heat or cool the stress.
+    # (c) π_{ij} X^{ij} = 0 for X = 2π^{λ⟨i}ω_λ^{j⟩}, because π is symmetric and ω antisymmetric; random states,
+    #     τ-rows from orthogonality
     rng = MersenneTwister(5); worst = 0.0
     for _ in 1:200
         ux, uy = 0.6randn(rng), 0.6randn(rng); uτ = sqrt(1 + ux^2 + uy^2); τ = 0.5 + rand(rng)
         pxx, pxy, pyy = 0.1randn(rng), 0.1randn(rng), 0.1randn(rng)
         pe, _ = H2.project_shear_traceless_2d(ux, uy, uτ, pxx, pxy, pyy, 0.0)
-        # consistent kinematics: a^i = u^τ∂_τu^i + u^k∂_ku^i (with independent random
-        # a^i, ω is not u-orthogonal and the τ-rows below would be wrong)
+        # a^i = u^τ∂_τu^i + u^k∂_ku^i, which makes ω orthogonal to u
         dtux, dtuy, dxux, dxuy, dyux, dyuy = 0.2 .* randn(rng, 6)
         ax = uτ*dtux + ux*dxux + uy*dyux; ay = uτ*dtuy + ux*dxuy + uy*dyuy
         X = H2.vorticity_coupling_2d(ux, uy, uτ, τ, pxx, pxy, pyy, pe,
                                      ax, ay, dtux, dtuy, dxux, dxuy, dyux, dyuy)
         Π = H2.shear_tensor_contravariant_2d(ux, uy, uτ, τ, pxx, pxy, pyy, pe)
-        # full 3×3 (τ,x,y) contraction π_{μν}X^{μν}; X^{τi} from orthogonality u_μX^{μν} = 0
+        # contraction π_{μν}X^{μν} on (τ,x,y), X^{τi} from u_μX^{μν} = 0
         Xtx = (ux*X[1] + uy*X[2])/uτ; Xty = (ux*X[2] + uy*X[3])/uτ; Xtt = (ux*Xtx + uy*Xty)/uτ
         c = Π.tt*Xtt - 2Π.tx*Xtx - 2Π.ty*Xty + Π.xx*X[1] + 2Π.xy*X[2] + Π.yy*X[3]
         worst = max(worst, abs(c) / (abs(Π.xx) + abs(Π.yy) + 1e-30) / (maximum(abs, X) + 1e-30))

@@ -1,25 +1,16 @@
-# ==============================================================================
-# src2d/fluxes2d.jl — physical fluxes, wavespeeds, HLLE, geometric sources.
+# src2d/fluxes2d.jl — physical fluxes, wave speeds, HLLE, geometric sources.
 #
-# Counterpart of src/fluxes.jl. The flux table is TWOD_PROGRAM.md §1:
-#
-#   conserved   x-flux      y-flux      source
-#   D̃ = τJ^τ    τ J^x       τ J^y       0
-#   S^x = T^{τx} T^{xx}      T^{xy}      -S^x/τ
-#   S^y = T^{τy} T^{xy}      T^{yy}      -S^y/τ
-#   E   = T^{ττ} T^{τx}      T^{τy}      -(E + P + Π + τ²π^{ηη})/τ
-#
-# Two things vanish relative to the 1-D radial solver: the cylindrical
-# `+(P + Π + r²π^{φφ})/r` momentum source and the `1/r ∂_r(r F)` flux weighting.
-# In Cartesian Milne the only geometry left is the Bjorken `1/τ` dilution.
-# ==============================================================================
+#   conserved    x-flux    y-flux    source
+#   D̃ = τJ^τ     τ J^x     τ J^y     0
+#   S^x = T^{τx}  T^{xx}    T^{xy}    -S^x/τ
+#   S^y = T^{τy}  T^{xy}    T^{yy}    -S^y/τ
+#   E   = T^{ττ}  T^{τx}    T^{τy}    -(E + P + Π + τ²π^{ηη})/τ
 
 """
     flux_cell_2d!(F, prim, τ, dir, L, model)
 
-Physical flux of every conserved and advected variable through a face normal to
-`dir` (`:x` or `:y`). Dissipative dofs are advected as passive scalars with the
-fluid 3-velocity, exactly as `src/fluxes.jl:flux_cell!` does in 1-D.
+Physical flux through a face normal to `dir` (`:x` or `:y`). ν, Π and π are advected as passive
+scalars with the fluid 3-velocity if `advect_nu`, `advect_Pi` or `advect_pi` is on.
 """
 @inline function flux_cell_2d!(F::AbstractVector, prim::PrimIdealVisc2D, τ::Float64,
                                dir::Symbol, L::StateLayout2D, model)
@@ -71,18 +62,12 @@ end
 """
     wavespeeds_2d(T, μ, ux, uy, eos, dir; ...) -> (λ-, λ+)
 
-Relativistic characteristic speeds normal to `dir`. Unlike the 1-D case, the
-transverse velocity enters: the general expression is
+Characteristic speeds normal to `dir`, with the transverse velocity:
 
     λ± = [ v_n(1-c_s²) ± c_s sqrt( (1-v²)(1 - v²c_s² - v_n²(1-c_s²)) ) ] / (1 - v²c_s²)
 
-which reduces to the 1-D `(v ± c_s)/(1 ± v c_s)` of `src/fluxes.jl` when the
-transverse velocity vanishes. Using the 1-D form here would under-estimate the
-signal speed for oblique flow and break HLLE's positivity guarantee, so the full
-form is used.
-
-The dissipative widening of `c_s²` follows the 1-D convention: a conservative
-bound so HLLE speeds are never under-estimated.
+The 1-D form `(v ± c_s)/(1 ± v c_s)` would underestimate the speed for oblique flow. `c_s²` is
+enlarged by `(|Π| + |π_nn|)/(e + P)` so that the HLLE speeds are an upper bound.
 """
 @inline function wavespeeds_2d(T::Float64, μ::Float64, ux::Float64, uy::Float64, eos,
                                dir::Symbol; Pi_phys::Float64 = 0.0, pinn_phys::Float64 = 0.0,
@@ -113,10 +98,19 @@ bound so HLLE speeds are never under-estimated.
 end
 
 """
+    HLLE_JUMP_ON_STRESS[]
+
+ν, Π and π have no flux when they are advected in the relaxation (`advect_* = false`, the
+default), but the jump term of the HLLE flux acts on them all the same. This is a numerical
+diffusion with coefficient ≈ c_s Δx/2. `true` (default) keeps it and reproduces earlier results,
+`false` removes it.
+"""
+const HLLE_JUMP_ON_STRESS = Ref(true)
+
+"""
     hlle_flux_2d!(Fh, col, ULc, URc, primL, primR, eos, τ, dir, L, model, tmpFL, tmpFR)
 
-HLLE numerical flux into column `col` of `Fh`. Identical in structure to
-`src/fluxes.jl:hlle_flux_col_cons!`.
+HLLE numerical flux into column `col` of `Fh`. Returns the two signal speeds.
 """
 @inline function hlle_flux_2d!(Fh::AbstractMatrix, col::Int,
                                ULc::AbstractMatrix, URc::AbstractMatrix,
@@ -152,6 +146,14 @@ HLLE numerical flux into column `col` of `Fh`. Identical in structure to
         @inbounds for a in 1:Nv
             Fh[a,col] = (sR*tmpFL[a] - sL*tmpFR[a] + sR*sL*(URc[a,col] - ULc[a,col])) * inv
         end
+        if !HLLE_JUMP_ON_STRESS[]
+            @inbounds for a in 5:Nv
+                advected = (L.hasNu && (a == L.iNux || a == L.iNuy)) ? model.advect_nu :
+                           (L.hasPi && a == L.iPi) ? model.advect_Pi :
+                           (L.hasShear && L.iPixx <= a <= L.iPieta) ? model.advect_pi : false
+                advected || (Fh[a,col] = 0.0)
+            end
+        end
     end
     return sL, sR
 end
@@ -159,9 +161,8 @@ end
 """
     source_cell_2d!(S, i, Sx, Sy, E, P, Pi, pieta, τ, L)
 
-Geometric (Bjorken) source. `pieta` is the stored mixed component `π^η_η = τ²π^{ηη}`,
-so it enters the energy source directly — no `τ²` factor, unlike the 1-D code which
-converts `Π^{ηη}` back to the mixed form at the call site (`src/fluxes.jl`).
+Geometric source of the Bjorken expansion. `pieta` is the stored mixed component
+`π^η_η = τ²π^{ηη}`, so it enters the energy source without a factor τ².
 """
 @inline function source_cell_2d!(S::AbstractMatrix, i::Int,
                                  Sx::Float64, Sy::Float64, E::Float64,

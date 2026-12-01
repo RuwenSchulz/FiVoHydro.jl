@@ -1,16 +1,5 @@
-# ==============================================================================
-# src/ic_diagnostics.jl
-#
-# Initial condition (IC) diagnostics.
-#
-# Goal:
-# - Provide a deterministic, solver-independent analysis of IC smoothness and
-#   admissibility (floors, causality, etc.).
-# - Report first/second derivatives and simple oscillation indicators.
-# - Write results to CSV for quick plotting/triage.
-#
-# Dependencies: Base + CSV/Tables (already used in src/io.jl).
-# ==============================================================================
+# src/ic_diagnostics.jl: smoothness and admissibility of an initial state
+# Derivatives, oscillation indicators and time-step limits, written to CSV.
 
 using CSV
 using Tables
@@ -18,9 +7,7 @@ using Printf
 using LinearAlgebra
 
 
-# ------------------------------------------------------------
-# Finite differences (uniform grid)
-# ------------------------------------------------------------
+# --- finite differences on a uniform grid ---
 function _d1_uniform!(df::Vector{Float64}, f::Vector{Float64}, dr::Float64)
     N = length(f)
     @assert length(df) == N
@@ -49,13 +36,12 @@ function _d2_uniform!(d2f::Vector{Float64}, f::Vector{Float64}, dr::Float64)
         d2f[1] = 0.0
         return d2f
     elseif N == 2
-        # Minimal consistent choice: curvature 0 for both endpoints.
         d2f[1] = 0.0
         d2f[2] = 0.0
         return d2f
     end
 
-    # One-sided second derivative at endpoints.
+    # one-sided at the ends
     d2f[1] = (f[3] - 2f[2] + f[1]) * invdr2
     @inbounds for i in 2:(N-1)
         d2f[i] = (f[i+1] - 2f[i] + f[i-1]) * invdr2
@@ -64,15 +50,13 @@ function _d2_uniform!(d2f::Vector{Float64}, f::Vector{Float64}, dr::Float64)
     return d2f
 end
 
-# ------------------------------------------------------------
-# Smoothed derivatives (uniform grid, Savitzky–Golay)
-# ------------------------------------------------------------
+# --- Savitzky–Golay derivatives on a uniform grid ---
 function _sgolay_coeffs(halfwidth::Int, order::Int, deriv::Int)
     @assert halfwidth >= 1
     @assert order >= deriv
     x = collect(-halfwidth:halfwidth)
     m = length(x)
-    # Vandermonde: A[j,k] = x[j]^(k-1), k=1..order+1
+    # Vandermonde matrix A[j,k] = x[j]^(k-1), k = 1..order+1
     A = Matrix{Float64}(undef, m, order + 1)
     @inbounds for j in 1:m
         A[j, 1] = 1.0
@@ -80,12 +64,11 @@ function _sgolay_coeffs(halfwidth::Int, order::Int, deriv::Int)
             A[j, k] = A[j, k - 1] * x[j]
         end
     end
-    # Pseudoinverse row for the desired derivative at x=0:
-    # c = e_{deriv}^T * (A^T A)^{-1} A^T
+    # row of (AᵀA)⁻¹Aᵀ that gives the derivative at x = 0
     ATA = A' * A
     pinvA = ATA \ A'
     c = pinvA[deriv + 1, :]
-    # Scale by factorial(deriv) to convert polynomial coefficient to derivative.
+    # polynomial coefficient to derivative
     fact = 1.0
     for k in 2:deriv
         fact *= k
@@ -99,7 +82,7 @@ function _sgolay_deriv_uniform!(df::Vector{Float64}, f::Vector{Float64}, dr::Flo
     @assert length(df) == N
     fill!(df, NaN)
     if N < (2*halfwidth + 1)
-        # Not enough points; fall back.
+        # too few points
         if deriv == 1
             return _d1_uniform!(df, f, dr)
         elseif deriv == 2
@@ -119,7 +102,7 @@ function _sgolay_deriv_uniform!(df::Vector{Float64}, f::Vector{Float64}, dr::Flo
         df[i] = s * invdr
     end
 
-    # Simple boundary fill: copy nearest interior value.
+    # the ends copy the nearest interior value
     @inbounds begin
         for i in 1:halfwidth
             df[i] = df[halfwidth + 1]
@@ -141,7 +124,7 @@ end
 end
 
 function _sign_changes(df::Vector{Float64}; eps::Float64=0.0)
-    # Count sign flips ignoring near-zero values.
+    # sign flips, without values near zero
     N = length(df)
     N <= 2 && return 0
 
@@ -197,7 +180,7 @@ function _field_summary(name::AbstractString, f::Vector{Float64}, df::Vector{Flo
         end
     end
 
-    # Dimensionless curvature indicator: |f''| * dr^2 / (|f| + eps)
+    # dimensionless curvature |f''| dr²/|f|
     max_kappa = 0.0
     @inbounds for i in 1:n
         x = f[i]
@@ -223,9 +206,7 @@ function _field_summary(name::AbstractString, f::Vector{Float64}, df::Vector{Flo
     )
 end
 
-# ------------------------------------------------------------
-# Primitive extraction at τ0 (for diagnostics)
-# ------------------------------------------------------------
+# --- primitives of the initial state ---
 function extract_ic_primitives(U, grid, τ, model)
     L = layout(model)
     ng = grid.nghost
@@ -283,9 +264,7 @@ function extract_ic_primitives(U, grid, τ, model)
     return (; r, T, mu, alpha, phi, ur, v, n, e, P, D, ok, Dtau, Sr, E=EE, nur_stored)
 end
 
-# ------------------------------------------------------------
-# dt/courant-related IC stats
-# ------------------------------------------------------------
+# --- time-step limits ---
 function ic_dt_stats(work::Work1D, grid, τ, model::IdealDiffViscModel; CFL::Float64=0.2, CFLτ::Float64=0.05)
     ng = grid.nghost
     amax_hyp = 1e-30
@@ -312,11 +291,9 @@ function ic_dt_stats(work::Work1D, grid, τ, model::IdealDiffViscModel; CFL::Flo
             if model.diffusion_drive === :alpha
                 κ  = diff_kappa(T, μ, work.n[i], model)
                 if model.charge_mode === :density_frame
-                    # Match the production cap in main.jl `compute_dt_from_work`:
-                    # the density frame's explicit parabolic flux is limited by
-                    # D_eff = κ(u^τ)²/(∂n/∂α), not by the bare κ(u^τ)².
+                    # D_eff = κ(u^τ)²/(∂n/∂α), as in `compute_dt_from_work` (main.jl)
                     dndα = diff_dn_dalpha(T, work.alpha[i], model)
-                    dndα > 0.0 || (dndα = max(work.n[i], TINY))   # fail safe, see main.jl
+                    dndα > 0.0 || (dndα = max(work.n[i], TINY))
                     kmax = max(kmax, κ * (uτ^2) / dndα)
                 else
                     kmax = max(kmax, κ * (uτ^2))
@@ -324,7 +301,7 @@ function ic_dt_stats(work::Work1D, grid, τ, model::IdealDiffViscModel; CFL::Flo
             elseif model.diffusion_drive === :n
                 DsT = model.kappa_coeff
                 D = safe_div(DsT, T) / fmGeV
-                kmax = max(kmax, D)
+                kmax = max(kmax, D * (uτ^2))
             else
                 throw(ArgumentError("Unknown diffusion_drive=$(model.diffusion_drive). Use :alpha or :n"))
             end
@@ -368,19 +345,15 @@ function ic_dt_stats(work::Work1D, grid, τ, model::IdealDiffViscModel; CFL::Flo
     )
 end
 
-# ------------------------------------------------------------
-# Main entry: analyze & write CSV
-# ------------------------------------------------------------
+# --- analysis and output ---
 function write_ic_diagnostics(outdir::AbstractString, U, grid, τ, model;
                               label::AbstractString = "",
                               CFL::Float64=0.2,
                               CFLτ::Float64=0.05)
     mkpath(outdir)
 
-    # Use the same primitive recovery helper as snapshot output for consistency.
     prim = extract_ic_primitives(U, grid, τ, model)
 
-    # Derivatives
     dr = grid.dr
 
     dT  = similar(prim.T)
@@ -440,7 +413,7 @@ function write_ic_diagnostics(outdir::AbstractString, U, grid, τ, model;
     _d1_uniform!(dμ,  prim.mu,    dr)
     _d2_uniform!(d2μ, prim.mu,    dr)
 
-    # Smoothed derivatives (helps visually diagnose true structure vs. FD noise)
+    # smoothed derivatives
     _sgolay_deriv_uniform!(dμ_sg,  prim.mu, dr; deriv=1, halfwidth=6, order=3)
     _sgolay_deriv_uniform!(d2μ_sg, prim.mu, dr; deriv=2, halfwidth=6, order=3)
 
@@ -474,8 +447,7 @@ function write_ic_diagnostics(outdir::AbstractString, U, grid, τ, model;
     _d1_uniform!(dE,  prim.E,  dr)
     _d2_uniform!(d2E, prim.E,  dr)
 
-    # Work cache (consistent with solver path). We also use this to compute the
-    # FV-limited solver-style gradient ∂r α used by the diffusion sector.
+    # the cache of the solver, also used for its gradient ∂r α
     work = make_work(U)
     prime_work_from_U!(work, U, grid, τ, model)
 
@@ -494,8 +466,7 @@ function write_ic_diagnostics(outdir::AbstractString, U, grid, τ, model;
             work.alpha[il] = work.alpha[ir]
         end
 
-        # Outer boundary: use a zero-gradient (copy) fill for ghost cells so the
-        # FV gradient does not see an artificial jump to 0 at r=rmax.
+        # zero gradient at the outer boundary, so that the gradient sees no jump at rmax
         @inbounds begin
             iL = length(work.alpha) - ng
             for g in 1:ng
@@ -518,7 +489,7 @@ function write_ic_diagnostics(outdir::AbstractString, U, grid, τ, model;
         @warn "Failed to compute solver-style gradAlpha; writing NaNs" label=label exception=(err, catch_backtrace())
     end
 
-    # Per-cell table
+    # one row per cell
     tbl = (
         r = prim.r,
         ok = prim.ok,
@@ -573,7 +544,7 @@ function write_ic_diagnostics(outdir::AbstractString, U, grid, τ, model;
     fields_csv = joinpath(outdir, "ic_fields.csv")
     CSV.write(fields_csv, tbl)
 
-    # Summary rows
+    # one row per field
     summaries = Any[
         _field_summary("T", prim.T, dT, d2T; dr=dr, floor_val=T_MIN),
         _field_summary("mu", prim.mu, dμ, d2μ; dr=dr),
@@ -602,7 +573,7 @@ function write_ic_diagnostics(outdir::AbstractString, U, grid, τ, model;
         end
     end
     rmax_good = if last_good >= 1
-        # Use outer face of last good cell as max usable r.
+        # outer face of the last good cell
         grid.rF[grid.nghost + last_good + 1]
     else
         NaN
@@ -620,7 +591,6 @@ function write_ic_diagnostics(outdir::AbstractString, U, grid, τ, model;
         end
     end
 
-    # dt stats use the work-cache (consistent with compute_dt_from_work)
     dtstats = ic_dt_stats(work, grid, τ, model; CFL=CFL, CFLτ=CFLτ)
 
     header = (
@@ -654,9 +624,7 @@ function write_ic_diagnostics(outdir::AbstractString, U, grid, τ, model;
         CFLtau = CFLτ,
     )
 
-    # Write summary as a single CSV with header rows expanded
-    # - ic_run_summary.csv: one row with global IC stats
-    # - ic_field_summary.csv: one row per field
+    # ic_run_summary.csv has one row, ic_field_summary.csv one row per field
     CSV.write(joinpath(outdir, "ic_run_summary.csv"), [header])
     CSV.write(joinpath(outdir, "ic_field_summary.csv"), summaries)
 

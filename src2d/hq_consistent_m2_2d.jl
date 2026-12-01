@@ -1,126 +1,44 @@
-
-# =============================================================================
-# src2d/hq_consistent_m2_2d.jl — the consistent second moment in 2+1D
-# (2026-09-08). Transverse-Cartesian counterpart of src/hq_consistent_m2.jl,
-# and the second-moment companion of src2d/hq_consistent_firstmoment2d.jl.
+# src2d/hq_consistent_m2_2d.jl — the consistent charm second moment in 2+1D.
 #
-# Derivation: Tex/LangevinPaper1/M2_CONSISTENT_DERIVATION.md (the covariant
-# equation, chart-independent); geometry and algebraic structure gated in
-# Julia/tools/derive_hq_m2_2p1d.wls (9/9).
+# π_Q is carried as a tensor, because a general transverse flow has no parallel-transported triad
+# that would reduce it to scalars as in 1-D. Boost invariance, orthogonality and tracelessness
+# leave three independent components, stored like the medium shear (shear2d.jl):
 #
-# -----------------------------------------------------------------------------
-# Why this is a tensor here and three scalars there
-# -----------------------------------------------------------------------------
-# The 1-D reduction evolves (p_l, p_φ, Π_Q) because azimuthal symmetry supplies a
-# parallel-transported orthonormal triad — l = (u^r,u^τ,0,0), φ̂, η̂ — for which
-# D l = a_l u and D φ̂ = D η̂ = 0, so Δ-projected Dπ is diagonal and three scalars
-# close the system.
-#
-# The Cartesian transverse chart has no such triad: the flow picks no preferred
-# transverse direction, so π_Q must be carried as a tensor. Boost invariance kills
-# every η-mixed component (odd under η → −η), leaving ττ, τx, τy, xx, xy, yy, ηη
-# = seven, cut by three orthogonality relations and one trace condition to three
-# independent dofs — exactly the count `src2d/shear2d.jl` already uses for the
-# medium shear (TWOD_PROGRAM.md §2).
-#
-# So this is not src/hq_consistent_m2.jl with x for r. The 1-D file's three
-# scalar equations are that tensor equation contracted on a triad that does not
-# exist here. What ports is the covariant statement, not the reduced form.
-#
-# -----------------------------------------------------------------------------
-# Fields — the medium shear's storage, reused exactly
-# -----------------------------------------------------------------------------
 #     pQxx, pQxy, pQyy   the transverse block π_Q^{ij}
-#     pQeta              π_Q^η_η = τ² π_Q^{ηη}  (mixed component; one redundant
-#                        dof, restored by projection)
+#     pQeta              π_Q^η_η = τ² π_Q^{ηη}, redundant and restored from tracelessness
 #     PiQ                the trace channel
 #
-# The τ-row is derived from the transverse block, never stored, so
-# u_μ π_Q^{μν} = 0 holds by construction (gate G2car-orth). Tracelessness is the
-# one constraint carried numerically and is restored by correcting pQeta alone —
-# `project_shear_traceless_2d`, whose `pieta = Π^{tt} − π^{xx} − π^{yy}` was
-# verified in the .wls to be algebraically identical to solving g_{μν}π^{μν} = 0.
-# Correcting pQeta alone leaves the transverse block untouched and so preserves
-# x↔y symmetry exactly, which is what lets gate Gm2 measure that symmetry.
+# The τ-row follows from u_μ π_Q^{μν} = 0.
 #
-# Because the storage and the constraint handling are identical to the medium
-# shear, this file reuses `shear_tensor_contravariant_2d` and
-# `project_shear_traceless_2d` rather than restating them. One convention, one
-# implementation, and `test_shear2d_algebra.jl` already gates it.
+# The equations, with D = u^μ∇_μ and everything on the left-hand side:
 #
-# -----------------------------------------------------------------------------
-# The equations (all-on-LHS = 0, D = u^μ∇_μ)
-# -----------------------------------------------------------------------------
-# Traceless sector, as a tensor:
-#     τ_M Δ-proj D π_Q^{μν} + π_Q^{μν} + 2 η_Q σ_(ν)^{μν}                (legacy)
-#       + τ_M [ ((5/3)θ + D ln C) π_Q^{μν}
-#               + 2(π_Q^{⟨μ}_λ σ^{ν⟩λ} − (π:σ/3)Δ^{μν})
-#               + 2 Π_Q σ^{μν} ]                                    (iii + dM-ext)
-#       + 2 η̄ σ^{μν}                                                      (ii)
-#       + [ 2 λ_a a^{⟨μ}ν^{ν⟩} + (D_s/T) ν^{⟨μ}∇^{ν⟩}(Th) ]              (iv)
-#     = 0
-# Trace channel (a scalar, so identical in form to 1-D):
-#     τ_M D Π_Q + Π_Q + ζ_Q θ_ν
-#       + τ_M ((5/3)θ + D ln C) Π_Q + (2/3) τ_M π:σ
-#       + (τ_n P₀/2)[ Dα + (A/B) D ln T + (5/3)θ ]
-#       + (D_s A/3T) a·ν + (5 D_s/6T) ν·∇(Th)
-#     = 0
+#     τ_M Δ Dπ_Q^{μν} + π_Q^{μν} + 2 η_Q σ_(ν)^{μν}                                (i)
+#       + τ_M [ ((5/3)θ + D ln C) π_Q^{μν} + 2(π_Q^{(μ}_λ σ^{ν)λ} − Δ^{μν} π_Q:σ/3)
+#               + 2 Π_Q σ^{μν} + 2 π_Q^{λ⟨μ}ω_λ^{ν⟩} ]                             (iii)
+#       + 2 η̄ σ^{μν}                                                                (ii)
+#       + 2 λ_a a^{⟨μ}ν^{ν⟩} + (D_s/T) ν^{⟨μ}∇^{ν⟩}(Th)                             (iv)   = 0
 #
-# with σ_(ν)^{μν} the shear of the current — the same construction as σ^{μν} with
-# u → ν, which is why `ns_shear_target_2d`'s algebra is reused for it.
+#     τ_M DΠ_Q + Π_Q + ζ_Q θ_(ν)
+#       + τ_M ((5/3)θ + D ln C) Π_Q + (2/3) τ_M π_Q:σ
+#       + η̄ [ Dα + (A/B) D ln T + (5/3)θ ]
+#       + (D_s A/3T) a·ν + (5 D_s/6T) ν·∇(Th)                                              = 0
 #
-# Dα is the trace row's dominant term. In 1-D, reading a frozen Dα (zeroed by
-# IS2_FREEZE_PDE_ALPHA before the second-moment RHS ran) put Π_Q on the wrong
-# side of its own fixed point — the fixed point moves across zero for a 0.3 %
-# change in Dα. The 2-D solver does not freeze α, but the sensitivity is the
-# same, so the caller must pass the physical rate.
+# with η̄ = τ_n P₀/2 and ζ_Q = (5/3) η_Q. The vorticity term is off by default. Dα dominates the
+# trace row, so the caller must pass the physical rate.
 #
-# Flag: `IdealDiffVisc2DModel.consistent_m2`, default false. Independent of
-# `consistent_fm`, so the two moments can be attributed separately.
+# The stored components are contravariant. Every contraction, trace and symmetrisation needs the
+# metric, because lowering an index of a u-orthogonal tensor brings in its τ-row. The long
+# expressions below were generated symbolically for that reason.
 #
-# -----------------------------------------------------------------------------
-# What was wrong before it passed (2026-09-08) — five errors, all one family
-# -----------------------------------------------------------------------------
-# Gate Gm1 (the axisymmetric reduction) took this file from 65 % to 2.3e-15 in
-# five steps. Four of the five were the same mistake: contracting or tracing
-# contravariant components as if they were orthonormal, i.e. forgetting that
-# lowering an index on a u-orthogonal tensor brings in its τ-row.
-#
-#   1. σ_(ν) built by analogy with the u-shear — 65 %. The projector acting on
-#      ∇^{(a}ν^{b)} drags in gradients of U through ν^τ = (u·ν_⊥)/u^τ. Fixed by
-#      generating it (derive_signu_2p1d.wls, 3/3).
-#   2. the class-(iv) rank-1 block symmetrised and traced by hand — 2.69x in the
-#      φ channel. Fixed by `rank1_traceless_2d`, generated.
-#   3. π:σ as `pxx σxx + 2 pxy σxy + pyy σyy + peta σeta` — 3-5 % on Π_Q.
-#      Needs both indices lowered. Generated.
-#   4. the (iii) coupling π^{(i}_λ σ^{j)λ} contracted over transverse indices
-#      only — sub-1 % on p_l. Needs the metric. Generated.
-#   5. a·ν and ν·∇(Th) as `ax νx + ay νy` — they carry −(a·u)(ν·u)/(u^τ)².
-#   6. the π:σ trace subtracted as a bare `πσ/3` instead of `Δ^{ij} πσ/3` —
-#      the last 0.006-0.57 % on p_l.
-#
-# The lesson, written here because it will recur in any further 2-D tensor
-# sector: in the 1-D chart every field is an orthonormal triad component, so
-# contractions look like plain products and the metric is invisible. In the
-# Cartesian chart the stored fields are contravariant and every contraction,
-# trace and symmetrisation needs the metric explicitly. Generate them; do not
-# transcribe the 1-D forms.
-#
-# The gate that caught all six is the 1-D limit. Rotational covariance (Gm2,
-# 7.8e-16) catches a different class — an x/y transposition — that the 1-D limit
-# is structurally blind to, because it has one transverse direction.
-# =============================================================================
-
+# The sector reads the medium and the current and feeds back into neither (c_M = 0). The switch
+# is `IdealDiffVisc2DModel.consistent_m2`, default false, independent of `consistent_fm`.
 
 """
     hq_m2_coeffs_2d(T, n, τn, Ds, h, m) -> NamedTuple
 
-The consistent second moment's coefficients. Identical closed forms to the 1-D
-`hq_m2_coeffs` — these are scalars built from the EoS, and nothing about them is
-chart-dependent. Restated here rather than shared because `src/` cannot be
-included into `hydro2d` (it drags in the 1-D solver types), the same reason
-`transport2d.jl` restates the transport chain; `test_consistent_m22d.jl` gates
-the two against each other, which is what keeps the duplication honest.
+The scalar coefficients of the second moment, the same closed forms as the 1-D `hq_m2_coeffs`:
+`dlnC_dlnT`, `ηbar = τ_n n T/2`, `λa = D_s(m² + 6Th)/(2T)`, `Aco = m² + 5Th` and
+`ABr = A/B = 5 + z K₂/K₃` with `z = m/T`.
 """
 @inline function hq_m2_coeffs_2d(T::Float64, n::Float64, τn::Float64, Ds::Float64,
                                  h::Float64, m::Float64)
@@ -147,26 +65,15 @@ end
                 dtux, dxux, dyux, dtuy, dxuy, dyuy)
         -> (σxx, σxy, σyy, σeta)
 
-`σ_(ν)^{ij}`, the transverse-projected traceless symmetric gradient of the
-current — generated, not hand-written.
+`σ_(ν)^{ij}`, the transverse traceless symmetric gradient of the current,
+`Δ^i_a Δ^j_b ∇^{(a}ν^{b)} − (1/3)Δ^{ij}(θ_ν − a·ν)` with `θ_ν = ∂_τν^τ + ∂_iν^i + ν^τ/τ`. The
+expressions were generated symbolically in Cartesian Milne coordinates.
 
-This is not the u-shear with u → ν. The first version of this file assumed it
-was and gate Gm1 measured 65 % on p_l. The projector `Δ^i_a Δ^j_b` acts on the
-full `∇^{(a}ν^{b)}`, whose τ-row involves `ν^τ = (u·ν_⊥)/u^τ` — a function of u.
-Projecting therefore drags in terms carrying gradients of **U**, not of ν, which
-no u → ν substitution can produce. The 1-D file shows the same structure in its
-own chart: its `(∇ν)_ll = D_lν^r/u^τ − u^rν(D_lu^r)/u^τ³` has exactly such a
-second term.
+It is not the u-shear with u → ν. The projector acts on a τ-row with `ν^τ = (u·ν_⊥)/u^τ`, which
+brings in gradients of u.
 
-The expressions below are emitted by `Julia/tools/derive_signu_2p1d.wls`, which
-forms `Δ^i_a Δ^j_b sym^{ab} − (1/3)Δ^{ij}(θ_ν − a·ν)` symbolically in Cartesian
-Milne and gates (S1) that the full projection is what it prints, plus that
-`Dν^i` carries no Christoffel piece for a transverse index (S2) and that
-`θ_ν = ∂_τν^τ + ∂_iν^i + ν^τ/τ` (S3). 3/3.
-
-Arguments are the solver's own symbols: `uT` is u^τ, `dtnx` = ∂_τν^x, `dxux` =
-∂_xu^x, and so on. `σeta` is the mixed component τ²σ_(ν)^{ηη}, matching how
-`pQeta` is stored.
+`uT` is u^τ, `dtnx` is ∂_τν^x, `dxux` is ∂_xu^x, and so on. `σeta` is the mixed component
+τ²σ_(ν)^{ηη}, as `pQeta` is stored.
 """
 @inline function sigma_nu_2d(uxv::Float64, uyv::Float64, uT::Float64, tau::Float64,
                              nux::Float64, nuy::Float64,
@@ -185,18 +92,15 @@ end
     pi_sigma_contractions_2d(ux, uy, pxx, pxy, pyy, peta, σxx, σxy, σyy, σeta)
         -> (πσ, c_xx, c_xy, c_yy)
 
-For a symmetric, traceless, u-orthogonal π and σ stored as transverse blocks plus
-their η-η entries (π^η_η, σ^η_η):
+For symmetric, traceless, u-orthogonal π and σ, stored as transverse blocks with the entries
+π^η_η and σ^η_η:
 
-    πσ   = π_{μν}σ^{μν}              — both indices lowered by the metric
-    c_ij = π^{(i}_λ σ^{j)λ}           — the symmetrised single contraction
+    πσ   = π_{μν}σ^{μν}              both indices lowered with the metric
+    c_ij = π^{(i}_λ σ^{j)λ}           symmetrised single contraction
 
-Note: not `pxx σxx + 2 pxy σxy + …`: the stored components are contravariant, so lowering
-drags in the τ-rows (fixed by orthogonality) and the naive forms are wrong by O(u²) —
-the error that left Π_Q 3–5 % off in gate Gm1 before these were generated
-symbolically. Used by the charm second moment's class-(iii) coupling and, since
-2026-09-11, by the medium's τ_ππ and λ_Ππ couplings (the 2τ_M π^{λ⟨i}σ^{j⟩}_λ there is
-τ_ππ(c_ij − Δ^{ij}πσ/3) here). Gate Gd3 checks both against brute-force index algebra.
+The products of the stored components alone, `pxx σxx + 2 pxy σxy + …`, are wrong by O(u²). The
+charm second moment uses this and so do the couplings τ_ππ and λ_Ππ of the medium, with
+`π^{λ⟨i}σ^{j⟩}_λ = c_ij − Δ^{ij} πσ/3`.
 """
 @inline function pi_sigma_contractions_2d(ux::Float64, uy::Float64,
                                           pxx::Float64, pxy::Float64, pyy::Float64, peta::Float64,
@@ -211,16 +115,10 @@ end
 """
     rank1_traceless_2d(Ax, Ay, Bx, By, ux, uy, uτ) -> (qxx, qxy, qyy)
 
-Symmetric, traceless, transverse part of `A^{(i}B^{j)}` for two u-orthogonal
-transverse vectors — i.e. `A^{⟨i}B^{j⟩}`.
+`A^{⟨i}B^{j⟩}`, the symmetric traceless transverse part, for two u-orthogonal vectors. Their
+τ-components follow from orthogonality and enter the trace
 
-Both vectors' τ-components follow from u-orthogonality, so lowering an index to
-take the trace brings them in: the Δ-trace is
-
-    tr = [A^xB^x(1+u_y²) + A^yB^y(1+u_x²) − (A^xB^y + A^yB^x)u_xu_y] / (u^τ)²
-
-and not `A^xB^x + A^yB^y`. Generated symbolically; the hand-written version was
-wrong by 2.69x in the φ channel.
+    tr = [A^xB^x(1+u_y²) + A^yB^y(1+u_x²) − (A^xB^y + A^yB^x)u_xu_y] / (u^τ)².
 """
 @inline function rank1_traceless_2d(Ax::Float64, Ay::Float64,
                                     Bx::Float64, By::Float64,
@@ -236,13 +134,9 @@ end
 """
     consistent_m2_source_2d(...) -> (dpxx, dpxy, dpyy, dPiQ, geo)
 
-∂_τ of the transverse second-moment block and the trace, under the consistent
-closure. `pQeta` is not returned: it is redundant and is restored from the
-transverse block by `project_shear_traceless_2d` after the update, exactly as
-the medium shear does.
-
-Gradients are arguments so the caller owns the discretisation and the cross-code
-gate can hand both codes identical data.
+∂_τ of the transverse block and of the trace channel, `-S/(τ_M u^τ)` with `S` the left-hand side
+without the time derivative, and the expansion coefficient `geo = τ_M((5/3)θ + D ln C)`. `pQeta`
+is restored by `project_shear_traceless_2d` after the update. All gradients are arguments.
 """
 @inline function consistent_m2_source_2d(ux::Float64, uy::Float64, uτ::Float64, τ::Float64,
                                          T::Float64, dxT::Float64, dyT::Float64, dtT::Float64,
@@ -261,55 +155,36 @@ gate can hand both codes identical data.
                                          n::Float64, τn::Float64, Ds::Float64,
                                          h::Float64, hp::Float64,
                                          τM::Float64, ηM::Float64, m::Float64;
-                                         terms::Terms2D = Terms2D())
+                                         terms::Terms2D = Terms2D(),
+                                         cf = hq_m2_coeffs_2d(max(T, T_MIN), n, τn, Ds, h, m))
     Tm = max(T, T_MIN)
-    # Five values on every path. This returned four here until 2026-09-10 — a
-    # caller destructuring five would throw, and inference saw a Union. Unreachable
-    # from the solver (it tests τ_M > 0 first), reachable from any harness.
     (τM > 0.0) || return (0.0, 0.0, 0.0, 0.0, 0.0)
     t = terms
 
     ηQ = ηM
     ζQ = (5.0 / 3.0) * ηQ
-    cf = hq_m2_coeffs_2d(Tm, n, τn, Ds, h, m)
 
-    # ── the medium's own shear, at unit viscosity (σ^{μν} itself) ─────────────
-    # ns_shear_target_2d returns -2η σ, so η = -1/2 hands back σ directly. One
-    # implementation of σ for the medium and the charm sector, not two.
+    # σ^{μν} of the medium: ns_shear_target_2d returns -2ησ, so η = -1/2 gives σ.
     σxx, σxy, σyy, σeta = ns_shear_target_2d(ux, uy, uτ, τ, θ, ax, ay,
                                              dxux, dxuy, dyux, dyuy, -0.5)
 
-    # ── the current's shear (generated; see sigma_nu_2d) ─────────────────────
-    # a·ν = a_μ ν^μ. Not `ax νx + ay νy`: both vectors are u-orthogonal, so
-    # lowering the index brings in their τ-components and the contraction picks up
-    # −(a·u)(ν·u)/(u^τ)². Derived symbolically alongside π:σ and the (iii)
-    # coupling — the same lowering error, in the term that dominates the trace
-    # channel's ν dependence.
+    # a·ν = a_μ ν^μ with the τ-components from orthogonality, and the shear of the current.
     aνdot = ax*νx + ay*νy - ((ax*ux + ay*uy)*(νx*ux + νy*uy))/(uτ*uτ)
     sνxx, sνxy, sνyy, _ = sigma_nu_2d(ux, uy, uτ, τ, νx, νy,
                                       dtνx, dxνx, dyνx, dtνy, dxνy, dyνy,
                                       dtux, dxux, dyux, dtuy, dxuy, dyuy)
 
-    # ── scalars shared by both sectors ────────────────────────────────────────
+    # scalars of both channels
     DT   = uτ*dtT + ux*dxT + uy*dyT
     DlnT = DT / Tm
     DlnC = cf.dlnC_dlnT * DlnT
     Dα   = uτ*dtα + ux*dxα + uy*dyα
     geo  = t.m2_expansion ? τM * ((5.0/3.0)*θ + DlnC) : 0.0     # class (iii) expansion
 
-    # π:σ and the symmetrised (iii) contraction π_Q^{(i}_λ σ^{j)λ}, both with the
-    # metric (the τ-rows from orthogonality) — `pi_sigma_contractions_2d` above, shared
-    # with the medium's τ_ππ and λ_Ππ couplings since 2026-09-11 (same expressions,
-    # same order: bit-identical to the inline form it replaced).
+    # π:σ and π_Q^{(i}_λ σ^{j)λ}, with the metric
     πσ, c_xx, c_xy, c_yy = pi_sigma_contractions_2d(ux, uy, pxx, pxy, pyy, peta, σxx, σxy, σyy, σeta)
 
-    # ── class (iv): the rank-1 ν⊗a and ν⊗∇(Th) structures ────────────────────
-    # 2 λ_a a^{⟨i}ν^{j⟩} + (D_s/T) ν^{⟨i}∇^{j⟩}(Th): the symmetric traceless
-    # transverse part of each rank-1 product, built by `rank1_traceless_2d`, which
-    # lowers with the metric and removes the Δ-trace over all three directions.
-    # Doing this by hand — symmetrising as 2A^iB^i on the diagonal and averaging
-    # the trace over the two transverse directions — was wrong by 2.69x in the φ
-    # channel (measured by gate Gm1).
+    # (iv): 2 λ_a a^{⟨i}ν^{j⟩} + (D_s/T) ν^{⟨i}∇^{j⟩}(Th)
     gTx = (h + Tm*hp) * (dxT + ux*DT)          # ∇^{⟨x⟩}(Th)
     gTy = (h + Tm*hp) * (dyT + uy*DT)
     qa_xx, qa_xy, qa_yy = rank1_traceless_2d(ax, ay, νx, νy, ux, uy, uτ)
@@ -319,10 +194,7 @@ gate can hand both codes identical data.
     q_yy = (ia ? 2*cf.λa*qa_yy : 0.0) + (ig ? (Ds/Tm)*qg_yy : 0.0)
     q_xy = (ia ? 2*cf.λa*qa_xy : 0.0) + (ig ? (Ds/Tm)*qg_xy : 0.0)
 
-    # ── the traceless LHS sources, one named term per line ───────────────────
-    # Each term sits behind its `Terms2D` switch as `on ? term : 0.0`, in the
-    # order the expression had before the switches existed, so the all-on
-    # arithmetic is bit-identical. `geo` is already zero when m2_expansion is off.
+    # The traceless sources, one term per line with its `Terms2D` switch.
     i1 = t.m2_nu_gradient; i2 = t.m2_bg_gradu; i3 = t.m2_pi_sigma; i4 = t.m2_PiQ_sigma
     sxx = pxx +                                                   # relaxation
           (i1 ? 2*ηQ*sνxx : 0.0) +                                # (i)   2η_Q σ_(ν)
@@ -346,31 +218,15 @@ gate can hand both codes identical data.
           (i2 ? 2*cf.ηbar*σxy : 0.0) +
           q_xy
 
-    # ── (iii) the vorticity coupling 2τ_M π_Q^{λ⟨μ}ω_λ^{ν⟩} — off by default ─────
+    # (iii) vorticity coupling 2τ_M π_Q^{λ⟨μ}ω_λ^{ν⟩}, off by default
     if t.m2_vorticity
         wxx, wxy, wyy = vorticity_coupling_2d(ux, uy, uτ, τ, pxx, pxy, pyy, peta,
                                               ax, ay, dtux, dtuy, dxux, dxuy, dyux, dyuy)
         sxx += τM*wxx; sxy += τM*wxy; syy += τM*wyy
     end
 
-    # ── the projector on the comoving derivative — added 2026-09-10 ─────────────
-    # The equation's first term is τ_M Δ^{ij}_{αβ} Dπ_Q^{αβ}, and for a symmetric,
-    # traceless, u-orthogonal tensor (u_α Dπ^{αβ} = −π^{αβ}a_α)
-    #     Δ^{ij}_{αβ} Dπ^{αβ} = Dπ^{ij} − u^i c^j − u^j c^i ,   c^j = π^{jβ} a_β ,
-    # exactly as dissipation2d.jl's header derives it for the medium shear, which has
-    # always carried it (`shear_projected_deriv`). This sector integrated plain
-    # τ_M Dπ^{ij}: the correction was missing, moved to the LHS source here with
-    # its minus. It vanishes at rest and is O(τ_M u a) otherwise — measured
-    # 1.6e-4 to 3.4e-3 of the rate at gate Gm1's four states.
-    # Why no gate saw it: Gm1 mapped the 2-D rate onto the 1-D p_l with the
-    # projection held fixed, l_μl_ν ∂_τπ^{μν}; but l depends on u(τ), and
-    # ∂_τ(l l π) − l l ∂_τπ is exactly this term. The mis-mapped gate agreed with
-    # the projector-less code at 1e-15. Gm1 now differentiates the projection
-    # along the trajectory. Fluidum's HQ_2p1d_BG_m2.jl agreed with the old FiVo
-    # rows at 2.2e-16 (gate_2p1d_m2.jl N3), so it lacked the term too — until
-    # 2026-09-11, when it gained the same correction (`projector = true`,
-    # HQ_2p1d_BG_m2.jl). Both codes now carry it and agree at 1.9e-16 on
-    # genuinely 2-D states (gate_2p1d_m2_newterms.jl M1).
+    # The projector on the comoving derivative, Δ^{ij}_{αβ} Dπ^{αβ} = Dπ^{ij} − u^i c^j − u^j c^i
+    # with c^j = π^{jβ} a_β, as for the medium shear (dissipation2d.jl). Zero where u^i = 0.
     if t.m2_projector
         aτ = (ux*ax + uy*ay)/uτ                                   # u·a = 0
         Πq = shear_tensor_contravariant_2d(ux, uy, uτ, τ, pxx, pxy, pyy, peta)
@@ -381,7 +237,7 @@ gate can hand both codes identical data.
         syy -= τM*(2*uy*cy)
     end
 
-    # ── the trace channel (a scalar: same form as 1-D) ───────────────────────
+    # the trace channel
     sB = PiQ +                                                    # relaxation
          (i1 ? ζQ*θν : 0.0) +                                     # (i)   ζ_Q θ_(ν)
          geo*PiQ +                                                # (iii) expansion
@@ -393,12 +249,9 @@ gate can hand both codes identical data.
                                                                   # (iv)  (5D_s/6T) ν·∇(Th)
          (t.m2_bg_Dalpha ? cf.ηbar*Dα : 0.0)                      # (ii)  η̄ Dα
 
-    # ── solve τ_M u^τ ∂_τ X + src = 0 ─────────────────────────────────────────
-    # The fifth value `geo` is returned for callers that want it; the solver no
-    # longer uses it. Each channel is affine in its own field, but the coefficient
-    # is not (1 + geo) — the (iii) coupling is linear in π too (measured 1.6474 vs
-    # 1.4706, 2026-09-09) — so `relax_dissipative_2d!` measures it by one extra
-    # evaluation per channel. (This comment claimed (1 + geo) until 2026-09-10.)
+    # Solve τ_M u^τ ∂_τ X + S = 0. Each channel is affine in its own field. The coefficient is
+    # not (1 + geo), because the σ coupling is linear in π as well, and
+    # `relax_charm_m2_cell_2d!` takes it from one extra evaluation per channel.
     den = τM * uτ
     return (-sxx/den, -sxy/den, -syy/den, -sB/den, geo)
 end
@@ -407,37 +260,15 @@ end
     vorticity_coupling_2d(ux, uy, uτ, τ, pxx, pxy, pyy, peta,
                           ax, ay, dtux, dtuy, dxux, dxuy, dyux, dyuy) -> (Xxx, Xxy, Xyy)
 
-The transverse block of `2 π^{λ⟨μ} ω_λ^{ν⟩}` for a traceless, u-orthogonal `π`
-stored as (pxx, pxy, pyy, peta). Multiply by `τ_M` and add to the LHS source.
+The transverse block of `2 π^{λ⟨μ} ω_λ^{ν⟩}` for a traceless u-orthogonal `π`. Multiply by `τ_M`
+(`τ_π` for the medium) and add it to the left-hand-side source.
 
     ω^{αν} = ½(∇⊥^α u^ν − ∇⊥^ν u^α),   ∇⊥^α u^ν = g^{αα} ∂_α u^ν + u^α a^ν
+    2 π^{λ⟨μ} ω_λ^{ν⟩} = (π g ω) + (π g ω)ᵀ,     (π g ω)^{μν} = π^{μλ} g_{λλ} ω^{λν}
 
-(the derivative index first, as in the derivation's `ω_λ^μ = (∇⊥_λu^μ − ∇⊥^μu_λ)/2`
-and in DNMR's `ω^{μν} = (∇^μu^ν − ∇^νu^μ)/2`). Every η-component of ω vanishes by
-boost invariance, so only the (τ,x,y) block enters, and
-
-    2 π^{λ⟨μ} ω_λ^{ν⟩} = (π g ω) + (π g ω)ᵀ ,     (π g ω)^{μν} = π^{μλ} g_{λλ} ω^{λν} ,
-
-already symmetric, traceless and u-orthogonal (π symmetric, ω antisymmetric,
-both u-orthogonal) — no projection is needed.
-
-Why it is here, and why it is off by default (2026-09-10). The derivation's
-traceless equation (Tex/LangevinPaper1/M2_CONSISTENT_DERIVATION.md §4.1) has this
-term beside the σ coupling. In 1-D it vanishes identically — a radial flow has no
-transverse vorticity — so the 1-D code never needed it, and both 2-D ports (this
-file and Fluidum's `HQ_2p1d_BG_m2.jl`) were written from the 1-D reduction and do
-not have it. The 2.2e-16 cross-code gate cannot see that: the two codes agree on
-the same omission, and the 1-D-limit gates are blind to it by construction.
-Measured size, |ω|/|σ| over cells above T_fo: smooth elliptic IC median 4e-5 at
-τ = 1 → 1e-3 at τ = 3 (max 3e-2); a lumpy event 8e-4 → 7.6e-3 (max 0.12). Small,
-growing with lumpiness and time. It stays off by default so every existing
-number, and parity with Fluidum, is unchanged; `terms = (m2_vorticity = true,)`
-carries it.
-
-Gate Gt4 (test_terms2d.jl): zero in the axisymmetric limit; σ-coupling +
-ω-coupling equals the full contraction `π^{λ⟨μ}∇⊥_λu^{ν⟩}` built by brute-force
-index algebra (which ties this term's sign and normalisation to the σ coupling
-that gate Gm1 already holds at 1e-15); rotational covariance; Δ-tracelessness.
+The derivative index of ω comes first, as in DNMR. Every η-component of ω vanishes by boost
+invariance. The result is symmetric, traceless and u-orthogonal without a projection, and it
+vanishes for a radial flow.
 """
 @inline function vorticity_coupling_2d(ux::Float64, uy::Float64, uτ::Float64, τ::Float64,
                                        pxx::Float64, pxy::Float64, pyy::Float64, peta::Float64,

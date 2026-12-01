@@ -1,35 +1,25 @@
-# ==============================================================================
-# exotic_ic2d.jl — deliberately nasty initial conditions, to find out where the
-# solver stops working rather than to produce physics.
+# scripts/exotic_ic2d.jl: difficult initial conditions, to see where the 2+1D solver stops working.
 #
-#   julia -t auto --project=Julia Julia/FiVoHydro.jl/exotic_ic2d.jl
+#   julia -t auto --project=. scripts/exotic_ic2d.jl
 #
-# Every validated case so far is smooth or nearly so: Bjorken, Gubser, a sound
-# wave, a Glauber ensemble, or a single collision event. These are none of those:
+#   smooth          reference, a smooth profile
+#   noise_10/30/60  white noise on T of 10 / 30 / 60 %, correlated over ~0.5 fm
+#   noise_cell      the same with 30 %, correlated over one cell, which the grid cannot resolve
+#   hotspots        five Gaussians (σ = 0.4 fm) at 3 times the ambient T
+#   ring            cold centre and hot shell at r = 5 fm
+#   binary          two blobs 8 fm apart
+#   filament        a ridge 0.5 fm wide and 12 fm long
 #
-#   smooth          the reference, an ordinary Woods-Saxon-ish blob
-#   noise_10/30/60  multiplicative white noise on T at 10 / 30 / 60%, correlated
-#                   over ~0.5 fm -- local fluctuations at the sub-nucleon scale
-#   noise_cell      the same at 30% but correlated over one cell, i.e. grid-scale
-#                   structure the scheme cannot resolve by construction
-#   hotspots        five sharp Gaussians (sigma = 0.4 fm) at 3x the ambient T
-#   ring            a hollow donut: cold centre, hot shell at r = 5 fm
-#   binary          two well-separated blobs, 8 fm apart
-#   filament        a thin hot ridge, 0.5 fm wide and 12 fm long
-#
-# Reported per case: does it finish, primitive-recovery failures, max|u| above
-# freeze-out, charge conservation, min(P+Pi), and max|pi|/P. A case that finishes
-# with admissible fields is a pass; a case that finishes with max|u| ~ 20 is the
-# silent failure mode that G9 exists to catch.
-# ==============================================================================
+# Printed per case: the recovery failures, max|u| above freeze-out, the charge drift, min(P+Π) and max|π|/P. A run
+# that finishes with max|u| ~ 20 is not admissible.
 using Printf, Random, Statistics, Plots
-const _ROOT = @__DIR__
+const _ROOT = normpath(joinpath(@__DIR__, ".."))
 include(joinpath(_ROOT, "main2D.jl")); using .hydro2d; const H = hydro2d
 const OUT = joinpath(_ROOT, "plots2d"); mkpath(OUT)
 const T_FO = 0.1565
 gr(); default(fontfamily = "sans-serif", grid = false, framestyle = :box)
 
-"""Box-smoothed white noise with correlation length ~ell."""
+"""White noise, box-smoothed to a correlation length ~ell."""
 function noise_field(nx, ny, dx, ell, seed)
     rng = MersenneTwister(seed)
     w = randn(rng, nx, ny)
@@ -48,7 +38,7 @@ function noise_field(nx, ny, dx, ell, seed)
     return s
 end
 
-"""T(x,y) for each exotic case."""
+"""T(x,y) of a case."""
 function tfield(case, xs, ys, dx)
     nx, ny = length(xs), length(ys)
     T = zeros(nx, ny)
@@ -114,10 +104,7 @@ function run_case(case; N = 220, box = 16.0, τf = 8.0, clip = 1.0, Piclip = -1.
         A
     end
     H.rhs_2d!(wk.k, U, g, 0.4, m, wk); T0 = snap(0.4)
-    # Sample along the way and keep the worst value. Reading only the final state
-    # is vacuous for these cases: most have no cell above T_fo left at tau = 8, so
-    # max|u| comes back 0.00 and min(P+Pi) comes back +Inf -- a "pass" with nothing
-    # in it. The stress happens early, when the sharp structure is still there.
+    # The worst value over the run is kept, because at τ = 8 most cases have no cell above T_fo.
     t0 = time(); ok = true; res = nothing; τ = 0.4
     maxu = 0.0; minP = Inf; mpi = 0.0; pf = 0; nhot_peak = 0
     probe!() = begin
@@ -152,7 +139,7 @@ function run_case(case; N = 220, box = 16.0, τf = 8.0, clip = 1.0, Piclip = -1.
     end
     dQ = abs(sum(U[L.iDtau,i] for i in idx) - Q0)/abs(Q0)
     verdict = (maxu < 3 && dQ < 1e-2 && minP > 0 && nhot_peak > 100) ? "OK" :
-              nhot_peak <= 100 ? "(no fireball to test)" : "*** INADMISSIBLE ***"
+              nhot_peak <= 100 ? "(no hot region to test)" : "*** INADMISSIBLE ***"
     @printf("  %-11s %5.1fs | T0 max %.3f | hot cells %6d | pf %7d | worst over the run: max|u| %6.2f  min(P+Pi) %+9.1e  max|pi|/P %7.3f | dQ %8.1e | %s\n",
             case, el, maximum(T0), nhot_peak, pf, maxu, minP, mpi, dQ, verdict)
     return (; case, ok, T0, T1 = snap(τ), maxu, dQ, minP, mpi, pf, el, nbad)
@@ -163,14 +150,12 @@ function main()
              "hotspots","ring","binary","filament"]
     println("### exotic initial conditions — does it run, and does it stay admissible?")
     rs = [run_case(c) for c in cases]
-    # The two that came back inadmissible do so through min(P+Pi) < 0, i.e. the
-    # bulk pressure -- and `Pi_clip_factor` is off by default, exactly as
-    # `pi_clip_factor` was before G9. Does turning it on rescue them?
+    # these two fail through min(P+Π) < 0; `Pi_clip_factor` limits the bulk pressure (off by default)
     println("\n### the two inadmissible cases, with the bulk regulator on")
     for c in ("noise_60", "hotspots")
         run_case(c; Piclip = 1.0)
     end
-    # montage: T at tau0 (top) and tau=8 (bottom)
+    # T at τ0 and at τ = 8
     g = H.make_grid2d(220, 220; xmax = 16.0, ymax = 16.0)
     ng = g.nghost
     xs = [g.xC[ix] for ix in (ng+1):(ng+g.Nx)]; ys = [g.yC[iy] for iy in (ng+1):(ng+g.Ny)]

@@ -1,26 +1,10 @@
 #!/usr/bin/env julia
-# ==============================================================================
-# plot_compare_fluidum_vs_FV_minimal_scaled_n.jl
+# scripts/plot_comparison.jl: overlay of two folders of snapshots (snapshot_tau_*.csv), one from Fluidum and one from FiVoHydro,
+# at selected times.
 #
-# Compare two snapshot folders (same naming: snapshot_tau_*.csv) and overlay both
-# for selected timesteps.
-#
-# IMPORTANT (Fluidum export conventions):
-# - Fluidum's exported "n" is already weighted by (r*τ):  n_export = n_phys * r * τ
-# - Fluidum's exported "Sr" and "E" are NOT FV conserved momentum/energy. They are
-#   the heavy-quark current components already weighted by (r*τ):
-#      Sr_export = J^r * r * τ,   E_export = J^τ * r * τ
-#
-# To compare apples-to-apples, this script:
-#   1) Scales FV density by (r*τ) when plotting :n.
-#   2) Adds derived fields :Jr_w and :Jtau_w (= J^r*r*τ and J^τ*r*τ).
-#      For Fluidum (dataset A) these are taken from columns Sr/E.
-#      For FV (dataset B) these are computed from (n, ur, v, nur).
-#
-# Keeps overlays for:
-#   :T, :n, :alpha, :mu, :ur, :v, :P, :nur,
-#   and visc if present (:Pi, :piEta, :piPhi)
-# ==============================================================================
+# Fluidum exports n·r·τ as "n", and the current components J^r·r·τ and J^τ·r·τ as "Sr" and "E". The script therefore
+# multiplies the FiVoHydro density by r·τ and adds the columns :Jr_w (= J^r·r·τ) and :Jtau_w (= J^τ·r·τ).
+# The plotted fields are OVERLAY_SYMS, as far as both snapshots have them.
 
 using CSV
 using DataFrames
@@ -30,9 +14,7 @@ using LaTeXStrings
 using Printf
 using Logging
 
-# ----------------------------------------------------------------------------
-# USER CONFIG
-# ----------------------------------------------------------------------------
+# --- settings ---
 const DIR_A   = "snapshots/snapshots_ideal_fluidum"
 const DIR_B   = "snapshots/snapshots_ideal_diff_visc_phi"
 const LABEL_A = "fluidum"
@@ -43,32 +25,26 @@ const PAT_B = joinpath(DIR_B, "snapshot_tau_*.csv")
 
 const OUTDIR = "plots_compare_ideal_fluidum_vs_FV"
 
-# Optional: restrict the shown radial range in plots (does not modify data).
-# Set to `nothing` to plot the full range, or e.g. `10.0` for r ∈ [0, 10].
+# Radial range of the plots, `nothing` for the full range. The data are not changed.
 const R_PLOT_MAX = 20
 
-# Grid matching for overlays.
-# To compare point-by-point, resample both datasets onto a shared r-grid.
-# Recommended default: use dataset B's grid (often coarser / smaller rmax).
+# Both data sets are interpolated on the r grid of :A or :B.
 const MATCH_GRID = :B   # :A | :B
 
-# Timesteps to compare (targets). Nearest existing snapshots will be used.
+# Times to compare. The nearest snapshots are used.
 const TAU_TARGETS = [0.4,15.]
-const TAU_TOL = 5e-2  # require |τnear - τtarget| <= tol
+const TAU_TOL = 5e-2  # largest accepted difference to the target
 
-# Diagnostics thresholds (printing only)
+# thresholds of the printed counts
 const DIAG_T_SMALL = 1e-4
 const DIAG_N_SMALL = 1e-20
 
-# Fields to plot
 const OVERLAY_SYMS = Symbol[
     :T, :n, :alpha, :mu, :ur, :v, :P, :nur,
     :Pi, :piEta, :piPhi
 ]
 
-# ----------------------------------------------------------------------------
-# Helpers
-# ----------------------------------------------------------------------------
+# --- helpers ---
 hascol(df::DataFrame, sym::Symbol) = sym in propertynames(df)
 is_meta_file(f::AbstractString) = endswith(f, "_meta.csv")
 
@@ -80,7 +56,7 @@ function _sorted_xy(r::AbstractVector, y::AbstractVector)
 end
 
 function _interp_linear(rsrc::Vector{Float64}, ysrc::Vector{Float64}, rtar::Vector{Float64})
-    # Simple 1D linear interpolation onto rtar; out-of-range -> NaN.
+    # linear interpolation on rtar, NaN outside
     n = length(rsrc)
     out = Vector{Float64}(undef, length(rtar))
     @inbounds for i in eachindex(rtar)
@@ -127,7 +103,6 @@ function extract_tau_from_filename(path::AbstractString)
 end
 
 function normalize_columns!(df::DataFrame)
-    # r
     if !hascol(df, :r)
         for c in (:rC, :rc, :R)
             if hascol(df, c)
@@ -137,7 +112,6 @@ function normalize_columns!(df::DataFrame)
         end
     end
 
-    # tau
     if !hascol(df, :tau)
         if hascol(df, Symbol("τ"))
             df.tau = df[!, Symbol("τ")]
@@ -146,7 +120,7 @@ function normalize_columns!(df::DataFrame)
         end
     end
 
-    # Sr normalization
+    # other names of Sr
     if !hascol(df, :Sr)
         for c in (:S_r, :SrTau, :S, :Srtau)
             if hascol(df, c)
@@ -156,7 +130,7 @@ function normalize_columns!(df::DataFrame)
         end
     end
 
-    # nu_r normalization
+    # other names of nur
     if !hascol(df, :nur)
         for c in (:nu_r, :nur_r, :nuR, :NuR, :nu, :nuRr)
             if hascol(df, c)
@@ -166,7 +140,7 @@ function normalize_columns!(df::DataFrame)
         end
     end
 
-    # visc normalization (aliases -> standard)
+    # other names of the viscous fields
     if !hascol(df, :Pi)
         for c in (:PI, :bulk, :Bulk, :bulkPi, :piBulk)
             if hascol(df, c)
@@ -200,28 +174,20 @@ function normalize_columns!(df::DataFrame)
         end
     end
 
-    # If πϕ missing but πr and πη exist, synthesize traceless πϕ = -πr - πη
+    # π_φ = −π_r − π_η
     if !hascol(df, :piPhi) && hascol(df, :piR) && hascol(df, :piEta)
         df.piPhi = .-(Float64.(df.piR) .+ Float64.(df.piEta))
     end
 
-    # v_r: derive from ur if missing
+    # v from u^r
     if !hascol(df, :v) && hascol(df, :ur)
         ur = Float64.(df.ur)
         df.v = ur ./ sqrt.(1 .+ ur.^2)
     end
 
-    # ----------------------------------------------------------------
-    # Fluidum-style weighted currents:
-    #   Jr_w   = J^r * r * τ
-    #   Jtau_w = J^τ * r * τ
-    #
-    # - For Fluidum snapshots, columns Sr/E already store these.
-    # - For FV snapshots, compute from primitives if possible.
-    #   NOTE: FV snapshot column :nur is stored; for DISS_SIGN=+1, stored==physical.
-    # ----------------------------------------------------------------
+    # Weighted currents Jr_w = J^r·r·τ and Jtau_w = J^τ·r·τ. If the snapshot has Sr and E they are taken from these
+    # columns, which is right for Fluidum only. Otherwise they are computed from n, u^r, v, ν^r.
 
-    # Map Fluidum's Sr/E -> Jr_w/Jtau_w (only if those exist)
     if !hascol(df, :Jr_w) && hascol(df, :Sr)
         df.Jr_w = df[!, :Sr]
     end
@@ -229,9 +195,7 @@ function normalize_columns!(df::DataFrame)
         df.Jtau_w = df[!, :E]
     end
 
-    # FV-derived Jr_w/Jtau_w if we have r,tau,n,ur,v,nur
     if hascol(df, :r) && hascol(df, :tau) && hascol(df, :n) && hascol(df, :ur) && hascol(df, :v) && hascol(df, :nur)
-        # Only compute if they were not already set (avoid clobbering Fluidum's meaning).
         if !hascol(df, :Jr_w) || !hascol(df, :Jtau_w)
             r = Float64.(df.r)
             τ = Float64.(df.tau)
@@ -243,7 +207,7 @@ function normalize_columns!(df::DataFrame)
             uτ = sqrt.(1 .+ ur.^2)
             # J^r = n*ur + ν^r
             Jr = n .* ur .+ nur
-            # ν^τ = v * ν^r ;  J^τ = n*uτ + ν^τ
+            # J^τ = n u^τ + ν^τ with ν^τ = v ν^r
             Jtau = n .* uτ .+ v .* nur
             w = r .* τ
 
@@ -304,10 +268,10 @@ function load_snapshots(pattern::String)
 
     taus = Float64[]
     for f in files
-        # Fast path: most files encode τ in the filename.
+        # most file names contain τ
         τ = extract_tau_from_filename(f)
         if !isfinite(τ)
-            # Fallback: read the file and try to extract τ from columns.
+            # otherwise read it from the columns
             df = normalize_columns!(CSV.read(f, DataFrame))
             τ = try
                 extract_tau_from_df(df; fallback_file=f)
@@ -341,7 +305,7 @@ function find_nearest_snapshot(files::Vector{String}, taus::Vector{Float64}, τt
     return (files[idxg], τnear)
 end
 
-# Diagnostics (printing only)
+# printed diagnostics
 function col_minmax(df::DataFrame, sym::Symbol)
     hascol(df, sym) || return (NaN, NaN)
     x = Float64.(df[!, sym])
@@ -362,7 +326,7 @@ function diag_snapshot(df::DataFrame, τ::Float64; scale_n_by_rτ::Bool=false)
     nurmin, nurmax = col_minmax(df, :nur)
     Srmin, Srmax = col_minmax(df, :Sr)
 
-    # n stats (optionally scaled by r*tau)
+    # n, optionally times r τ
     nmin, nmax = (NaN, NaN)
     n_Tsmall = hascol(df, :T) ? count(t -> isfinite(t) && t < DIAG_T_SMALL, Float64.(df.T)) : 0
     n_nsmall = 0
@@ -394,9 +358,7 @@ function diag_snapshot(df::DataFrame, τ::Float64; scale_n_by_rτ::Bool=false)
              n_Tsmall, n_nsmall)
 end
 
-# ----------------------------------------------------------------------------
-# Main
-# ----------------------------------------------------------------------------
+# --- main ---
 function main()
     Plots.default(
         linewidth  = 2,
@@ -412,7 +374,7 @@ function main()
     println("Found $(length(filesA)) snapshots in $DIR_A")
     println("Found $(length(filesB)) snapshots in $DIR_B")
 
-    # Select nearest pairs for each τ target
+    # nearest pair for each time
     sel = NamedTuple[]
     for τt in TAU_TARGETS
         fA, τA = find_nearest_snapshot(filesA, tausA, τt; tol=TAU_TOL)
@@ -425,7 +387,7 @@ function main()
     end
     isempty(sel) && error("No τ targets matched within TAU_TOL=$(TAU_TOL). Adjust TAU_TOL or TAU_TARGETS.")
 
-    # Cache normalized snapshots for selected pairs to avoid re-reading CSVs for every plotted field.
+    # read the selected snapshots once
     pairs = NamedTuple[]
     for s in sel
         dA = normalize_columns!(CSV.read(s.fA, DataFrame))
@@ -433,7 +395,7 @@ function main()
         push!(pairs, (; s..., dA=dA, dB=dB))
     end
 
-    # Diagnostics
+    # diagnostics
     println("\nDiagnostics (printing only; no masking):")
     @printf("  thresholds: T < %.1e small-count, n < %.1e small-count\n", DIAG_T_SMALL, DIAG_N_SMALL)
     println("  NOTE: Fluidum exports n as n_phys*(r*tau); FV is scaled to match when plotting :n")
@@ -460,7 +422,7 @@ function main()
     end
     println()
 
-    # Overlays for selected fields
+    # overlays
     for sym in OVERLAY_SYMS
         p = plot(
             xlabel = L"r\;[\mathrm{fm}]",
@@ -492,18 +454,15 @@ function main()
             rA = Float64.(dA.r); yA = Float64.(dA[!, sym])
             rB = Float64.(dB.r); yB = Float64.(dB[!, sym])
 
-            # Resample both datasets to the same r-grid (same N and rmax).
+            # common r grid
             rC, yA, yB = _resample_pair(rA, yA, rB, yB)
 
-            # Apply requested scaling only for dataset B density
+            # the Fluidum density contains r τ
             if sym == :n
                 yB = yB .* (rC .* s.τB)
             end
 
-            #if sym == :nur
-            #    yB = -yB /0.1973269804#.* (s.τB) # scale νr by τ only
-            #end 
-            # fluidum dashed
+            # Fluidum dashed
             plot!(p, rC, yA, label=@sprintf("%s τ=%.3f", LABEL_A, s.τA), linestyle=:dash)
             plot!(p, rC, yB, label=@sprintf("%s τ=%.3f", LABEL_B, s.τB))
             any_added = true

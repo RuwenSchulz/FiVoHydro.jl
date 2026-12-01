@@ -1,28 +1,23 @@
 #!/usr/bin/env julia
-# test_is2_drive.jl — regression test for the IS2 diffusion-current drive.
+# test_is2_drive.jl: the diffusion current of the IS2 solver relaxes to its Navier-Stokes value.
 #
-# Guards the path-conservative intra-cell drive term in `_compute_dUdt!` (main2IS2.jl): the HLL
-# face fluctuations use B·(reconstructed face jump), which vanishes for smooth fields, so without
-# the explicit intra-cell B·∂_rU term the diffusion drive κ·∂_rα on the ν^r row is lost and ν^r is
-# driven to ≈0 instead of its Navier–Stokes value.
+# The HLL face fluctuations use the jump of the reconstructed fields, which vanishes for smooth fields. The drive
+# κ ∂_rα of the ν^r row comes from the intra-cell term B·∂_rU in `_compute_dUdt!` (main2IS2.jl).
 #
-# On a static, flow-free, constant-T background (u^r=0 ⟹ no source coupling, no flow shift), the
-# IS2 ν^r equation reduces to  τ_n·∂_τν^r + ν^r = -κ·∂_rα,  whose attractor is the first-order NS
-# current  ν^r_NS = -κ·∂_rα  with  κ = D_sT·n/(T·fmGeV).  We evolve a smooth Gaussian charm blob and
-# require the realized ν^r/n to track -(D_sT/(T·fmGeV))·∂_rα across the bulk (it is ≈0 if the drive
-# term is missing — the regression this test catches).
+# On a static background with constant T the ν^r equation is τ_n ∂_τν^r + ν^r = −κ ∂_rα. A Gaussian charm profile
+# is evolved, and ν^r/n must stay close to −(D_sT/(T·fmGeV)) ∂_rα. Without the intra-cell term it would be ≈ 0.
 #
-#   julia --project=Julia/FiVoHydro.jl Julia/FiVoHydro.jl/test/test_is2_drive.jl
+#   julia --project=. test/test_is2_drive.jl
 
 using Test, JLD2, Dierckx, Printf
 include(joinpath(@__DIR__, "..", "main2IS2.jl"))
 using .hydro_current_IS2
 
-const FMGEV = 1.0 / 0.19733   # GeV·fm
+const FMGEV = 1.0 / 0.19733   # 1/ħc, 1 fm in GeV⁻¹
 const DST   = 0.1163
 const TBG   = 0.30            # constant background temperature [GeV]
 
-# ── build a synthetic constant-T, zero-flow background file ───────────────────
+# background file with constant T and no flow
 function make_bg(path)
     rg = collect(range(0.0, 15.0; length=160))
     tg = collect(range(0.4,  3.0; length=40))
@@ -43,7 +38,7 @@ end
 
     r = Float64.(res["r_grid"]); t = Float64.(res["t_grid"])
     α = Array{Float64}(res["alpha"]); n = Array{Float64}(res["n"]); nur = Array{Float64}(res["nur"])
-    jt = findlast(<=(1.5), t)                              # a late, relaxed snapshot
+    jt = findlast(<=(1.5), t)                              # a late snapshot
     αspl = Spline2D(r, t, α; kx=3, ky=1)
     drα(rr) = (Float64(αspl(rr+0.02, t[jt])) - Float64(αspl(rr-0.02, t[jt]))) / 0.04
     ridx(rr) = argmin(abs.(r .- rr))
@@ -57,8 +52,8 @@ end
         rel      = ratio_fv / ns
         maxabs   = max(maxabs, abs(ratio_fv))
         @printf("  %5.1f | %12.6f %12.6f %9.3f\n", rr, ratio_fv, ns, rel)
-        @test 0.6 < rel < 1.4                              # ν^r tracks NS (≈0 ⟹ drive lost ⟹ FAIL)
+        @test 0.6 < rel < 1.4                              # close to Navier-Stokes
     end
-    @test maxabs > 0.01                                    # hard floor: not the broken ν^r≈0 state
+    @test maxabs > 0.01                                    # clearly not zero
     rm(bg; force=true)
 end

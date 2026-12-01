@@ -1,17 +1,10 @@
-# ==============================================================================
-# test/test_primrec2d.jl
+# test/test_primrec2d.jl: primitive recovery of the 2+1D solver (src2d/primrec2d.jl).
 #
-# Gate: the 2+1D primitive recovery (src2d/primrec2d.jl) inverts the
-# conserved-variable map. prim -> cons -> prim must return the original state.
+# prim -> cons -> prim must return the original state. With π^{xy} ≠ 0 the momentum is not parallel to the flow, so
+# the flow direction is an unknown of the recovery. The test measures this angle. Further tests cover the 1-D
+# limit, vacuum cells and the 2-D copy of the EOS.
 #
-# This is the piece flagged in TWOD_PROGRAM.md §4 as the schedule risk: in 1-D the
-# stored shear makes π^{τr} collinear with u, so the flow direction is fixed by
-# S_r alone; in 2-D with π^{xy} ≠ 0 the momentum is tilted away from the flow and
-# the direction is a genuine unknown. The `shear tilts the flow` testset below
-# measures that tilt, so the hard case is provably exercised rather than assumed.
-#
-# Run: julia --project=Julia/FiVoHydro.jl Julia/FiVoHydro.jl/test/test_primrec2d.jl
-# ==============================================================================
+# Run: julia --project=. test/test_primrec2d.jl
 
 using Printf
 using Random
@@ -24,18 +17,17 @@ const _ROOT = normpath(joinpath(_HERE, ".."))
 include(joinpath(_ROOT, "src", "constants.jl"))
 include(joinpath(_ROOT, "src", "utils.jl"))
 include(joinpath(_ROOT, "src", "eos.jl"))
-include(joinpath(_ROOT, "src", "primitives.jl"))   # dimension-agnostic transport models
+include(joinpath(_ROOT, "src", "primitives.jl"))   # transport models
 include(joinpath(_ROOT, "src2d", "shear2d.jl"))
 include(joinpath(_ROOT, "src2d", "state_layout2d.jl"))
-include(joinpath(_ROOT, "src2d", "terms2d.jl"))       # Terms2D, carried by the model
+include(joinpath(_ROOT, "src2d", "terms2d.jl"))       # Terms2D, part of the model
 include(joinpath(_ROOT, "src2d", "primitives2d.jl"))
-include(joinpath(_ROOT, "src2d", "bessel2d.jl"))      # fast K₂, needed by primrec2d.jl
+include(joinpath(_ROOT, "src2d", "bessel2d.jl"))      # fast K₂, used by primrec2d.jl
 include(joinpath(_ROOT, "src2d", "primrec2d.jl"))
 
 const RNG = MersenneTwister(20260901)
 
-"""Draw a physically sensible cell state. `diss` scales the dissipative fields
-relative to the pressure; 0 gives ideal fluid."""
+"""Random cell state. `diss` scales the dissipative fields relative to the pressure, 0 gives an ideal fluid."""
 function random_state(rng, eos; umax = 1.5, diss = 0.0, Tlo = 0.12, Thi = 0.55)
     T  = Tlo + (Thi - Tlo)*rand(rng)
     φ  = 4.0*(2rand(rng) - 1)
@@ -118,9 +110,7 @@ end
     end
 
     @testset "shear tilts the flow away from the momentum (the 2-D-only hard case)" begin
-        # If S^i stayed parallel to u^i the recovery would be a 1-D problem in
-        # disguise and this suite would prove nothing. Measure the angle between
-        # (S^x,S^y) and (u^x,u^y): with π^{xy} ≠ 0 it must be resolvably non-zero.
+        # angle between (S^x,S^y) and (u^x,u^y) for π^{xy} ≠ 0
         eos = LatticeHRGEOS()
         L = make_layout2d()
         maxtilt = 0.0
@@ -139,13 +129,11 @@ end
             maxtilt = max(maxtilt, acos(cosang))
         end
         @printf("  max |angle(S, u)| = %.4f rad (%.2f deg)\n", maxtilt, rad2deg(maxtilt))
-        @test maxtilt > 1e-3        # the hard case is genuinely exercised
+        @test maxtilt > 1e-3        # S and u are not parallel
     end
 
     @testset "1-D limit: u^y = 0, π^{xy} = 0 keeps the flow on the x-axis" begin
-        # A state with no y-structure must recover u^y = 0 exactly, not merely
-        # to tolerance — otherwise the 2-D solver would break the symmetry of a
-        # symmetric IC through the recovery alone, poisoning gate G4.
+        # a state without y-structure must recover u^y = 0 to round-off
         eos = LatticeHRGEOS()
         L = make_layout2d()
         w = PrimRecWork2D()
@@ -175,7 +163,7 @@ end
         @test !ok
         @test w.last_reason == PRR_VACUUM
         @test isfinite(T) && isfinite(ux) && isfinite(uy)
-        # zero flow, finite energy: must converge with u = 0 exactly
+        # zero flow, finite energy: u = 0
         L = make_layout2d()
         Umat = zeros(nvars(L), 1)
         okf, _ = prim_to_cons_2d!(Umat, 1, 0.30, hq_mass(eos), 0.0, 0.0,
@@ -190,20 +178,18 @@ end
         @test hypot(ux2, uy2) < 1e-12
     end
 
-    # ── the 2-D equation of state (2026-09-11) ───────────────────────────────────
-    # `eos_Pne_2d` is a copy of `eos_Pne`'s arithmetic (src/eos.jl, shared with the
-    # 1-D production solver, is not touched) with a fast K₂ and a T-keyed memo. This
-    # is what keeps the copy honest: if src/eos.jl changes, these fail.
+    # --- the 2-D equation of state ---
+    # `eos_Pne_2d` repeats the arithmetic of `eos_Pne` (src/eos.jl) with a fast K₂ and a cache in T.
     @testset "2-D EOS: fast K₂, the copy of eos_Pne, and the memo" begin
         eos = LatticeHRGEOS()
-        # (a) the vendored Bessel against SpecialFunctions (Amos)
+        # (a) the fast Bessel function against SpecialFunctions
         worst = 0.0
         for x in exp.(range(log(0.1), log(BESSELKX_ASYM_X*0.999); length = 20_000))
             worst = max(worst, abs(safe_besselk2x_2d(x)/SpecialFunctions.besselkx(2, x) - 1))
         end
         @printf("  K₂: max rel diff vs SpecialFunctions over x ∈ [0.1, 1e4] = %.2e\n", worst)
         @test worst < 5e-15
-        # the asymptotic regime (vacuum, floors) is the same code path, bit for bit
+        # for large x (vacuum, floors) the two use the same formula
         @test all(safe_besselk2x_2d(x) == safe_besselkx(2, x) for x in (1e4, 3.7e5, 1.5e20))
         @test safe_besselk2x_2d(0.0) == 0.0 && safe_besselk2x_2d(NaN) == 0.0
 
@@ -225,18 +211,18 @@ end
         @test all(eos_Pe_2d(T, 1.0, eos) === (eos_Pne(T, 1.0, eos)[1], eos_Pne(T, 1.0, eos)[3])
                   for T in (T_MIN, 0.01, 0.2, 0.6, 3.0))
 
-        # (c) the memo returns exactly what the uncached call returns, hits and misses
+        # (c) cached and uncached calls give the same values
         c = EOSCache2D(); nsame = 0; nq = 0
         rng = MersenneTwister(5)
         Ts = [0.12 + 0.5rand(rng) for _ in 1:7]
-        for rep in 1:3, T in Ts, α in (-5.0, -1.0, 2.0)      # 7 distinct T > 4 slots: evictions too
+        for rep in 1:3, T in Ts, α in (-5.0, -1.0, 2.0)      # 7 values of T for 4 slots, so entries are replaced
             nq += 1
             nsame += (eos_Pne_2d(T, hq_mass(eos) + T*α, eos, c) ===
                       eos_Pne_2d(T, hq_mass(eos) + T*α, eos))
         end
         @test nsame == nq
         reset_eos_cache_2d!(c); @test all(isnan, c.T)
-        # a different EOS type never touches the memo
+        # another EOS type does not use the cache
         ceos = ConformalHQEOS()
         @test eos_Pne_2d(0.3, 1.2, ceos, c) === eos_Pne(0.3, 1.2, ceos)
         @printf("  memo: %d/%d cached evaluations bit-identical to uncached\n", nsame, nq)

@@ -1,60 +1,43 @@
-# ==============================================================================
-# plot2d_evolution.jl — T(x,y,τ) and charm n(x,y,τ) on the un-averaged IC.
+# scripts/plot2d_evolution.jl: T(x,y,τ) and charm density n(x,y,τ) of the 2+1D solver from an initial state without azimuthal
+# average, in which T and n have different geometries (entropy and binary collisions).
 #
-#   julia -t auto --project=Julia Julia/FiVoHydro.jl/plot2d_evolution.jl
+#   julia -t auto --project=. scripts/plot2d_evolution.jl [tag]
 #
-# Runs the 2+1D solver from the genuinely non-homogeneous initial condition built
-# by `Julia/Projects/ALICE_IC_Creation/BuildIC2D.jl` — in which the temperature and
-# the charm density carry different geometries (entropy/participants vs binary
-# collisions), so both profiles are non-trivial and neither is slaved to the other.
+# The medium has shear and bulk viscosity (η/s = ζ/s = 0.10). Charm is a tracer (dP/dμ = 0 in `LatticeHRGEOS`) with a
+# first-order diffusion current ν^x, ν^y. `consistent_m2` is off.
 #
-# Configuration, stated explicitly because it is the point of the exercise:
-#   * bulk hydro with shear + bulk viscosity (eta/s = zeta/s = 0.10);
-#   * charm carried as a first-order MIS diffusion current (nu^x, nu^y). The IS2
-#     second-moment charm system does not exist in the 2-D solver at all, so
-#     "second moments" are off by construction, not by a flag;
-#   * no back-reaction of the current on the fluid — automatic here rather than
-#     imposed: `LatticeHRGEOS` has dP/dmu = 0 identically (TWOD_PROGRAM.md §6b), so
-#     the charm sector cannot push on the bulk. Measured, not assumed.
-#
-# Writes PNG + PDF into `plots2d/`.
-# ==============================================================================
+# Writes PNG and PDF files to `plots2d/`.
 
 using Printf
 using Plots
 using Statistics
 
-const _ROOT = @__DIR__
+const _ROOT = normpath(joinpath(@__DIR__, ".."))
 include(joinpath(_ROOT, "main2D.jl"))
 using .hydro2d
 const H = hydro2d
 
-# Which centrality class to run. `BuildIC2D.jl all` writes 00-05, 20-30 and 30-40;
-# the peripheral classes are far more almond-shaped (eps2 0.08 -> ~0.30 on the
-# entropy field), which is the point of running them.
-#   julia -t auto --project=Julia Julia/FiVoHydro.jl/plot2d_evolution.jl 20-30
+# Centrality class (00-05, 20-30, 30-40) or single event (20-30_ev02) as first argument.
 const TAG  = isempty(ARGS) ? "00-05" : ARGS[1]
 const SUF  = TAG == "00-05" ? "" : "_" * TAG
 const IC2D = normpath(joinpath(_ROOT, "..", "Projects", "ALICE_IC_Creation",
                                "PbPb", "data", "ic2d_$(TAG).csv"))
 const OUT  = joinpath(_ROOT, "plots2d")
 const TAUS = [0.4, 1.0, 2.0, 4.0, 6.0, 8.0]
-const T_FO = 0.1565      # freeze-out; above this is what produces observables
+const T_FO = 0.1565      # freeze-out temperature [GeV]
 
 gr()
 default(fontfamily = "sans-serif", grid = false, framestyle = :box)
 
-"""Run and capture (T, n) on the interior grid at each requested proper time."""
+"""Run and store (T, n) on the interior grid at each time."""
 function run_and_capture(; N = 200, box = 16.0)
     g = H.make_grid2d(N, N; xmax = box, ymax = box)
     m = H.build_model_2d(; eos = H.LatticeHRGEOS(),
         enable_shear = true, eta_over_s = 0.10, tauShear_coeff = 0.2, deltaShear_factor = 4/3,
         enable_bulk  = true, zeta_over_s = 0.10, tauPi_coeff = 15.0,
         enable_diff  = true, kappa_coeff = 0.1163, tauN_coeff = 1.0,
-        # Shear regulator. Off by default in the solver (1-D parity); required for
-        # any single-event IC, where hot-spot gradients drive |pi|/P past 1e7 and
-        # the solve loses a third of its charge while still reporting ok = true.
-        # Inert on smooth ICs: it agrees to every printed digit. Gate G9.
+        # Shear regulator, off by default. Single events need it because of their steep hot spots. It has no effect on
+        # smooth initial states.
         pi_clip_factor = 1.0)
     L = m.layout
     U = H.allocate_state(g, m)
@@ -75,19 +58,8 @@ function run_and_capture(; N = 200, box = 16.0)
             i = H.lin(g, ix, iy)
             T[a,b] = exp(work.yT[i]); n[a,b] = work.n[i]
         end
-        # the diffusion current, reported so the run attests that the charge
-        # sector is live rather than merely flagged on: nu = 0 everywhere would
-        # mean enable_diff was cosmetic. It lives in the state, not the work
-        # arrays, and is stored rescaled (`phys_from_stored`).
-        #
-        # |nu|/n is reported both globally and above freeze-out, because the two
-        # differ by an order of magnitude and only the second is an applicability
-        # statement. On all three centrality classes the global figure
-        # crosses 1 (peak 1.25 at tau=1, 20-30%) but every one of those maxima
-        # sits at n ~ 2e-6 fm^-3 and T ~ 0.09-0.12 GeV — five decades below the
-        # peak density and below T_fo, i.e. in the dilute tail that produces no
-        # observables. Above T_fo the ratio peaks at 0.21-0.27 and falls
-        # monotonically to 0.01-0.04 by tau=8.
+        # Diffusion current. |ν|/n is computed over all cells with charm and above T_fo. The former is dominated by
+        # the dilute cold tail, where it can exceed 1, and the latter stays below 0.3.
         numax = 0.0; nurel = 0.0; nurel_fo = 0.0
         for ix in (ng+1):(ng+g.Nx), iy in (ng+1):(ng+g.Ny)
             i = H.lin(g, ix, iy)
@@ -103,7 +75,7 @@ function run_and_capture(; N = 200, box = 16.0)
     end
 
     τ = TAUS[1]
-    H.rhs_2d!(wk.k, U, g, τ, m, wk)          # populate primitives for the τ0 frame
+    H.rhs_2d!(wk.k, U, g, τ, m, wk)          # primitives at τ0
     grab(τ, wk)
     t0 = time(); nsteps = 0
     for τt in TAUS[2:end]
@@ -120,7 +92,7 @@ function run_and_capture(; N = 200, box = 16.0)
     return xs, ys, frames, g
 end
 
-"""Panel of heatmaps, one per proper time, on a shared colour scale."""
+"""Heatmaps, one per time, on a common colour scale."""
 function panel(xs, ys, frames, key, title, cb_label;
                logscale = false, cmap = :inferno, contour_at = nothing)
     vals = [frames[τ][key] for τ in TAUS]
@@ -135,8 +107,7 @@ function panel(xs, ys, frames, key, title, cb_label;
         else
             clims = (0.0, hi)
         end
-        # colourbar on every panel: with it on only some, those panels are shrunk
-        # to make room and the grid no longer reads as a sequence.
+        # colour bar on every panel, so that all have the same size
         p = heatmap(xs, ys, permutedims(A);
                     c = cmap, clims = clims, aspect_ratio = 1,
                     xlims = extrema(xs), ylims = extrema(ys),
@@ -145,7 +116,7 @@ function panel(xs, ys, frames, key, title, cb_label;
                     colorbar = true, colorbar_title = k in (3,6) ? cb_label : "",
                     colorbar_titlefontsize = 8,
                     tickfontsize = 7, guidefontsize = 8)
-        # freeze-out contour: the boundary of the region that produces observables
+        # freeze-out contour
         if contour_at !== nothing
             Traw = frames[τ][key]
             contour!(p, xs, ys, permutedims(Traw); levels = [contour_at],
@@ -158,13 +129,8 @@ function panel(xs, ys, frames, key, title, cb_label;
                 bottom_margin = 4Plots.mm, right_margin = 2Plots.mm)
 end
 
-"""Slices along x and y through the centre — the anisotropy made quantitative.
-
-Colour encodes proper time, line style encodes direction (solid x, dashed y), so
-the legend stays readable with six times. For the charm density the y-range is
-clipped to the fireball: the vacuum floor sits 12 decades below the peak and an
-unclipped log axis shows nothing but that floor.
-"""
+"""Slices along x and y through the centre. The colour gives the time, the line style the direction (solid x, dashed y).
+On a log axis the range is cut at `floor_frac` of the peak, above the vacuum floor."""
 function slices(xs, ys, frames, key, ylab; logy = false, floor_frac = 1e-4)
     ix0 = length(xs) ÷ 2 + 1; iy0 = length(ys) ÷ 2 + 1
     peak = maximum(maximum(frames[τ][key]) for τ in TAUS)
@@ -213,7 +179,7 @@ function main()
         println("  wrote ", joinpath(OUT, name * ".png"))
     end
 
-    # quantify the anisotropy the plots show
+    # anisotropy of the half-widths
     ix0 = length(xs) ÷ 2 + 1; iy0 = length(ys) ÷ 2 + 1
     println("\nhalf-width where the field falls to 1/2 of its central value:")
     @printf("  %6s | %8s %8s %8s | %8s %8s %8s\n", "tau", "T x", "T y", "T y/x", "n x", "n y", "n y/x")

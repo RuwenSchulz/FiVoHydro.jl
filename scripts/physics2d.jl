@@ -1,38 +1,23 @@
-# ==============================================================================
-# physics2d.jl — physical results from the 2+1D solver, with the correctness
-# checks that make them believable.
+# scripts/physics2d.jl: flow, lifetime, entropy and charm number of the 2+1D solver for three centralities and two events.
 #
-#   julia -t auto --project=Julia Julia/FiVoHydro.jl/physics2d.jl
+#   julia -t auto --project=. scripts/physics2d.jl
 #
-# Runs the three centrality classes plus two single events and extracts, as
-# functions of proper time:
+#   v2, v3      momentum anisotropy above freeze-out (harmonics of T^{τi})
+#   ε_p         momentum anisotropy from T^{ij} over the whole plane
+#   <u_T>       radial flow, weighted with the energy
+#   V_fo        transverse area above T_fo
+#   S(τ)        total entropy, τ ∫ s u^τ dx dy, s = (e+P)/T
+#   N_c(τ)      charm number, ∫ D_τ dx dy
 #
-#   v2, v3      momentum anisotropy above freeze-out (harmonics of T^{tau i})
-#   <u_T>       radial flow, energy-weighted
-#   V_fo        transverse area above T_fo  ->  fireball lifetime
-#   S(tau)      total entropy, tau * int s u^tau dx dy, s = (e+P)/T
-#   N_c(tau)    charm number, tau * int D_tau
-#
-# Three of these are correctness tests, not just outputs:
-#
-#   * S(tau) must be non-decreasing. The second law is not imposed anywhere in
-#     the scheme — Israel-Stewart guarantees it in the continuum, a discretisation
-#     need not. Entropy going down would be a hard failure.
-#   * the ideal run must conserve S exactly (up to outflow), so the ideal-vs-
-#     viscous pair separates numerical entropy production from physical.
-#   * N_c must be conserved: charm is a tracer with no source.
-#
-# and one is a physics prediction with a known sign:
-#
-#   * v2 must increase from central to peripheral, following eps2.
+# S(τ) must not decrease, and must be constant in the ideal run up to outflow. N_c must be constant. ε_p must grow from
+# central to peripheral collisions, as ε_2 does.
 #
 # Writes plots2d/physics_*.png|pdf and a table to stdout.
-# ==============================================================================
 
 using Printf, Statistics
 using Plots
 
-const _ROOT = @__DIR__
+const _ROOT = normpath(joinpath(@__DIR__, ".."))
 include(joinpath(_ROOT, "main2D.jl"))
 using .hydro2d
 const H = hydro2d
@@ -44,7 +29,7 @@ const TAUS = [0.4, 0.6, 0.8, 1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9
 
 gr(); default(fontfamily = "sans-serif", grid = false, framestyle = :box)
 
-"""One run; returns the observables sampled on TAUS."""
+"""One run. Returns the observables sampled on TAUS."""
 function evolve(tag; N = 300, box = 18.0, ideal = false, clip = 1.0)
     g = H.make_grid2d(N, N; xmax = box, ymax = box)
     m = ideal ?
@@ -70,19 +55,15 @@ function evolve(tag; N = 300, box = 18.0, ideal = false, clip = 1.0)
         sc2=0.0; ss2=0.0; sc3=0.0; ss3=0.0; sw=0.0
         su=0.0; sE=0.0; area=0.0; Stot=0.0; Ntot=0.0
         ec=0.0; es=0.0; er=0.0
-        # eps_p, the standard momentum anisotropy from the stress tensor over the
-        # whole fireball. The T_fo-restricted v2 below stops being a measurement
-        # once the fireball is nearly gone: at tau = 8 the 30-40% class has 15 fm^2
-        # above T_fo, a handful of cells, and v2 there read 0.95.
+        # ε_p from the stress tensor over the whole plane; v_2 above T_fo is unreliable when few cells are left
         pxx=0.0; pyy=0.0; pxy=0.0
         for (k, i) in enumerate(idx)
             T = exp(wk.yT[i]); e = wk.e[i]; P = wk.P[i]
             ux = wk.ux[i]; uy = wk.uy[i]; uτ = sqrt(1+ux*ux+uy*uy)
-            Ntot += U[L.iDtau, i]      # D_tau = tau J^tau already carries the tau
-            # entropy: s = (e+P)/T for the light sector (charm is a tracer and
-            # must not enter; the -mu n/T piece belongs to the HQ sector alone).
+            Ntot += U[L.iDtau, i]      # D_τ = τ J^τ
+            # entropy of the light sector, s = (e+P)/T; charm is a tracer and does not enter
             T > 1e-3 && (Stot += (e + P)/T * uτ)
-            # spatial eccentricity of the energy density, for reference
+            # spatial eccentricity of the energy density
             r = hypot(xs[k], ys[k])
             if r > 1e-9
                 w = U[L.iE, i]*r^2; φ = atan(ys[k], xs[k])
@@ -112,9 +93,7 @@ function evolve(tag; N = 300, box = 18.0, ideal = false, clip = 1.0)
         push!(uT, sE>0 ? su/sE : 0.0)
         push!(Afo, area*dA)
         push!(Sτ, τ*Stot*dA)
-        # Not tau*Ntot: `iDtau` is tau*J^tau, so an extra factor makes the "drift"
-        # come out at exactly tau_f/tau_0 - 1 = 24.0, which is what the first
-        # version of this script reported as a charm-conservation failure.
+        # no factor τ, because iDtau is τ J^τ
         push!(Nc, Ntot*dA)
         push!(T0, exp(wk.yT[H.lin(g, ng+g.Nx÷2, ng+g.Ny÷2)]))
         push!(eps2, er>0 ? hypot(ec,es)/er : 0.0)
@@ -152,7 +131,7 @@ function main()
              r.tag == "30-40" ? "30-40%" : replace(r.tag, "20-30_ev" => "20-30% ev")
     cols = [:steelblue, :darkorange, :firebrick, :seagreen, :purple]
 
-    # ---- 1. anisotropic flow build-up ----
+    # 1. momentum anisotropy
     p1 = plot(; xlabel = "τ [fm/c]", ylabel = "ε_p  (momentum anisotropy)",
               legend = :bottomright, title = "Elliptic flow builds from spatial eccentricity",
               titlefontsize = 10, size = (700, 470))
@@ -162,7 +141,7 @@ function main()
     end
     plot!(p1, TAUS, ideals[1].epsp; lw = 1.5, c = cols[1], ls = :dot, label = "0-5% ideal")
 
-    # ---- 2. radial flow ----
+    # 2. radial flow
     p2 = plot(; xlabel = "τ [fm/c]", ylabel = "⟨u_T⟩  (energy-weighted, above T_fo)",
               legend = :bottomright, title = "Radial flow", titlefontsize = 10,
               size = (700, 470))
@@ -174,15 +153,15 @@ function main()
               label = lbl(r)*" ideal")
     end
 
-    # ---- 3. fireball size and lifetime ----
+    # 3. area above T_fo
     p3 = plot(; xlabel = "τ [fm/c]", ylabel = "area with T > T_fo  [fm²]",
-              legend = :topright, title = "Fireball lifetime (T_fo = 0.1565 GeV)",
+              legend = :topright, title = "Lifetime (T_fo = 0.1565 GeV)",
               titlefontsize = 10, size = (700, 470))
     for (k, r) in enumerate(runs)
         plot!(p3, TAUS, r.Afo; lw = 2, c = cols[k], label = lbl(r))
     end
 
-    # ---- 4. entropy: the second law, and ideal conservation ----
+    # 4. entropy
     p4 = plot(; xlabel = "τ [fm/c]", ylabel = "S(τ) / S(τ₀)",
               legend = :topleft, title = "Entropy — viscous produces, ideal conserves",
               titlefontsize = 10, size = (700, 470))
@@ -201,7 +180,7 @@ function main()
         println("  wrote ", joinpath(OUT, nm*".png"))
     end
 
-    # ---- the table ----
+    # table
     println("\n", "="^100)
     @printf("%-16s %8s %9s %9s %9s %9s %9s %10s\n",
             "IC", "eps2(0)", "eps_p(4)", "eps_p(8)", "epsp/eps2", "<u_T>(8)", "A_fo(4)", "dNc/Nc")
@@ -212,7 +191,7 @@ function main()
                 r.epsp[13]/max(r.eps2[1],1e-9), r.uT[13], r.Afo[9],
                 (r.Nc[end]-r.Nc[1])/r.Nc[1])
     end
-    println("\nfireball lifetime — last tau at which T(0) > T_fo:")
+    println("\nlifetime, the last tau at which T(0) > T_fo:")
     for r in vcat(runs, evs)
         k = findlast(>(T_FO), r.T0)
         @printf("  %-16s %s\n", lbl(r),

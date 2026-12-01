@@ -1,24 +1,15 @@
-# ==============================================================================
-# test/test_bjorken1d.jl — gates A1/A2: Bjorken flow, 1+1D bulk solver.
+# test/test_bjorken1d.jl: Bjorken flow in the 1+1D bulk solver.
 #
-# A1  Ideal Bjorken
-#     a  conformal, charge-free: T τ^{1/3} = const exactly; the time order of both
-#        integrators (SSPRK2 → 2, SSPRK3 → 3). Known defect, fixed 2026-09-11: SSPRK3 evaluated its last stage at
-#        τ+Δ instead of τ+Δ/2 until 2026-09-11, which made it first order on every
-#        explicitly τ-dependent source; this is the regression test.
-#     b  with a conserved charge (LatticeHRGEOS): n τ conserved to round-off, and
-#        (T, α)(τ) against the independent (e, n) ODE (`bjorken_background`).
-# A2  Viscous Bjorken, the full 0+1D DNMR set (`bjorken_dnmr`), term by term:
-#     shear alone, + δ_ππ, + τ_ππ, bulk alone, + δ_ΠΠ, and the shear–bulk couplings
-#     λ_πΠ, λ_Ππ. Each configuration at three step sizes: the error must fall first
-#     order (the relaxation is operator-split), and its Richardson extrapolation
-#     2q(Δ/2) − q(Δ) must sit on the referee (< 1e-3).
-#     Known defect, fixed 2026-09-11: λ_πΠ and λ_Ππ had DNMR's mostly-minus sign and τ_ππ lacked the −π:σ/3 trace
-#     until 2026-09-11 (default 0, no caller set them); the "sign" rows below fail
-#     on the old code — part (c) records by how much a wrong-sign referee misses.
+# A1  Ideal Bjorken flow
+#     a  conformal, charge-free: T τ^{1/3} = const, and the time order of the integrators (SSPRK2 2, SSPRK3 3).
+#     b  with a conserved charge (LatticeHRGEOS): n τ is conserved to round-off, and (T, α)(τ) is compared with
+#        the (e, n) ODE (`bjorken_background`).
+# A2  Viscous Bjorken flow against the 0+1D DNMR ODEs (`bjorken_dnmr`), term by term:
+#     shear, + δ_ππ, + τ_ππ, bulk, + δ_ΠΠ, and the shear-bulk couplings λ_πΠ, λ_Ππ. Three step sizes are run. The
+#     error must fall with first order (the relaxation is operator-split), and the Richardson extrapolation
+#     2q(Δ/2) − q(Δ) must agree with the reference to 1e-3. Part (c) checks the signs of λ_πΠ and λ_Ππ.
 #
-#   julia --project=Julia/FiVoHydro.jl Julia/FiVoHydro.jl/test/test_bjorken1d.jl
-# ==============================================================================
+#   julia --project=. test/test_bjorken1d.jl
 
 using Printf
 using Test
@@ -32,13 +23,12 @@ const H = hydro
 const NR = 40
 const RMAX = 10.0
 
-"""Mean T, and the conserved quantities, over the interior at the end of a uniform run."""
+"""Centre-of-grid fields at the end of a uniform run, and the non-uniformity of T."""
 function run_uniform(m; T0, α0, τ0, τ1, CFLτ, integrator = :ssprk2)
     g = H.make_grid_1d(NR; rmax = RMAX)
     U = H.allocate_state(g, m)
     H.initialize_uniform!(U, g, m, τ0; T0, alpha0 = α0)
-    # CFL huge: the Bjorken clock CFLτ is the only step limit (a uniform state has no
-    # transverse signal to resolve)
+    # large CFL, so that CFLτ is the only step limit of the uniform state
     res = H.run_sim_1d!(U, g, m; τ0, τfinal = τ1, CFL = 10.0, CFLτ, integrator)
     f = H.fields_1d(g, U, m; τ = res.τ, work = res.work)
     k = length(f.r) ÷ 2
@@ -46,7 +36,6 @@ function run_uniform(m; T0, α0, τ0, τ1, CFLτ, integrator = :ssprk2)
               φ = -f.piEta[k], Π = f.Pi[k], nonunif = (maximum(f.T) - minimum(f.T))/f.T[k])
 end
 
-# ------------------------------------------------------------------------------
 function gate_A1()
     println("\nA1 — ideal Bjorken")
     # a: conformal, charge-free
@@ -76,8 +65,7 @@ function gate_A1()
     return nothing
 end
 
-# ------------------------------------------------------------------------------
-"""One viscous configuration against the DNMR referee at three CFLτ; returns the errors."""
+"""One viscous configuration against the DNMR reference at three CFLτ; returns the errors, order and extrapolation."""
 function viscous_case(label; eos, α0 = -20.0, T0 = 0.45, τ0 = 0.6, τ1 = 3.0, kw_model, kw_ref)
     m = H.build_model_1d(; eos, kw_model...)
     th(T) = (P = H.eos_Pne(T, α0*T, eos); H.local_thermo(T, α0*T, P[2], P[3], P[1], eos))
@@ -103,8 +91,7 @@ function viscous_case(label; eos, α0 = -20.0, T0 = 0.45, τ0 = 0.6, τ1 = 3.0, 
     errs(o) = (e = rel(o.e, eref(τ1), true), φ = rel(o.φ, φref(τ1), m.enable_shear),
                Π = rel(o.Π, Πref(τ1), m.enable_bulk))
     out = map(errs, raw)
-    # the scheme is first order (measured: the `order` column), so the Richardson
-    # extrapolation 2q(Δ/2) − q(Δ) removes the O(Δ) error and leaves the defect
+    # first-order scheme: 2q(Δ/2) − q(Δ) removes the O(Δ) error
     ext = errs((e = 2raw[3].e - raw[2].e, φ = 2raw[3].φ - raw[2].φ, Π = 2raw[3].Π - raw[2].Π))
     worst(o) = max(abs(o.e), abs(o.φ), abs(o.Π))
     p = log2(worst(out[2])/worst(out[3]))
@@ -135,17 +122,16 @@ function gate_A2()
         out, p, ext = viscous_case(label; eos, α0, kw_model = km, kw_ref = kr)
         @test max(abs(out[3].e), abs(out[3].φ), abs(out[3].Π)) < 2.5e-2     # raw, finest step
         @test max(abs(ext.e), abs(ext.φ), abs(ext.Π)) < 1e-3               # extrapolated to Δ → 0
-        @test p > 0.7                   # first order (the split); exactly 1 in the limit
+        @test p > 0.7                   # first order, from the operator split
     end
-    # (c) the sign rows discriminate: the same solve against a referee with the
-    #     coupling's sign flipped (i.e. what the pre-2026-09-11 code integrated)
+    # (c) the same solve against a reference with the opposite sign of the coupling must disagree
     for (label, km, kgood, kbad, key) in
             (("λ_πΠ", (; sh..., bu..., deltaShear_factor = 4/3, lambda_pi_Pi_factor = 6/5),
                       (δππ = 4/3, λπΠ = 6/5), (δππ = 4/3, λπΠ = -6/5), :φ),
              ("λ_Ππ", (; sh..., bu..., deltaShear_factor = 4/3, lambda_Pi_pi_factor = 1.2),
                       (δππ = 4/3, λΠπ = 1.2), (δππ = 4/3, λΠπ = -1.2), :Π))
         _, _, eg = viscous_case("  $label, derived sign"; eos = lat, α0 = -20.0, kw_model = km, kw_ref = kgood)
-        _, _, eb = viscous_case("  $label, flipped sign (old code)"; eos = lat, α0 = -20.0, kw_model = km, kw_ref = kbad)
+        _, _, eb = viscous_case("  $label, flipped sign"; eos = lat, α0 = -20.0, kw_model = km, kw_ref = kbad)
         @test abs(getfield(eb, key)) > 10*abs(getfield(eg, key))
     end
     return nothing

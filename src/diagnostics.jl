@@ -1,9 +1,4 @@
-# ==============================================================================
-# src/diagnostics.jl
-#
-# Diagnostic counters + helpers.
-# Dependency-free (only Base).
-# ==============================================================================
+# src/diagnostics.jl: counters of corrections and failures (depends on Base only)
 
 Base.@kwdef mutable struct DiagCounters
     prim_fail_cells::Int = 0
@@ -17,10 +12,9 @@ Base.@kwdef mutable struct DiagCounters
     v_near_cells::Int = 0
     v_max::Float64 = 0.0
 
-    # ∂_τ u^r gone grid-scale: the short-wavelength instability of the operator-split
-    # NS target (2026-09-13, see relax_dissipative!).  `q_max` is the running maximum of
-    # ‖∇²(∂_τu^r)‖/‖∂_τu^r‖ (0 = smooth, 4 = two-cell zig-zag); `steps` counts relaxation
-    # substeps past the threshold.  A producer that ends with steps > 0 has ringed.
+    # Grid-scale content of ∂_τ u^r (see relax_dissipative!). q_max is the largest
+    # ‖∇²(∂_τu^r)‖/‖∂_τu^r‖ in the hot cells (0 = smooth, 4 = two-cell zig-zag), steps counts the steps
+    # above the threshold.
     dtau_ur_gridscale_steps::Int = 0
     dtau_ur_q_max::Float64 = 0.0
 
@@ -57,7 +51,7 @@ Base.@kwdef mutable struct DiagCounters
     last_mood_stage2_bad::Int = 0
     last_stage_dt_halvings::Int = 0
 
-    # last primitive-recovery failure context (best-effort)
+    # last failure of the primitive recovery
     last_prim_fail_i::Int = 0
     last_prim_fail_tau::Float64 = 0.0
     last_prim_fail_Dtau::Float64 = 0.0

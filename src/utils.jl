@@ -1,16 +1,12 @@
-# =========================
-# src/utils.jl   (step 2)
-# =========================
+# src/utils.jl: small helpers
 
 @inline safe_sqrt(x) = x <= 0 ? 0.0 : sqrt(x)
 @inline clamp(x, a, b) = x < a ? a : (x > b ? b : x)
 @inline isfinite3(a, b, c) = isfinite(a) & isfinite(b) & isfinite(c)
 
-#@inline safe_exp(x::Float64) = exp(clamp(x, LOG_MIN, LOG_MAX))
-
 using SpecialFunctions
 
-# --- slope limiter (MC) + minmod ---
+# --- slope limiters (MC and minmod) ---
 @inline function mc_limiter(a, b)
     if sign(a) != sign(b)
         return 0.0
@@ -23,12 +19,12 @@ end
 
 @inline minmod(a, b) = (sign(a) == sign(b)) ? sign(a) * min(abs(a), abs(b)) : 0.0
 
-# --- smooth taper helper ---
+# --- smooth taper from 0 to 1 ---
 @inline function smoothstep01_5(x)
     x <= 0 ? 0.0 : (x >= 1 ? 1.0 : x^3 * (10 - 15x + 6x^2))
 end
 
-# --- robust 3x3 linear solver (Gaussian elimination with pivoting + scale-aware pivot tol) ---
+# --- 3x3 linear solver: Gaussian elimination with pivoting ---
 @inline function solve3x3_gauss!(δ::Vector{Float64}, J::Matrix{Float64}, F::Vector{Float64}, A::Matrix{Float64})
     @inbounds begin
         # augmented matrix A = [J | -F]
@@ -36,18 +32,17 @@ end
         A[2,1]=J[2,1]; A[2,2]=J[2,2]; A[2,3]=J[2,3]; A[2,4]=-F[2]
         A[3,1]=J[3,1]; A[3,2]=J[3,2]; A[3,3]=J[3,3]; A[3,4]=-F[3]
 
-        # scale-aware pivot tolerance: reject pivots tiny compared to matrix scale
+        # pivots far below the matrix scale are rejected
         smax = 0.0
         for r in 1:3, c in 1:3
             smax = max(smax, abs(A[r,c]))
         end
-        # if J is basically zero, bail
         if !(isfinite(smax)) || smax == 0.0
             return false
         end
-        pivtol = 1e-15 * smax   # conservative; adjust to 1e-12 if needed
+        pivtol = 1e-15 * smax
 
-        # --- pivot in column 1 ---
+        # pivot in column 1
         p1 = 1
         a11 = abs(A[1,1]); a21 = abs(A[2,1]); a31 = abs(A[3,1])
         if a21 > a11; p1 = 2; a11 = a21; end
@@ -70,7 +65,7 @@ end
             A[r,4] -= m*A[1,4]
         end
 
-        # --- pivot in column 2 (rows 2..3) ---
+        # pivot in column 2 (rows 2..3)
         p2 = (abs(A[2,2]) >= abs(A[3,2])) ? 2 : 3
         if abs(A[p2,2]) < pivtol
             return false
@@ -102,6 +97,15 @@ end
     return all(isfinite, δ)
 end
 
+
+"The radial flow u^r of a background that stores the velocity v."
+struct UrFromV{V}
+    v::V
+end
+function (s::UrFromV)(r, τ)
+    v = clamp(Float64(s.v(r, τ)), -0.999999, 0.999999)
+    return v / sqrt(1.0 - v^2 + 1e-12)
+end
 
 @inline function _check_transport_flags!(;
     advect_nur::Bool, relax_advect_nur::Bool,

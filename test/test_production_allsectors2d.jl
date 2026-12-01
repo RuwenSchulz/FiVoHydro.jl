@@ -1,30 +1,12 @@
-# ==============================================================================
-# test/test_production_allsectors2d.jl — gate G5.
+# test/test_production_allsectors2d.jl: the 2+1D solver with shear, bulk and diffusion on the initial profile
+# data/initial_profiles_physical.csv, run to late times at two resolutions.
 #
-# The production initial condition, all four sectors on, run to late proper time,
-# at two resolutions.
+# There is no reference solution. The test checks symmetry, flow, shear and total pressure, charge conservation and
+# the number of recovery failures. These are sensitive to the fluid-vacuum edge, where the charge row
+# n u^τ + ν^τ = J^τ is nearly degenerate (vacuum ramp in transport2d.jl, bound on ν in floors2d.jl), and to the
+# staged fallback of the recovery in primrec2d.jl.
 #
-# This gate exists because the rest of the ladder did not catch D6 or D7. Every
-# other gate runs either a controlled problem (Bjorken, a smooth bump, a uniform
-# state) or a single sector, and both defects needed the real IC, sector
-# interaction and late time simultaneously:
-#
-#   D6  the charge sector at the fluid-vacuum interface: the charge row
-#       `n u^τ + ν^τ = J^τ` is nearly degenerate there, so ν_NS = -κ∇α fed back
-#       into it and diverged. x↔y went to 1.0. Closed by the density-gated vacuum
-#       ramp (transport2d.jl) plus the ν admissibility bound (floors2d.jl).
-#
-#   D7  a charge-row failure discarded the converged hydro block: 68.2%
-#       of all failures had rows 2-4 within tolerance and only row 1 out, and every
-#       one of those cells was reset to vacuum — punching holes in a good T and u
-#       field, which then showed up as max|u| inflating 1.16 -> 3.02 and
-#       max|π^xy| reaching 1.0e+03 by τ=4 at N=300. Closed by the staged fallback
-#       in primrec2d.jl and the bulk positivity guard.
-#
-# The assertions below are on exactly the quantities those two defects moved.
-#
-# Run: julia -t auto --project=Julia/FiVoHydro.jl Julia/FiVoHydro.jl/test/test_production_allsectors2d.jl
-# ==============================================================================
+# Run: julia -t auto --project=. test/test_production_allsectors2d.jl
 
 using Printf
 using Test
@@ -39,8 +21,8 @@ const H = hydro2d
 const IC_CSV = joinpath(_ROOT, "data", "initial_profiles_physical.csv")
 const TAU0   = 0.4
 const RMAX   = 20.0
-const THOT   = 0.05      # measure only where there is fluid
-const T_FO   = 0.1565    # freeze-out; above this is what produces observables
+const THOT   = 0.05      # only cells with fluid
+const T_FO   = 0.1565    # freeze-out temperature [GeV]
 
 function run_production(N, τf)
     itpT, itpF, _, _ = hydro.load_initial_interpolants(IC_CSV;
@@ -82,20 +64,13 @@ function run_production(N, τf)
         Pi = H.phys_from_stored(U[L.iPi, i])
         minPtot = min(minPtot, P + Pi)
         maxu = max(maxu, hypot(res.work.ux[i], res.work.uy[i]))
-        # shear measured relative to the pressure: the absolute scale falls with τ,
-        # so an absolute bound would be met trivially at late times.
+        # relative to the pressure, because both fall with τ
         if P > 0
             pmag = max(abs(H.phys_from_stored(U[L.iPixx,i])),
                        abs(H.phys_from_stored(U[L.iPixy,i])),
                        abs(H.phys_from_stored(U[L.iPiyy,i])))
             maxpi_rel = max(maxpi_rel, pmag/P)
-            # |pi|/P is an applicability statement, not a correctness one, so it is
-            # asserted where observables come from. In the dilute tail a viscous
-            # correction of order the pressure is expected and says nothing about
-            # the scheme; measured globally it crosses 1 as soon as the fluid is
-            # allowed to expand properly (it read 0.947 while the fluid-vacuum face
-            # was still a reflecting wall, 1.007 once that was fixed — the fluid
-            # simply reaches further into the dilute regime now).
+            # tested above freeze-out only; in the dilute tail |π|/P ~ 1 is expected
             exp(res.work.yT[i]) > T_FO && (maxpi_rel_fo = max(maxpi_rel_fo, pmag/P))
         end
     end
@@ -120,29 +95,22 @@ end
 
         @test r.nhot > 10_000
 
-        # x<->y symmetry. The IC is azimuthally symmetric, so any asymmetry is the
-        # scheme's. This is the number that read 1.0 under D6 and 2.2e-2 under D7.
+        # x <-> y symmetry
         @test r.asym < 1e-9
 
-        # Flow must stay physical. D7 inflated this to 4.3 (v = 0.97) by punching
-        # vacuum holes into a converged velocity field.
+        # flow
         @test r.maxu < 3.0
 
-        # Shear relative to the pressure, above freeze-out. D7 drove this through
-        # 1e3 in absolute terms. Asserted in the observable-producing region; see
-        # the note in run_production for why the global figure is reported but not
-        # gated.
+        # shear relative to the pressure, above freeze-out
         @test r.maxpi_rel_fo < 1.0
 
-        # Total pressure must stay positive: bulk+diffusion drove min(P+Pi) to
-        # -2.7e-4 before the positivity guard.
+        # total pressure
         @test r.minPtot > 0.0
 
-        # Charge: outflow boundaries lose some genuinely, but not much.
+        # charge, up to the outflow through the boundary
         @test r.dQ < 1e-3
 
-        # Recovery failures must stay rare. Not zero — the dilute tail legitimately
-        # has cells the EOS cannot represent — but far from the 2.5e4 of D7.
+        # recovery failures are rare; some cells of the dilute tail have no solution
         @test r.res.nprimfail < 5_000
     end
 end

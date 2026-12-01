@@ -1,17 +1,8 @@
 #!/usr/bin/env julia
-# ==============================================================================
-# mainBGonly.jl
-#
-# Background-only (fluid sector) evolution.
-# Identical to main.jl but with the whole charge/current sector removed:
-#   - No baryon diffusion current ν^r
-#   - No conserved charge dynamics (Dtau remains only as a structural zero field)
-#   - A charge-less EOS branch is used so primitive recovery stays well-posed
-#   - enable_diff is always false; all diffusion parameters removed
-#
-# Viscous sector (shear + bulk) is retained.
-# ==============================================================================
-module hydro_bgonly   # renamed from `hydro` 2026-08-21: it shadowed main.jl's module when both were included
+# mainBGonly.jl: the fluid sector of main.jl without the charge current. There is no ν^r, the charge
+# density Dtau is a zero field, and the equation of state carries no charge so that the primitive
+# recovery stays solvable. Shear and bulk are kept.
+module hydro_bgonly   # not `hydro`, so that it can be loaded next to main.jl
 
 using LinearAlgebra
 using Printf
@@ -22,9 +13,7 @@ using Interpolations
 using SpecialFunctions
 using Tables
 
-# ------------------------------------------------------------
-# Load split files
-# ------------------------------------------------------------
+# --- source files ---
 const _SRC = joinpath(@__DIR__, "src")
 include(joinpath(_SRC, "utils.jl"))
 include(joinpath(_SRC, "grid.jl"))
@@ -49,16 +38,8 @@ include(joinpath(_SRC, "mood.jl"))
 
 
 
-# ------------------------------------------------------------
-# Debugging + failure dumps
-# ------------------------------------------------------------
 include(joinpath(_SRC, "debugging.jl"))
 
-# ------------------------------------------------------------
-
-# ------------------------------------------------------------
-# Core numerics (factored out of main)
-# ------------------------------------------------------------
 include(joinpath(_SRC, "boundary_conditions.jl"))
 include(joinpath(_SRC, "fluxes.jl"))
 include(joinpath(_SRC, "reconstruction.jl"))
@@ -69,9 +50,7 @@ include(joinpath(_SRC, "timestepper.jl"))
 
 
 
-# ------------------------------------------------------------
-# dt (CFL + viscous timescale caps — no diffusion)
-# ------------------------------------------------------------
+# --- time step: CFL and relaxation times ---
 
 function compute_dt_from_work(work::Work1D, grid, τ, model; CFL::Float64=0.2, CFLτ::Float64=0.05)
     ng = grid.nghost
@@ -91,7 +70,7 @@ function compute_dt_from_work(work::Work1D, grid, τ, model; CFL::Float64=0.2, C
         a = max(abs(λm), abs(λp))
         amax = max(amax, a)
 
-        # --- viscous timescale caps ---
+        # relaxation times
         if model.enable_shear
             τπ = visc_tauShear(T, μ, work.n[i], work.e[i], work.P[i], model)
             if isfinite(τπ) && τπ > 0
@@ -108,7 +87,6 @@ function compute_dt_from_work(work::Work1D, grid, τ, model; CFL::Float64=0.2, C
 
     dt = min(CFL * grid.dr/(amax + TINY), CFLτ * τ)
 
-    # Viscous relaxation timescale caps (MIS stiffness control)
     if model.enable_shear && isfinite(τπ_min) && model.shear_dt_coeff > 0
         dt = min(dt, model.shear_dt_coeff * τπ_min)
     end
@@ -139,9 +117,7 @@ end
 
 
 
-# ------------------------------------------------------------
-# Dynamic grid expansion (uniform dr, grow rmax by adding cells)
-# ------------------------------------------------------------
+# --- dynamic grid expansion (uniform dr, more cells) ---
 @inline function _tail_expand_trigger(U, grid, model;
                                      tail_cells::Int,
                                      tail_frac::Float64,
@@ -218,7 +194,7 @@ function _conservative_remap_U!(Unew, grid_new::Grid1D, Uold, grid_old::Grid1D, 
     i0_old = ng_old + 1
     iL_old = size(Uold, 2) - ng_old
 
-    # Sweep remap using cylindrical shell areas.
+    # overlaps of the cylindrical shells
     io = i0_old
     rF_old = grid_old.rF
     rF_new = grid_new.rF
@@ -233,7 +209,7 @@ function _conservative_remap_U!(Unew, grid_new::Grid1D, Uold, grid_old::Grid1D, 
 
         sum_w = 0.0
 
-        # Advance old index to first cell that can overlap.
+        # first old cell that can overlap
         while io <= iL_old && max(rF_old[io + 1], 0.0) <= rL_new
             io += 1
         end
@@ -258,7 +234,7 @@ function _conservative_remap_U!(Unew, grid_new::Grid1D, Uold, grid_old::Grid1D, 
             j += 1
         end
 
-        # Fill uncovered fraction with vacuum values for all conserved vars.
+        # vacuum in the part not covered by the old grid
         if sum_w < 1.0
             vac_w = 1.0 - sum_w
             @inbounds begin
@@ -283,9 +259,7 @@ end
 
 
 
-# ------------------------------------------------------------
-# Conserved charge integral (kept for IO compatibility)
-# ------------------------------------------------------------
+# --- charge integral (zero here, kept for the output) ---
 function charge_integral_Dtau(U, grid, model::IdealDiffViscModel)
     L  = layout(model)
     ng = grid.nghost
@@ -301,9 +275,7 @@ function charge_integral_Dtau(U, grid, model::IdealDiffViscModel)
     return Q
 end
 
-# ------------------------------------------------------------
-# Initialization (no charge/current sector)
-# ------------------------------------------------------------
+# --- initial state ---
 function initialize!(U, grid, τ0, model::IdealDiffViscModel;
                      init_csv::Union{Nothing,String}=nothing,
                      fugacity_kind::Symbol = :alpha,
@@ -419,9 +391,7 @@ function initialize!(U, grid, τ0, model::IdealDiffViscModel;
     return nothing
 end
 
-# ------------------------------------------------------------
-# Run (background only — no current sector)
-# ------------------------------------------------------------
+# --- run ---
 function run_sim_bg_only(; outdir::String,
                                 Nr::Int=300, rmax::Float64=20.0,
                                 nghost::Int=3,
@@ -452,7 +422,7 @@ function run_sim_bg_only(; outdir::String,
                                 expand_max_nr::Int=200_000,
                                 expand_max_rmax::Float64=Inf,
                                 expand_cooldown_steps::Int=25,
-                                # initial shrink-to-good range
+                                # cut the grid to the cells that are good at τ0
                                 init_good_range::Bool=true,
                                 init_good_min_cells::Int=32,
                                 init_good_buffer_cells::Int=4,
@@ -468,7 +438,7 @@ function run_sim_bg_only(; outdir::String,
                                 deltaPi_factor::Float64=0.0,
                                 deltaShear_factor::Float64=0.0,
 
-                                # full (2nd-order) relaxation couplings
+                                # second-order couplings
                                 taupi_pi_factor::Float64=0.0,
                                 lambda_Pi_pi_factor::Float64=0.0,
                                 lambda_pi_Pi_factor::Float64=0.0,
@@ -481,13 +451,13 @@ function run_sim_bg_only(; outdir::String,
                                 advect_pi::Bool=false,
                                 relax_advect_pi::Bool=true,
                                 # postprocessing
-                                postprocess::Bool=true,
+                                postprocess::Bool=false,
                                 # EOS choice
                                 eos = ConformalHQEOS(g_eff=40.0, m_hq=1.5, g_hq=0.0))
 
     grid = make_grid(Nr; rmax=rmax, nghost=nghost)
 
-    # No nur in layout — current sector removed
+    # no ν^r in the layout
     layout = StateLayout([:Dtau,:Sr,:E,:Pi,:piR,:piEta]; odd_syms=[:Sr])
 
     shear_model = QGPViscosity(eta_over_s, tauShear_coeff)
@@ -501,7 +471,7 @@ function run_sim_bg_only(; outdir::String,
     )
 
     model  = IdealDiffViscModel(eos, layout, IdealPrimRec(),
-        # charge diffusion — disabled
+        # charge diffusion, off
         false, :alpha, 0.0, 1.0, 0.0,
         0.0, shear_dt_coeff, bulk_dt_coeff, -1.0,
         0.0, 0.0, 0.0, 0.0,
@@ -514,7 +484,6 @@ function run_sim_bg_only(; outdir::String,
         visc_filter_eps, visc_smooth_len,
         Pi_clip_factor, pi_clip_factor,
         advect_Pi, advect_pi,
-        # NEW
         relax_advect_Pi, relax_advect_pi
     )
 
@@ -536,7 +505,7 @@ function run_sim_bg_only(; outdir::String,
     next_dump = τ0
     last_expand_it = -10^9
 
-    # Seed work caches once so dt-from-work is valid at the first step
+    # fill the caches that the first time step reads
     prime_work_from_U!(work, U, grid, τ, model)
 
     if init_good_range
@@ -616,7 +585,6 @@ function run_sim_bg_only(; outdir::String,
             end
         end
 
-        # IMPORTANT: honor run-time CFL values
         Δτ = compute_dt_from_work(work, grid, τ, model; CFL=CFL_run, CFLτ=CFLτ_run)
         if τ + Δτ > τfinal
             Δτ = τfinal - τ
@@ -632,7 +600,7 @@ function run_sim_bg_only(; outdir::String,
         τ += Δused
         it += 1
 
-        # Late-time debugging: track approach to causality limit.
+        # largest velocity and number of cells close to the causal limit
         vmax, vnear = _velocity_stats(work, grid; vnear=0.999)
         diag_add!(diag; vmax=vmax, vnear=vnear)
 
@@ -666,9 +634,9 @@ function run_sim_bg_only(; outdir::String,
     @info "Done BG-ONLY" τ=τ it=it outdir=outdir primfail_total=diag.prim_fail_cells floorE_total=diag.floor_E_cells floorD_total=diag.floor_D_cells nanfix_total=diag.nanfix_cells SrScaled_total=diag.Sr_scaled_cells mood1_total=diag.mood_stage1_bad mood2_total=diag.mood_stage2_bad dt_halvings_total=diag.stage_dt_halvings
 
     if postprocess
-        # Postprocess: write Langevin-style current snapshots + splines (JLD2)
+        # current snapshots and splines (JLD2)
         currents_path = write_hydro_currents_jld2(outdir; outdir=outdir, tag="FiVo_BGonly")
-        plot_splines_dir = normpath(joinpath(@__DIR__, "..", "..", "Julia/Plot", "splines"))
+        plot_splines_dir = default_splines_dir(outdir)
         splines_path  = write_hydro_currents_splines_jld2(
             outdir;
             outdir=plot_splines_dir,
@@ -681,9 +649,7 @@ function run_sim_bg_only(; outdir::String,
     return nothing
 end
 
-# ------------------------------------------------------------
-# Main
-# ------------------------------------------------------------
+# --- command line ---
 function main()
     setup_logger!(level=Logging.Info)
 
@@ -724,7 +690,7 @@ function main()
     Emin = haskey(ENV, "EMIN") ? env_float("EMIN", E_FLOOR) : diag_float("EMIN", E_FLOOR)
     χ = haskey(ENV, "CHI") ? env_float("CHI", χ_SrE) : diag_float("CHI", χ_SrE)
 
-    # Match IC CSV grid by default.
+    # the default grid is that of the CSV
     Nr = haskey(ENV, "NR") ? env_int("NR", -1) : diag_int("NR", -1)
     rmax = haskey(ENV, "RMAX") ? env_float("RMAX", NaN) : diag_float("RMAX", NaN)
     nghost = haskey(ENV, "NGHOST") ? env_int("NGHOST", -1) : diag_int("NGHOST", -1)
@@ -764,7 +730,6 @@ function main()
         nghost = 1
     end
 
-    # CFL defaults (can override via ENV)
     CFL = haskey(ENV, "CFL") ? env_float("CFL", 0.2) : diag_float("CFL", 0.2)
     CFLτ = if haskey(ENV, "CFLTAU")
         parse(Float64, ENV["CFLTAU"])
@@ -783,7 +748,6 @@ function main()
     time_integrator_str = lowercase(haskey(ENV, "TIME_INTEGRATOR") ? env_str("TIME_INTEGRATOR", "ssprk3") : diag_str("TIME_INTEGRATOR", "ssprk3"))
     time_integrator = time_integrator_str == "ssprk2" ? :ssprk2 : :ssprk3
 
-    # No taper + linear interp by default
     taper_width = haskey(ENV, "TAPER_WIDTH") ? env_float("TAPER_WIDTH", 0.0) : diag_float("TAPER_WIDTH", 0.0)
     interp_kind = begin
         interp_s = haskey(ENV, "INTERP") ? env_str("INTERP", "linear") : diag_str("INTERP", "linear")
@@ -797,7 +761,7 @@ function main()
     outdir = haskey(ENV, "HYDRO_OUTDIR") ? env_str("HYDRO_OUTDIR", "") : diag_str("HYDRO_OUTDIR", normpath(joinpath(@__DIR__, "..", "..", "Julia/Plot", "snapshots", "FiVo")))
     outdir = normpath(outdir)
 
-    # Dynamic grid expansion settings
+    # grid expansion
     expand_grid = env_int("EXPAND_GRID", 0) != 0
     expand_factor = env_float("EXPAND_FACTOR", 1.5)
     expand_tail_cells = env_int("EXPAND_TAIL_CELLS", 8)
@@ -811,7 +775,7 @@ function main()
     init_good_min_cells = env_int("INIT_GOOD_MIN_CELLS", 32)
     init_good_buffer_cells = env_int("INIT_GOOD_BUFFER", 4)
 
-    # Viscosity toggles (no current sector — enable_diff is always false)
+    # viscosity switches
     enable_shear = haskey(ENV, "ENABLE_SHEAR") ? (env_int("ENABLE_SHEAR", 0) != 0) : (diag_int("ENABLE_SHEAR", 0) != 0)
     enable_bulk  = haskey(ENV, "ENABLE_BULK")  ? (env_int("ENABLE_BULK", 0) != 0)  : (diag_int("ENABLE_BULK", 0) != 0)
     shear_dt_coeff = haskey(ENV, "SHEAR_DT_COEFF") ? env_float("SHEAR_DT_COEFF", 0.01) : diag_float("SHEAR_DT_COEFF", 0.01)
@@ -917,4 +881,4 @@ if abspath(PROGRAM_FILE) == @__FILE__
     main()
 end
 
-end # module hydro
+end # module hydro_bgonly

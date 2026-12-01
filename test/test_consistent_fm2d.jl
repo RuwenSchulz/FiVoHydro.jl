@@ -1,62 +1,25 @@
-
-# ==============================================================================
-# test/test_consistent_fm2d.jl — gate Gc: the 2-D consistent first moment.
+# test/test_consistent_fm2d.jl: the consistent first moment of the 2+1D solver (src2d/hq_consistent_firstmoment2d.jl).
 #
-#   julia --project=Julia/FiVoHydro.jl Julia/FiVoHydro.jl/test/test_consistent_fm2d.jl
+#   julia --project=. test/test_consistent_fm2d.jl
 #
-# `src2d/hq_consistent_firstmoment2d.jl` is a re-derivation, not a transcription:
-# the 1-D `hq_consistent_extras` is the same covariant object contracted in radial
-# Milne, where distinct terms collapse onto one another (see that file's header).
-# A copy-paste port would be wrong in two specific ways, and this gate is what
-# would catch it.
-#
-# Gc1  the 1-D limit. Take a state with u^y = 0 and ∂_y = 0, so the 2-D geometry
-#      degenerates to the 1-D radial one at a chosen radius r, and require the
-#      2-D source to reproduce `hq_consistent_extras` to round-off. The handling
-#      of the geometric terms is the whole content: they enter once, inside the
-#      full divergence θ, and the wls's separately named "geometric dilution" is
-#      not a second copy to be added on top. The first version of the 2-D file
-#      added it twice and was 2.5-25 % wrong; this gate is what caught it, and
-#      nothing else would have — the bad source is smooth and plausible.
-#
-# Gc2  rotational invariance. The source is a transverse vector, so rotating the
-#      state by an angle must rotate the answer by the same angle. This is what
-#      catches an x/y asymmetry — a dxuy typed where dyux belongs, the kind of
-#      defect the 1-D limit (which has only one transverse direction) is blind to.
-#
-# Gc3  the Bjorken limit. At rest with no gradients θ = u^τ/τ = 1/τ is all that
-#      survives, so the row must reduce to τ_n ν^i/τ — the wls gate WB, one
-#      dimension over.
-#
-# Gc4  zero current + zero gradients ⇒ no source at all, and the flag is inert on
-#      a real solve when the charge sector is off.
-#
-# Gc5  the flag is inert by default: a short 2-D solve with consistent_fm=false
-#      is bit-identical to the same solve on the pre-existing code path.
-#
-# Gc6  `tauN_coeff != 1` is refused with the closure on (it would break the
-#      τ_n = D_s h/T tie the sources rely on) and still allowed with it off.
-#
-# Gc7  the sign, on a solve (2026-09-10). Gc1-Gc4 check the source value at a
-#      fixed state, and the value was right while the solver put it on the wrong
-#      side of the equation for two days (added to the right-hand target instead of
-#      subtracted): every consistent term had the wrong sign, and Gc1-Gc6 all
-#      passed. Gc7 evolves a uniform Bjorken state carrying a uniform ν^x. With no
-#      transverse gradient the row is exactly
+# Gc1  1-D limit. For u^y = 0, ∂_y = 0 the 2-D source equals `hq_consistent_extras` (src/hq_consistent_firstmoment.jl)
+#      to round-off. The geometric terms enter only through the full divergence θ.
+# Gc2  Rotations. The source of a rotated state is the rotated source.
+# Gc3  Bjorken limit. At rest without gradients the source is τ_n ν^i/τ.
+# Gc4  Zero current and zero gradients give a zero source.
+# Gc5  With consistent_fm = false two runs are identical, and consistent_fm = true changes the result.
+# Gc6  `tauN_coeff != 1` is refused with the closure (it would break τ_n = D_s h/T) and allowed without it.
+# Gc7  Sign of the source in a solve. A uniform ν^x on uniform Bjorken flow obeys
 #          τ_n dν/dτ = −(1 + b) ν,     b = τ_n θ + (D_s/T) h′ ∂_τT,   θ = 1/τ,
-#      whose collisionless limit is the Bjorken dilution ∂_τ(τν) = 0. The solver
-#      must follow that ODE (integrated here on the solver's own T(τ) history)
-#      and must not follow the sign-flipped −(1 − b)ν, which is what it did.
-# ==============================================================================
+#      which becomes ∂_τ(τν) = 0 for τ_n → ∞. The solver must follow this ODE, integrated on the solver's
+#      T(τ), and not the one with −(1 − b)ν.
 
 using Printf
 using Test
 
 const _ROOT = normpath(joinpath(@__DIR__, ".."))
 
-# The 1-D reference. Loaded without main.jl (which would define a clashing
-# `hydro` module): the file is a leaf, it defines two @inline functions and needs
-# only what is already in scope here.
+# The 1-D reference, included alone because main.jl would define a second `hydro` module.
 module Ref1D
     import SpecialFunctions
     const T_MIN = 1e-20
@@ -68,25 +31,14 @@ using .hydro2d
 
 const H2 = hydro2d
 
-# ------------------------------------------------------------------------------
-# Gc1 — the 1-D limit
-# ------------------------------------------------------------------------------
+# --- Gc1: the 1-D limit ---
 """
-Evaluate the 2-D source in the axisymmetric limit.
-
-The 1-D state (r, u^r, ∂_r·) is embedded on the +x axis: x = r, u^x = u^r,
-u^y = 0, ∂_x = ∂_r. The one place the embedding is not a relabelling is the
-transverse divergence. In 1-D radial Milne
+The 2-D source in the axisymmetric limit. The 1-D state is put on the +x axis, with x = r, u^x = u^r, u^y = 0,
+∂_x = ∂_r. In 1-D radial Milne coordinates
 
     θ = ∂_τu^τ + ∂_r u^r + u^τ/τ + u^r/r ,
 
-and the u^r/r comes from the φ direction. On the +x axis the corresponding
-Cartesian statement is ∂_y u^y = u^r/r (the flow is radial, so at that point the
-y-derivative of u^y is u^r/r exactly). So the embedding sets
-
-    dyuy = ur/r ,
-
-and with that one substitution the two θ agree term by term.
+and the u^r/r term becomes ∂_y u^y = u^r/r on the axis.
 """
 function twod_in_1d_limit(; τ, r, ur, T, dtT, drT, drur, dtur, n, dn_dT, ν, τn, Ds, h, hp)
     ux = ur; uy = 0.0
@@ -97,7 +49,7 @@ function twod_in_1d_limit(; τ, r, ur, T, dtT, drT, drur, dtur, n, dn_dT, ν, τ
     dxux = drur
     dxuy = 0.0
     dyux = 0.0
-    dyuy = ur/r                     # the φ-direction divergence, see docstring
+    dyuy = ur/r                     # divergence in the φ direction
     # θ = ∂_τu^τ + ∂_xu^x + ∂_yu^y + u^τ/τ
     dtuτ = ur*dtur/uτ
     θ = dtuτ + dxux + dyuy + uτ/τ
@@ -108,8 +60,7 @@ end
 
 function gate_Gc1()
     println("\nGc1 — 1-D limit (u^y = 0, ∂_y = 0) vs src/hq_consistent_firstmoment.jl")
-    # τ_n and h are tied by τ_n = D_s h/T; a test point that violates the tie
-    # compares two different physical systems and tells you nothing.
+    # the test points satisfy τ_n = D_s h/T
     pts = [
         (τ=2.3, r=3.1, ur= 0.42, T=0.31, dtT=-0.055, drT=-0.021, drur= 0.13, dtur= 0.07,
          n=0.9, dn_dT=1.7, ν= 0.031, Ds=0.44, h=2.20, hp=-0.9),
@@ -124,7 +75,7 @@ function gate_Gc1()
     ]
     worst = 0.0
     for p in pts
-        τn = p.Ds*p.h/p.T                      # enforce the tie
+        τn = p.Ds*p.h/p.T                      # τ_n = D_s h/T
         ref = Ref1D.hq_consistent_extras(p.τ, p.r, p.ur, p.T, p.dtT, p.drT, p.drur, p.dtur,
                                          p.n, p.dn_dT, p.ν, τn, p.Ds, p.h, p.hp)
         sx, sy = twod_in_1d_limit(; τ=p.τ, r=p.r, ur=p.ur, T=p.T, dtT=p.dtT, drT=p.drT,
@@ -134,29 +85,25 @@ function gate_Gc1()
         worst = max(worst, rel)
         @printf("  r=%5.2f u^r=%+5.2f  1-D=% .10e  2-D=% .10e  rel=%.2e   s^y=%.1e\n",
                 p.r, p.ur, ref, sx, rel, sy)
-        @test abs(sy) < 1e-14 * max(abs(sx), 1.0)      # u^y = 0 ⇒ no y source
+        @test abs(sy) < 1e-14 * max(abs(sx), 1.0)      # u^y = 0: no y source
     end
     @printf("  worst relative deviation = %.3e\n", worst)
     @test worst < 1e-12
     return worst
 end
 
-# ------------------------------------------------------------------------------
-# Gc2 — rotational invariance
-# ------------------------------------------------------------------------------
+# --- Gc2: rotations ---
 function gate_Gc2()
     println("\nGc2 — rotational invariance of the source vector")
-    # A generic state, then the same state rotated by φ. Under a rotation R, the
-    # velocity and current rotate as vectors and the gradient matrix as
-    # ∂'_i u'^j = R_ik R_jl ∂_k u^l; the source must come back rotated.
+    # Under a rotation R, u and ν rotate as vectors, the gradients as ∂'_i u'^j = R_ik R_jl ∂_k u^l, and the
+    # source must rotate as a vector.
     ux, uy = 0.31, -0.22
     uτ = sqrt(1 + ux^2 + uy^2)
     nux, nuy = 0.017, 0.009
     dxT, dyT = -0.03, 0.012
     G = [0.11 -0.07; 0.05 0.09]        # G[i,j] = ∂_i u^j  (dxux dxuy; dyux dyuy)
     τ, T, dtT, n, dn_dT, τn, Ds, h, hp = 2.0, 0.28, -0.04, 1.1, 2.0, 0.55, 0.35, 2.1, -1.0
-    # θ must be built from the same data so the rotation is consistent:
-    # θ = ∂_τu^τ + tr G + u^τ/τ, and ∂_τu^τ is rotation-invariant.
+    # θ = ∂_τu^τ + tr G + u^τ/τ from the same data; ∂_τu^τ does not change under rotations
     dtuτ = 0.02
     θ = dtuτ + (G[1,1] + G[2,2]) + uτ/τ
     a = [uτ*0.03 + ux*G[1,1] + uy*G[2,1], uτ*0.01 + ux*G[1,2] + uy*G[2,2]]
@@ -184,31 +131,25 @@ function gate_Gc2()
     return worst
 end
 
-# ------------------------------------------------------------------------------
-# Gc3 — the Bjorken limit
-# ------------------------------------------------------------------------------
+# --- Gc3: the Bjorken limit ---
 function gate_Gc3()
     println("\nGc3 — Bjorken limit: at rest with no gradients the source is pure dilution")
-    # The value checked here is the LHS-convention source, +τ_n ν/τ; the solver
-    # subtracts it from the target (Gc7 checks that on a solve).
+    # +τ_n ν/τ is the source on the left-hand side of the equation; the solver subtracts it (Gc7)
     τ, T, n, τn, Ds, h, hp = 3.0, 0.30, 1.0, 0.7, 0.4, 2.2, -1.0
     nux, nuy = 0.02, -0.013
     uτ = 1.0
-    θ = uτ/τ                                   # only the geometric piece survives
+    θ = uτ/τ                                   # only the geometric term is left
     sx, sy = H2.consistent_fm_source_2d(0.0, 0.0, uτ, T, 0.0, 0.0, 0.0, nux, nuy,
                                         n, 0.0, τn, Ds, h, hp,
                                         θ, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    # expected: ν^i τ_n θ = τ_n ν^i/τ at rest (θ = u^τ/τ = 1/τ; the geometric
-    # dilution is this term, it is not added again).
+    # at rest the source is ν^i τ_n θ = τ_n ν^i/τ
     ex, ey = τn*nux/τ, τn*nuy/τ
     @printf("  s = (% .8e, % .8e)   expected (% .8e, % .8e)\n", sx, sy, ex, ey)
     @test isapprox(sx, ex; rtol=1e-13) && isapprox(sy, ey; rtol=1e-13)
     return max(abs(sx-ex), abs(sy-ey))
 end
 
-# ------------------------------------------------------------------------------
-# Gc4 — no current, no gradients, no source
-# ------------------------------------------------------------------------------
+# --- Gc4: no current and no gradients ---
 function gate_Gc4()
     println("\nGc4 — zero current and zero gradients give an identically zero source")
     sx, sy = H2.consistent_fm_source_2d(0.0, 0.0, 1.0, 0.30, 0.0, 0.0, 0.0, 0.0, 0.0,
@@ -219,9 +160,7 @@ function gate_Gc4()
     return 0.0
 end
 
-# ------------------------------------------------------------------------------
-# Gc5 — the flag is inert by default on a real solve
-# ------------------------------------------------------------------------------
+# --- Gc5: the flag ---
 function gate_Gc5()
     println("\nGc5 — consistent_fm=false reproduces the shipped solve bit for bit")
     function run(cfm)
@@ -231,7 +170,7 @@ function gate_Gc5()
                                     consistent_fm=cfm)
         U = H2.allocate_state(g, model)
         H2.initialize_uniform!(U, g, model, 0.4; T0=0.40, alpha0=-4.2)
-        # a transverse gradient, so the charge sector is actually doing something
+        # a transverse gradient of the charge
         ng = g.nghost
         for ix in (ng+1):(ng+g.Nx), iy in (ng+1):(ng+g.Ny)
             i = H2.lin(g, ix, iy)
@@ -242,26 +181,21 @@ function gate_Gc5()
     end
     A = run(false)
     B = run(false)
-    @test A == B                     # the harness itself is deterministic
+    @test A == B                     # the runs are deterministic
     println("  two shipped runs agree bitwise: ", A == B)
     C = run(true)
     d = maximum(abs.(C .- A))
     rel = d / max(maximum(abs.(A)), 1e-300)
     @printf("  consistent_fm=true moves the state by max|Δ| = %.3e (rel %.3e)\n", d, rel)
-    # It must move the answer -- a source that changes nothing is a source that is
-    # not wired in, which is the failure mode this line exists to catch.
+    # with the closure the result must change
     @test d > 0
     return rel
 end
 
-# ------------------------------------------------------------------------------
-# Gc6 — tauN_coeff is refused, not silently run
-# ------------------------------------------------------------------------------
+# --- Gc6: tauN_coeff ---
 function gate_Gc6()
     println("\nGc6 — `tauN_coeff != 1` with the consistent closure is refused")
-    # The closure ties tau_n = Ds*h/T with h in closed form; tauN_coeff rescales
-    # tau_n but not h, so allowing both would put the relaxation time and the
-    # enthalpy inside its own sources on different clocks.
+    # The closure uses τ_n = D_s h/T with h in closed form. tauN_coeff rescales τ_n but not h.
     threw = false
     try
         H2.build_model_2d(; eos=H2.LatticeHRGEOS(), enable_diff=true,
@@ -271,7 +205,7 @@ function gate_Gc6()
         println("  refused: ", first(split(sprint(showerror, err), '\n')))
     end
     @test threw
-    # ... and it is still allowed with the closure off
+    # allowed without the closure
     ok = true
     try
         H2.build_model_2d(; eos=H2.LatticeHRGEOS(), enable_diff=true,
@@ -284,9 +218,7 @@ function gate_Gc6()
     return 0.0
 end
 
-# ------------------------------------------------------------------------------
-# Gc7 — the sign, on a solve
-# ------------------------------------------------------------------------------
+# --- Gc7: the sign in a solve ---
 function gate_Gc7()
     println("\nGc7 — Bjorken: an initial uniform ν^x must decay as τ_n dν/dτ = −(1 + b)ν")
     T0, A0, TAU0, TAU1, DST = 0.40, -4.2, 0.4, 1.2, 0.1163
@@ -308,7 +240,7 @@ function gate_Gc7()
     end
     H2.run_sim_2d!(U, g, m; τ0 = TAU0, τfinal = TAU1, bc = :periodic,
                    on_dump = dump, dump_dt = 0.0, CFLτ = 0.005)
-    # the reference ODE for either sign, backward Euler on the solver's own history
+    # the ODE for either sign, backward Euler on the T(τ) and n(τ) of the solver
     function ode(sgn)
         ν = νs[1]; out = [ν]
         for k in 2:length(ts)

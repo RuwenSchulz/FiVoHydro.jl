@@ -1,16 +1,12 @@
-# ==============================================================================
-# test/test_charge2d.jl — gate G3, the charge/diffusion sector (P3, closes D2).
+# test/test_charge2d.jl: charge and diffusion in the 2+1D solver.
 #
-#   (a) the copied transport coefficients still match src/dissipation.jl
-#   (b) ν_NS reduces exactly to the 1-D production expression when u^y = 0
-#   (c) charge is conserved to round-off with diffusion switched on
-#   (d) diffusion flows down the fugacity gradient and flattens a bump
-#   (e) an azimuthally symmetric IC stays x<->y symmetric to round-off
+#   (a) the coefficients of src2d/transport2d.jl equal those of src/dissipation.jl
+#   (b) ν_NS reduces to the 1-D expression for u^y = 0
+#   (c) charge is conserved to round-off with diffusion
+#   (d) diffusion runs against the fugacity gradient and flattens a bump
+#   (e) an azimuthally symmetric initial state stays symmetric under x <-> y
 #
-# (a) and (b) test the derivation and guard the duplication; (c)-(e) test the code.
-#
-# Run: julia -t auto --project=Julia/FiVoHydro.jl Julia/FiVoHydro.jl/test/test_charge2d.jl
-# ==============================================================================
+# Run: julia -t auto --project=. test/test_charge2d.jl
 
 using Printf
 using Random
@@ -19,7 +15,7 @@ using SpecialFunctions
 
 const _ROOT = normpath(joinpath(@__DIR__, ".."))
 
-# ---- the 1-D chain, for the coefficient comparison in (a) --------------------
+# the 1-D code, for the comparison in (a)
 module OneD
     using SpecialFunctions
     const R = normpath(joinpath(@__DIR__, "..", ".."))
@@ -45,11 +41,9 @@ const H = hydro2d
 
 const RNG = MersenneTwister(20260901)
 
-# ------------------------------------------------------------------------------
 @testset "G3a — copied transport coefficients match src/dissipation.jl" begin
-    # src2d/transport2d.jl duplicates two pure functions because src/dissipation.jl
-    # cannot be included alongside the 2-D module. This gate is what keeps the copy
-    # honest: it fails the moment the original changes.
+    # src2d/transport2d.jl has its own copy of two functions, because src/dissipation.jl cannot be included
+    # next to the 2-D module.
     eos1 = OneD.LatticeHRGEOS()
     eos2 = H.LatticeHRGEOS()
     worst_tau = 0.0; worst_norm = 0.0
@@ -68,11 +62,10 @@ const RNG = MersenneTwister(20260901)
     @test worst_norm == 0.0
 end
 
-# ------------------------------------------------------------------------------
 @testset "G3b — nu_NS reduces to the 1-D production form (closes D2)" begin
     # 1-D:  nu_NS = -kappa[ (u^tau)^2 d_r alpha + u^r u^tau d_tau alpha ]
-    # ours: nu_NS^i = -kappa[ d_i alpha + u^i D alpha ],  D = u^tau d_tau + u^k d_k
-    # With u^y = 0 these are the same expression, via 1 + (u^x)^2 = (u^tau)^2.
+    # 2-D:  nu_NS^i = -kappa[ d_i alpha + u^i D alpha ],  D = u^tau d_tau + u^k d_k
+    # For u^y = 0 these agree, since 1 + (u^x)^2 = (u^tau)^2.
     worst = 0.0; worst_y = 0.0
     for _ in 1:5000
         ux = 2.0*(2rand(RNG)-1)
@@ -82,11 +75,9 @@ end
         κ   = 0.01 + rand(RNG)
 
         nsx, nsy = H.ns_diffusion_target_2d(ux, 0.0, uτ, dxa, 0.0, dta, κ)
-        oned = -κ*((uτ^2)*dxa + ux*uτ*dta)      # written out independently
+        oned = -κ*((uτ^2)*dxa + ux*uτ*dta)      # the 1-D form
 
-        # Scale by the magnitude of the terms, not by the result. The two terms
-        # can cancel to near zero, and a relative measure against the cancelled
-        # sum reports the cancellation rather than the disagreement.
+        # relative to the size of the terms, because they can cancel
         scale = κ*((uτ^2)*abs(dxa) + abs(ux*uτ*dta))
         worst   = max(worst, abs(nsx - oned)/max(scale, 1e-30))
         worst_y = max(worst_y, abs(nsy))
@@ -97,11 +88,9 @@ end
     @test worst_y == 0.0
 end
 
-# ------------------------------------------------------------------------------
-# Runs with the charge sector live.
-# ------------------------------------------------------------------------------
+# --- Runs with charge ---
 
-"""Gaussian fugacity bump on a uniform-T background, well inside the box."""
+"""Gaussian fugacity bump on a uniform-T background inside the box, evolved from τ0 to τf."""
 function run_bump(; Nx = 48, Ny = 48, box = 8.0, τ0 = 0.6, τf = 2.0,
                     T0 = 0.40, a0 = -4.5, da = 1.5, w = 2.0,
                     DsT = 0.1163, enable_diff = true, CFLτ = 0.01, bc = :outflow)
@@ -135,14 +124,9 @@ function run_bump(; Nx = 48, Ny = 48, box = 8.0, τ0 = 0.6, τf = 2.0,
 end
 
 @testset "G3c — charge conservation with diffusion on" begin
-    # tau*J^tau summed over the interior is the total charge, and the Dtau source
-    # is identically zero, so the flux divergence telescopes: any drift must be
-    # flux through the boundary. The decisive test is therefore a closed domain.
-    #
-    # With outflow boundaries the state is not compactly supported — the charm
-    # background n(T, alpha0) fills the whole box, so charge genuinely leaves and a
-    # drift is physical, not a scheme error. Both numbers are reported so the
-    # distinction is on the record rather than asserted.
+    # τJ^τ summed over the interior is the total charge. It has no source, so it changes only through the
+    # boundary, and the conservation test uses periodic boundaries. With outflow boundaries charge leaves the
+    # box, because n(T, α0) fills it.
     per = run_bump(; bc = :periodic)
     out = run_bump(; bc = :outflow)
     dper = abs(per.Q1 - per.Q0)/abs(per.Q0)
@@ -161,7 +145,7 @@ end
     g = on.g; L = on.L; ng = g.nghost
     ic = H.lin(g, ng + g.Nx÷2, ng + g.Ny÷2)
 
-    # peak charge density must fall further with diffusion than without
+    # the peak charge density must fall further with diffusion
     peak_on  = on.U[L.iDtau, ic]
     peak_off = off.U[L.iDtau, ic]
     @printf("  central tau*J^tau:  diffusion off %.6e   on %.6e   ratio %.5f\n",
@@ -184,9 +168,7 @@ end
 end
 
 @testset "G3e — azimuthally symmetric IC stays x<->y symmetric" begin
-    # The IC depends only on r, so the state must be invariant under x <-> y at
-    # every time. This is the small-scale rehearsal for gate G4: any asymmetry
-    # here is the scheme's, since the physics has none.
+    # The initial state depends only on r, so the fields must stay invariant under x <-> y.
     r = run_bump()
     g = r.g; L = r.L; U = r.U; ng = g.nghost
     worst = 0.0

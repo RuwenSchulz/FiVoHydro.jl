@@ -1,4 +1,6 @@
 #!/usr/bin/env julia
+# Evolution of the charm current J^μ = n u^μ + ν^μ with the MIS equation of ν^r on a given background T(τ, r),
+# u^r(τ, r), in boost-invariant radial Milne coordinates. `main()` reads its settings from the environment.
 module hydro_current
 
 using LinearAlgebra
@@ -41,9 +43,7 @@ struct CurrentWorkspace1D
     q_old::Vector{Float64}
     nu_old::Vector{Float64}
     nu_slope::Vector{Float64}
-    # Self-consistent fugacity field (coupled α–ν mode): α recovered from the
-    # evolved charm density each step, its r-slope, and its previous-step value
-    # for ∂τα.  Unused when couple_alpha=false (background-α mode).
+    # fields of the coupled mode: α from the evolved density, its r-slope, and α of the previous step for ∂_τα
     alpha::Vector{Float64}
     alpha_old::Vector{Float64}
     alpha_slope::Vector{Float64}
@@ -198,7 +198,7 @@ end
 end
 
 @inline function diff_kappa_bg(T::Float64, α::Float64, nbg::Float64, DsT::Float64, eos::LatticeHRGEOS)
-    # Match Fluidum's `diffusion_hadron(T, α, x::Heavy_Quark, y::HQdiffusion)`.
+    # κ = D_s n, as Fluidum's `diffusion_hadron`
     return DsT / max(T, T_MIN) * _fluidum_single_hadron_normalization(T, α, eos) / fmGeV
 end
 
@@ -207,17 +207,8 @@ end
 end
 
 @inline function diff_tauN_bg(T::Float64, α::Float64, DsT::Float64, eos::LatticeHRGEOS)
-    # Match Fluidum's `τ_diffusion_hadron(T, α, x::Heavy_Quark, y::HQdiffusion)`
-    # with `tauD = 1` for the single-species Boltzmann approximation used here.
-    #
-    # τ_n = D_s I_31/(T P_0) is a ratio of equilibrium moments, so the degeneracy must
-    # cancel: τ_n = D_s z K₃(z)/K₂(z), independent of g_hq.  Fluidum's hadron-sum form
-    # gets this for free because its numerator and its `normalization` both carry the
-    # per-species factors (and its pseudoscalar D mesons have Degeneracy=1).  The
-    # single-species port below divides by `_fluidum_single_hadron_normalization`, which
-    # does carry `eos.g_hq` (= 6) — so `tauq` must carry it too, otherwise τ_n comes out
-    # a factor g_hq too small.  (2026-07-16: it did; τ_n was 6× short of the matched
-    # `LangevInMedium.tau_n_main3` at every T.  See DERIVATION_CHECK.md finding F2.)
+    # τ_n = D_s I₃₁/(T P₀) = D_s z K₃/K₂. The degeneracy cancels, so `tauq` carries the g_hq that the normalization
+    # contains.
     Tm = max(T, T_MIN)
     m = hq_mass(eos)
     z = m / Tm
@@ -247,9 +238,9 @@ end
     z = m / Tm
     z <= 0.0 && return 0.0
 
-    if z > 50.0
-        τ_GeVinv = (DsT / 48.0) * (m^2 / (Tm^2 + 1e-10))
-        return min(τ_GeVinv / fmGeV, 1e20)
+    if z > 50.0                      # the combination below cancels at large z, where it equals 48 K₃/z²
+        K2a = safe_besselkx(2, z); K3a = safe_besselkx(3, z)
+        return min(DsT * z * (K2a > 0.0 ? K3a / K2a : 1.0) / Tm / fmGeV, 1e20)
     end
 
     K1x = SpecialFunctions.besselkx(1, z)
@@ -273,7 +264,7 @@ end
 end
 
 @inline function diff_sigmaT_bg(T::Float64, α::Float64, nbg::Float64, DsT::Float64, eos)
-    # σ_T = κ_n z K₃(z)/K₂(z) — Soret coefficient (FP_Hydro_matching eq:BDNK_coeffs)
+    # σ_T = κ z K₃(z)/K₂(z), the coefficient of ∇T/T
     Tm = max(T, T_MIN)
     m = hq_mass(eos)
     z = m / Tm
@@ -285,35 +276,18 @@ end
 end
 
 @inline function diff_sigmaa_bg(T::Float64, α::Float64, nbg::Float64, DsT::Float64, eos)
-    # σ_a = -σ_T = -κ_n z K₃(z)/K₂(z) = -n τ_n — the acceleration (inertial-lag) coefficient.
-    #
-    # Corrected 2026-08-29. This returned `-κ/T` until that date, transcribed from
-    # FP_Hydro_matching eq:BDNK_coeffs, whose eq:CE_LHS drops a factor E from the
-    # acceleration term of the Chapman–Enskog vector source. Recomputing the streaming
-    # term gives   k^<μ>( ∇_μα + (E/T)[∇_μ lnT ∓ u̇_μ] ),  so u̇ carries the same moment
-    # weight E/T as ∇lnT and the two coefficients are tied: |σ_a| = |σ_T| = n τ_n.
-    # Three independent confirmations:
-    #   (i)   -κ/T is not dimensionally commensurate with σ_α = κ_n;
-    #   (ii)  Tolman–Ehrenfest: ∇lnT ∓ u̇ is the combination that vanishes in global
-    #         equilibrium, so a hydrostatic medium must carry no diffusion current.
-    #         With -κ/T it carries one, ~53% of either term on a u^r ≲ 1.2 background;
-    #   (iii) AttractorHydro App. app:overdamped derives the inertial channel
-    #         independently, from the Smoluchowski limit, and gets exactly -n τ_n a^r.
-    # Symbolic proof + three negative gates: Julia/tools/derive_bdnk_frame_coeffs.wl (19/19).
-    # Numerical gate: test/test_bdnk_frame_coeffs.jl. It fails on the old form, and it needs
-    # a background with u^r ≠ 0 and ∂_rT ≠ 0 — which is exactly why nothing caught this:
-    # both shipped BDNK backgrounds have neither (FiVoBenchmark/CAUSAL_HYDRO_AUDIT.md, B-4),
-    # and in the probe limit σ_T and σ_a do not enter ModePaper1's eigenproblem either.
+    # σ_a = −σ_T = −n τ_n, the coefficient of the acceleration. The streaming term of the Chapman–Enskog expansion is
+    # k^⟨μ⟩(∇_μα + (E/T)[∇_μ ln T ∓ u̇_μ]), so ∇ ln T and u̇ carry the same weight. Their combination vanishes in
+    # global equilibrium, where a hydrostatic medium has no diffusion current.
     return -diff_sigmaT_bg(T, α, nbg, DsT, eos)
 end
 
-# Charm number density n(T,α) consistent with the diffusion coefficients above
-# (for the lattice HRG, n(T,α)=n_th(T)·e^α with n_th=_fluidum_single_hadron_normalization).
+# Charm density n(T, α) consistent with κ and τ_n above.
 @inline _charm_n_density(T::Float64, α::Float64, eos::LatticeHRGEOS) =
     _fluidum_single_hadron_normalization(T, α, eos)
 @inline _charm_n_density(T::Float64, α::Float64, eos) = eos_Pne(T, α * T, eos)[2]
 
-# Invert n → α at fixed T:  α = log(n / n_th(T)).  Self-consistent with κ and τ_n.
+# α = log(n/n_th(T)) at fixed T.
 @inline function _alpha_from_n(n::Float64, T::Float64, eos)
     n_th = _charm_n_density(T, 0.0, eos)
     return log(max(n, 1e-12 * max(n_th, TINY)) / max(n_th, TINY))
@@ -349,10 +323,8 @@ end
     return slopes[i]
 end
 
-# Coupled α–ν mode: recover the fugacity field α from the evolved charm density
-# (n from q=r·Jτ and ν_r) on the fixed (T,u^r) background, and its limited r-slope.
-# ∂τα is taken as (α - α_old)/dt by the caller.  This closes the n↔α↔ν loop so the
-# diffusion current is driven by the self-consistent ∇α, not a frozen background α.
+# Coupled mode: the fugacity α from the evolved charm density (n from q = r J^τ and ν^r) and its limited r-slope. The
+# caller takes ∂_τα as (α − α_old)/dt.
 function compute_alpha_field!(ws::CurrentWorkspace1D, q::Vector{Float64}, nu_r::Vector{Float64},
                               τ::Float64, grid::CurrentGrid1D, bg::BackgroundFields;
                               T_floor::Float64, T_freeze::Float64, eos)
@@ -361,8 +333,7 @@ function compute_alpha_field!(ws::CurrentWorkspace1D, q::Vector{Float64}, nu_r::
         r = grid.r[i]
         Tbg = T_bg(bg, τ, r)
         if Tbg < T_freeze
-            # Frozen-out tail (no medium below T_fo): carry the last active α with
-            # zero gradient so it does not drive a spurious diffusion current.
+            # below T_freeze: continue the last α, whose zero gradient drives no current
             ws.alpha[i] = i > 1 ? ws.alpha[i - 1] : 0.0
             continue
         end
@@ -400,7 +371,9 @@ function build_adv_flux!(flux_adv::Vector{Float64}, q::Vector{Float64}, τ::Floa
     return nothing
 end
 
-function build_q_flux!(flux_q::Vector{Float64}, q::Vector{Float64}, nu_r::Vector{Float64}, τ::Float64, grid::CurrentGrid1D, bg::BackgroundFields)
+# `centered`: ν^r at a face is the mean of its two cells. With a coupled α this has to match the centred ∂_rα of the ν^r
+# equation, otherwise the pair has growing modes on fine grids. Without the coupling the upwind cell is used.
+function build_q_flux!(flux_q::Vector{Float64}, q::Vector{Float64}, nu_r::Vector{Float64}, τ::Float64, grid::CurrentGrid1D, bg::BackgroundFields; centered::Bool=false)
     Nr = length(grid.r)
     flux_q[1] = 0.0
 
@@ -416,6 +389,7 @@ function build_q_flux!(flux_q::Vector{Float64}, q::Vector{Float64}, nu_r::Vector
             Jtau_up = q[i] / max(grid.r[i], 1e-12)
             nu_up = nu_r[i]
         end
+        centered && (nu_up = 0.5 * (nu_r[i - 1] + nu_r[i]))
         Jr_face = vface * Jtau_up + nu_up / (uτface^2)
         flux_q[i] = rface * Jr_face
     end
@@ -462,7 +436,7 @@ function enforce_regularity_bc!(q::Vector{Float64}, nu_r::Vector{Float64}, grid:
         q[1] = 0.0
         nu_r[1] = 0.0
     end
-    # Outer boundary: keep last cell unchanged.
+    # the last cell is left unchanged
     return nothing
 end
 
@@ -480,10 +454,9 @@ function step_system_current_only!(
     couple_alpha::Bool=false,
     T_freeze::Float64=0.0,
 )
-    build_q_flux!(ws.flux_q, q, nu_r, τ, grid, bg)
+    build_q_flux!(ws.flux_q, q, nu_r, τ, grid, bg; centered=couple_alpha)
     transport_update_q!(q, τ, dt, grid, ws)
-    # Coupled mode: refresh α from the just-updated charm density before the ν step,
-    # then advance α_old for the next step's ∂τα.
+    # coupled mode: α from the updated density before the ν^r step
     couple_alpha && compute_alpha_field!(ws, q, nu_r, τ, grid, bg; T_floor=T_floor, T_freeze=T_freeze, eos=eos)
     step_nur_expanded!(nu_r, τ, dt, grid, ws, bg; DsT=DsT, T_floor=T_floor, eos=eos, couple_alpha=couple_alpha, T_freeze=T_freeze)
     couple_alpha && (ws.alpha_old .= ws.alpha)
@@ -498,14 +471,13 @@ function step_nur_expanded!(nu_r::Vector{Float64}, τ::Float64, dt::Float64, gri
 
     @inbounds for i in 1:Nr
         r = grid.r[i]
-        # Below freeze-out the charm has decoupled: no thermal diffusion current.
+        # no diffusion current below T_freeze
         if couple_alpha && T_bg(bg, τ, r) < T_freeze
             nu_r[i] = 0.0
             continue
         end
         T = max(T_bg(bg, τ, r), T_floor)
-        # Coupled mode: α (and ∂rα, ∂τα) from the self-consistent evolved field;
-        # background mode: α frozen to the input background spline.
+        # α from the evolved field (coupled) or from the background
         α = couple_alpha ? ws.alpha[i] : alpha_bg(bg, τ, r)
         μ = α * T
         nbg = bg.n_spline === nothing ? eos_Pne(T, μ, eos)[2] : _eval_spline_clamped(bg.n_spline, r, τ, bg.r_grid, bg.t_grid)
@@ -530,9 +502,9 @@ function step_nur_expanded!(nu_r::Vector{Float64}, τ::Float64, dt::Float64, gri
             dν_dr = limited_upwind_gradient(ws.nu_old, ws.nu_slope, grid.r, i, ur)
         end
 
-        # Expanded fixed-background MIS equation for νr:
-        #   τn[uτ ∂τ νr + ur ∂r νr - (ur/uτ^2) νr ∂τ ur - (ur²/uτ²) νr ∂r ur]
-        #   + νr + κ[ur uτ ∂τ α + uτ² ∂r α] = 0.
+        # MIS equation of ν^r:
+        #   τ_n [u^τ ∂_τν^r + u^r ∂_rν^r − (u^r/u^τ²) ν^r ∂_τu^r − (u^r²/u^τ²) ν^r ∂_ru^r]
+        #   + ν^r + κ [u^r u^τ ∂_τα + u^τ² ∂_rα] = 0
         coeff = 1.0 - τn * ((ur / (uτ^2)) * dtur + (ur^2 / (uτ^2)) * drur)
         A = τn * uτ / dt
         denom = max(A + coeff, 1e-12)
@@ -575,7 +547,7 @@ function solve_current_only(
     next_dump = τ0
     ws = CurrentWorkspace1D(grid)
 
-    # Seed the coupled fugacity field from the IC so the first step's ∂τα is well defined.
+    # α at τ0, so that the first ∂_τα is defined
     if couple_alpha
         compute_alpha_field!(ws, q, nu_r, τ0, grid, bg; T_floor=T_floor, T_freeze=T_freeze, eos=eos)
         ws.alpha_old .= ws.alpha
@@ -588,6 +560,17 @@ function solve_current_only(
     while τ < τf - 1e-12
         vmax = maximum(abs.(v_bg.(Ref(bg), Ref(τ), grid.rF[2:end])))
         λmax = max(vmax, 1e-8)
+        if couple_alpha                  # the coupled pair (α, ν^r) carries a wave with speed √(κ/(n τ_n)) in the rest frame
+            for (i, r) in enumerate(grid.r)
+                T = max(T_bg(bg, τ, r), T_floor)
+                T < T_freeze && continue
+                n = eos_Pne(T, ws.alpha[i] * T, eos)[2]
+                c2 = diff_kappa_bg(T, ws.alpha[i], n, DsT, eos) / max(n * diff_tauN_bg(T, ws.alpha[i], DsT, eos), 1e-300)
+                c = isfinite(c2) ? sqrt(clamp(c2, 0.0, 1.0)) : 0.0
+                v = abs(v_bg(bg, τ, r))
+                λmax = max(λmax, (v + c) / (1 + v * c))
+            end
+        end
         dt_adv = CFL * minimum(grid.dr) / λmax
         dt_tau = CFLτ * τ
         Δτ = min(dt_adv, dt_tau)
@@ -674,7 +657,8 @@ function initial_current_from_csv(init_csv::AbstractString, grid::CurrentGrid1D,
     return q0, nu0
 end
 
-function reconstruct_snapshot(q::Vector{Float64}, nu_r::Vector{Float64}, τ::Float64, grid::CurrentGrid1D, bg::BackgroundFields; DsT::Float64, T_floor::Float64, eos)
+# `couple_alpha`: α follows from the evolved density, as in the coupled solve. Otherwise it is the background's.
+function reconstruct_snapshot(q::Vector{Float64}, nu_r::Vector{Float64}, τ::Float64, grid::CurrentGrid1D, bg::BackgroundFields; DsT::Float64, T_floor::Float64, eos, couple_alpha::Bool=false)
     Nr = length(grid.r)
     length(q) == Nr || error("q must have length $Nr")
     length(nu_r) == Nr || error("nu_r must have length $Nr")
@@ -697,11 +681,18 @@ function reconstruct_snapshot(q::Vector{Float64}, nu_r::Vector{Float64}, τ::Flo
         Jtau[i] = q[i] / r_safe
 
         T[i] = max(T_bg(bg, τ, r), T_floor)
-        α = alpha_bg(bg, τ, r)
+        if couple_alpha
+            uτi, uri, _ = _u_from_ur(ur_bg(bg, τ, r))
+            ni = (Jtau[i] - (uri / uτi) * nu_r[i]) / uτi
+            α = _alpha_from_n(ni, T[i], eos)
+            n_bg[i] = ni
+        else
+            α = alpha_bg(bg, τ, r)
+            n_bg[i] = bg.n_spline === nothing ? eos_Pne(T[i], α * T[i], eos)[2] : _eval_spline_clamped(bg.n_spline, r, τ, bg.r_grid, bg.t_grid)
+        end
         μ = α * T[i]
         alpha[i] = α
         mu[i] = μ
-        n_bg[i] = bg.n_spline === nothing ? eos_Pne(T[i], μ, eos)[2] : _eval_spline_clamped(bg.n_spline, r, τ, bg.r_grid, bg.t_grid)
         kappa[i] = diff_kappa_bg(T[i], α, n_bg[i], DsT, eos)
         tau_n[i] = diff_tauN_bg(T[i], α, DsT, eos)
         u_tau[i], ur[i], v[i] = _u_from_ur(ur_bg(bg, τ, r))
@@ -712,19 +703,18 @@ function reconstruct_snapshot(q::Vector{Float64}, nu_r::Vector{Float64}, τ::Flo
     n = @. (Jtau - nu_tau) / u_tau
     nur = stored_from_phys.(nu_r)
 
-    # Column order follows main.jl's write_snapshot_csv, dropping hydro-only fields
-    # (Dtau, Sr, E, Pi, piR, piEta, piPhi, D, phi, e, P, u_tau, nu_tau)
+    # column order of main.jl's snapshots without the fields of the medium evolution
     return (; r=grid.r, tau=fill(τ, Nr),
              nur, nu_r, Jtau, Jr,
              T, mu, alpha, ur, v, n, ok=trues(Nr),
              kappa, tau_n)
 end
 
-function write_current_snapshot_csv(fname::AbstractString, q::Vector{Float64}, nu_r::Vector{Float64}, τ::Float64, grid::CurrentGrid1D, bg::BackgroundFields; DsT::Float64, T_floor::Float64, eos)
+function write_current_snapshot_csv(fname::AbstractString, q::Vector{Float64}, nu_r::Vector{Float64}, τ::Float64, grid::CurrentGrid1D, bg::BackgroundFields; DsT::Float64, T_floor::Float64, eos, couple_alpha::Bool=false)
     dir = dirname(fname)
     !isempty(dir) && mkpath(dir)
 
-    snap = reconstruct_snapshot(q, nu_r, τ, grid, bg; DsT=DsT, T_floor=T_floor, eos=eos)
+    snap = reconstruct_snapshot(q, nu_r, τ, grid, bg; DsT=DsT, T_floor=T_floor, eos=eos, couple_alpha=couple_alpha)
     CSV.write(fname, snap)
 
     meta = (; tau=[τ], Q=[TWO_PI * τ * sum(q .* grid.dr)])
@@ -804,7 +794,7 @@ function run_current_background(; outdir::String,
 
     mkpath(outdir)
     clear_dir!(outdir)
-    write_current_snapshot_csv(joinpath(outdir, @sprintf("snapshot_tau_%06.3f.csv", τ0)), q0, nu0, τ0, grid, bg; DsT=DsT, T_floor=T_floor, eos=eos)
+    write_current_snapshot_csv(joinpath(outdir, @sprintf("snapshot_tau_%06.3f.csv", τ0)), q0, nu0, τ0, grid, bg; DsT=DsT, T_floor=T_floor, eos=eos, couple_alpha=couple_alpha)
 
     @info "Start current-only background evolution" outdir=outdir Nr=Nr rmax=rmax_use τ0=τ0 τfinal=τfinal CFL=CFL CFLτ=CFLτ DsT=DsT init_mode=init_choice background_file=background_file
     τs, qs, nus = solve_current_only(grid, q0, nu0, τ0, τfinal, bg;
@@ -820,7 +810,7 @@ function run_current_background(; outdir::String,
     )
 
     for (τ, q, nu_r) in zip(τs[2:end], qs[2:end], nus[2:end])
-        write_current_snapshot_csv(joinpath(outdir, @sprintf("snapshot_tau_%06.3f.csv", τ)), q, nu_r, τ, grid, bg; DsT=DsT, T_floor=T_floor, eos=eos)
+        write_current_snapshot_csv(joinpath(outdir, @sprintf("snapshot_tau_%06.3f.csv", τ)), q, nu_r, τ, grid, bg; DsT=DsT, T_floor=T_floor, eos=eos, couple_alpha=couple_alpha)
     end
 
     param_stamp = "tau0_$(_fname_float(τ0; digits=3))_tauf_$(_fname_float(τfinal; digits=3))_rmax_$(_fname_float(rmax_use; digits=3))_nr_$(Nr)_dst_$(_fname_float(DsT; digits=3))"
@@ -834,7 +824,7 @@ function run_current_background(; outdir::String,
     isempty(currents_tag) && (currents_tag = "FiVo_current_only")
     currents_tag *= "_" * param_stamp
     currents_path = write_hydro_currents_jld2(outdir; outdir=outdir, tag=currents_tag)
-    plot_splines_dir = splines_outdir !== nothing ? splines_outdir : normpath(joinpath(@__DIR__, "..", "Plot", "splines"))
+    plot_splines_dir = splines_outdir !== nothing ? splines_outdir : default_splines_dir(outdir)
     mkpath(plot_splines_dir)
     splines_path = write_hydro_currents_splines_jld2(
         outdir;
@@ -895,10 +885,9 @@ function main()
     run_label = env_str("RUN_LABEL", "")
     splines_outdir_env = env_str("HYDRO_SPLINES_OUTDIR", "")
     splines_outdir = isempty(strip(splines_outdir_env)) ? nothing : normpath(splines_outdir_env)
-    # Coupled α–ν solve (default). Set COUPLE_ALPHA=0 to recover the legacy
-    # background-α (ν-only) mode where α is read frozen from the input.
+    # COUPLE_ALPHA=1 (default) evolves α together with ν^r, 0 reads α from the background
     couple_alpha = env_bool("COUPLE_ALPHA", true)
-    # Freeze-out temperature: below it the charm decouples (no diffusion current).
+    # T_FREEZE in GeV (default 0.156), below which the coupled mode has no diffusion current
     T_freeze = env_float("T_FREEZE", 0.156)
 
     run_current_background(
